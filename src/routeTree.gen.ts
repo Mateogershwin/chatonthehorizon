@@ -15,7 +15,9 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/app'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
+import { Route as AuthenticatedAppAdminRouteImport } from './routes/_authenticated/app.admin'
 import { Route as AuthenticatedAppEarnRouteImport } from './routes/_authenticated/app.earn'
+import { Route as AuthenticatedAppSettingsRouteImport } from './routes/_authenticated/app.settings'
 import { Route as AuthenticatedAppShopRouteImport } from './routes/_authenticated/app.shop'
 import { Route as AuthenticatedAppDmConversationIdRouteImport } from './routes/_authenticated/app.dm.$conversationId'
 import { Route as AuthenticatedAppServerServerIdRouteImport } from './routes/_authenticated/app.server.$serverId'
@@ -51,11 +53,22 @@ const AuthenticatedAppIndexRoute = AuthenticatedAppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedAppRoute,
 } as any)
+const AuthenticatedAppAdminRoute = AuthenticatedAppAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AuthenticatedAppRoute,
+} as any)
 const AuthenticatedAppEarnRoute = AuthenticatedAppEarnRouteImport.update({
   id: '/earn',
   path: '/earn',
   getParentRoute: () => AuthenticatedAppRoute,
 } as any)
+const AuthenticatedAppSettingsRoute =
+  AuthenticatedAppSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
 const AuthenticatedAppShopRoute = AuthenticatedAppShopRouteImport.update({
   id: '/shop',
   path: '/shop',
@@ -91,7 +104,9 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/app': typeof AuthenticatedAppRouteWithChildren
+  '/app/admin': typeof AuthenticatedAppAdminRoute
   '/app/earn': typeof AuthenticatedAppEarnRoute
+  '/app/settings': typeof AuthenticatedAppSettingsRoute
   '/app/shop': typeof AuthenticatedAppShopRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/dm/$conversationId': typeof AuthenticatedAppDmConversationIdRoute
@@ -103,7 +118,9 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/app/admin': typeof AuthenticatedAppAdminRoute
   '/app/earn': typeof AuthenticatedAppEarnRoute
+  '/app/settings': typeof AuthenticatedAppSettingsRoute
   '/app/shop': typeof AuthenticatedAppShopRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/dm/$conversationId': typeof AuthenticatedAppDmConversationIdRoute
@@ -117,7 +134,9 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/app': typeof AuthenticatedAppRouteWithChildren
+  '/_authenticated/app/admin': typeof AuthenticatedAppAdminRoute
   '/_authenticated/app/earn': typeof AuthenticatedAppEarnRoute
+  '/_authenticated/app/settings': typeof AuthenticatedAppSettingsRoute
   '/_authenticated/app/shop': typeof AuthenticatedAppShopRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/dm/$conversationId': typeof AuthenticatedAppDmConversationIdRoute
@@ -132,7 +151,9 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/app'
+    | '/app/admin'
     | '/app/earn'
+    | '/app/settings'
     | '/app/shop'
     | '/app/'
     | '/app/dm/$conversationId'
@@ -144,7 +165,9 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/reset-password'
+    | '/app/admin'
     | '/app/earn'
+    | '/app/settings'
     | '/app/shop'
     | '/app'
     | '/app/dm/$conversationId'
@@ -157,7 +180,9 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/_authenticated/app'
+    | '/_authenticated/app/admin'
     | '/_authenticated/app/earn'
+    | '/_authenticated/app/settings'
     | '/_authenticated/app/shop'
     | '/_authenticated/app/'
     | '/_authenticated/app/dm/$conversationId'
@@ -217,11 +242,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppIndexRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/admin': {
+      id: '/_authenticated/app/admin'
+      path: '/admin'
+      fullPath: '/app/admin'
+      preLoaderRoute: typeof AuthenticatedAppAdminRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/earn': {
       id: '/_authenticated/app/earn'
       path: '/earn'
       fullPath: '/app/earn'
       preLoaderRoute: typeof AuthenticatedAppEarnRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
+    '/_authenticated/app/settings': {
+      id: '/_authenticated/app/settings'
+      path: '/settings'
+      fullPath: '/app/settings'
+      preLoaderRoute: typeof AuthenticatedAppSettingsRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
     '/_authenticated/app/shop': {
@@ -281,7 +320,9 @@ const AuthenticatedAppServerServerIdRouteWithChildren =
   )
 
 interface AuthenticatedAppRouteChildren {
+  AuthenticatedAppAdminRoute: typeof AuthenticatedAppAdminRoute
   AuthenticatedAppEarnRoute: typeof AuthenticatedAppEarnRoute
+  AuthenticatedAppSettingsRoute: typeof AuthenticatedAppSettingsRoute
   AuthenticatedAppShopRoute: typeof AuthenticatedAppShopRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
   AuthenticatedAppDmConversationIdRoute: typeof AuthenticatedAppDmConversationIdRoute
@@ -289,7 +330,9 @@ interface AuthenticatedAppRouteChildren {
 }
 
 const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
+  AuthenticatedAppAdminRoute: AuthenticatedAppAdminRoute,
   AuthenticatedAppEarnRoute: AuthenticatedAppEarnRoute,
+  AuthenticatedAppSettingsRoute: AuthenticatedAppSettingsRoute,
   AuthenticatedAppShopRoute: AuthenticatedAppShopRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
   AuthenticatedAppDmConversationIdRoute: AuthenticatedAppDmConversationIdRoute,

@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Horizon data access goes through the browser Supabase client with RLS; anything that moves currency, badges, roles, friendships or memberships is a SECURITY DEFINER SQL function (rpc), never a direct table write — clients can't be trusted with balances or privileges.
+- Cosmetic visuals and display prices live in `src/lib/cosmetics.ts`; the `shop_items` table is the source of truth for purchases and must be kept in sync when items change.
+- The profile update trigger rejects equipping premium cosmetics the user doesn't own (owner role bypasses) — keep that check when adding cosmetic columns.
+- Uploaded images go to the private `media` bucket under `<uid>/…` and are referenced by long-lived signed URLs, because public buckets are blocked in this workspace.
+- App screens live under `src/routes/_authenticated/app*` and share the `HorizonProvider` context (current user, roles, live presence, profile dialog).
