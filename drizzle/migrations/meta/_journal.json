@@ -1,5 +1,13 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1794077503022,
+      "tag": "0000_horizon_core",
+      "breakpoints": true
+    }
+  ]
 }

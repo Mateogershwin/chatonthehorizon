@@ -14,16 +14,633 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      channels: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          position: number
+          server_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          position?: number
+          server_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          position?: number
+          server_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "channels_server_id_fkey"
+            columns: ["server_id"]
+            isOneToOne: false
+            referencedRelation: "servers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      conversation_members: {
+        Row: {
+          conversation_id: string
+          joined_at: string
+          user_id: string
+        }
+        Insert: {
+          conversation_id: string
+          joined_at?: string
+          user_id: string
+        }
+        Update: {
+          conversation_id?: string
+          joined_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversation_members_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversation_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      conversations: {
+        Row: {
+          created_at: string
+          id: string
+          is_group: boolean
+          last_message_at: string
+          name: string | null
+          owner_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_group?: boolean
+          last_message_at?: string
+          name?: string | null
+          owner_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_group?: boolean
+          last_message_at?: string
+          name?: string | null
+          owner_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversations_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      friend_requests: {
+        Row: {
+          addressee_id: string
+          created_at: string
+          id: string
+          requester_id: string
+          status: string
+        }
+        Insert: {
+          addressee_id: string
+          created_at?: string
+          id?: string
+          requester_id: string
+          status?: string
+        }
+        Update: {
+          addressee_id?: string
+          created_at?: string
+          id?: string
+          requester_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "friend_requests_addressee_id_fkey"
+            columns: ["addressee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "friend_requests_requester_id_fkey"
+            columns: ["requester_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gifts: {
+        Row: {
+          created_at: string
+          from_user: string
+          id: string
+          item_id: string
+          to_user: string
+        }
+        Insert: {
+          created_at?: string
+          from_user: string
+          id?: string
+          item_id: string
+          to_user: string
+        }
+        Update: {
+          created_at?: string
+          from_user?: string
+          id?: string
+          item_id?: string
+          to_user?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gifts_from_user_fkey"
+            columns: ["from_user"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gifts_to_user_fkey"
+            columns: ["to_user"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      messages: {
+        Row: {
+          author_id: string
+          channel_id: string | null
+          content: string
+          conversation_id: string | null
+          created_at: string
+          id: string
+        }
+        Insert: {
+          author_id: string
+          channel_id?: string | null
+          content: string
+          conversation_id?: string | null
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          author_id?: string
+          channel_id?: string | null
+          content?: string
+          conversation_id?: string | null
+          created_at?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: false
+            referencedRelation: "channels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          banner_url: string | null
+          bio: string
+          created_at: string
+          decoration: string | null
+          display_name: string
+          effect: string | null
+          frame: string | null
+          id: string
+          nameplate: string | null
+          presence: string
+          server_tag_id: string | null
+          status: string
+          username: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          banner_url?: string | null
+          bio?: string
+          created_at?: string
+          decoration?: string | null
+          display_name: string
+          effect?: string | null
+          frame?: string | null
+          id: string
+          nameplate?: string | null
+          presence?: string
+          server_tag_id?: string | null
+          status?: string
+          username: string
+        }
+        Update: {
+          avatar_url?: string | null
+          banner_url?: string | null
+          bio?: string
+          created_at?: string
+          decoration?: string | null
+          display_name?: string
+          effect?: string | null
+          frame?: string | null
+          id?: string
+          nameplate?: string | null
+          presence?: string
+          server_tag_id?: string | null
+          status?: string
+          username?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profiles_server_tag_fk"
+            columns: ["server_tag_id"]
+            isOneToOne: false
+            referencedRelation: "servers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reward_claims: {
+        Row: {
+          claimed_at: string
+          reward_id: string
+          user_id: string
+        }
+        Insert: {
+          claimed_at?: string
+          reward_id: string
+          user_id: string
+        }
+        Update: {
+          claimed_at?: string
+          reward_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reward_claims_reward_id_fkey"
+            columns: ["reward_id"]
+            isOneToOne: false
+            referencedRelation: "rewards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_claims_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rewards: {
+        Row: {
+          amount: number
+          id: string
+        }
+        Insert: {
+          amount: number
+          id: string
+        }
+        Update: {
+          amount?: number
+          id?: string
+        }
+        Relationships: []
+      }
+      server_invites: {
+        Row: {
+          code: string
+          server_id: string
+        }
+        Insert: {
+          code?: string
+          server_id: string
+        }
+        Update: {
+          code?: string
+          server_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "server_invites_server_id_fkey"
+            columns: ["server_id"]
+            isOneToOne: true
+            referencedRelation: "servers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      server_members: {
+        Row: {
+          joined_at: string
+          server_id: string
+          user_id: string
+        }
+        Insert: {
+          joined_at?: string
+          server_id: string
+          user_id: string
+        }
+        Update: {
+          joined_at?: string
+          server_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "server_members_server_id_fkey"
+            columns: ["server_id"]
+            isOneToOne: false
+            referencedRelation: "servers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "server_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      servers: {
+        Row: {
+          created_at: string
+          icon_emoji: string | null
+          icon_url: string | null
+          id: string
+          is_official: boolean
+          name: string
+          owner_id: string | null
+          tag: string | null
+        }
+        Insert: {
+          created_at?: string
+          icon_emoji?: string | null
+          icon_url?: string | null
+          id?: string
+          is_official?: boolean
+          name: string
+          owner_id?: string | null
+          tag?: string | null
+        }
+        Update: {
+          created_at?: string
+          icon_emoji?: string | null
+          icon_url?: string | null
+          id?: string
+          is_official?: boolean
+          name?: string
+          owner_id?: string | null
+          tag?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "servers_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shop_items: {
+        Row: {
+          id: string
+          kind: string
+          price: number
+          rarity: string
+        }
+        Insert: {
+          id: string
+          kind: string
+          price: number
+          rarity: string
+        }
+        Update: {
+          id?: string
+          kind?: string
+          price?: number
+          rarity?: string
+        }
+        Relationships: []
+      }
+      user_badges: {
+        Row: {
+          badge: string
+          expires_at: string | null
+          granted_at: string
+          user_id: string
+        }
+        Insert: {
+          badge: string
+          expires_at?: string | null
+          granted_at?: string
+          user_id: string
+        }
+        Update: {
+          badge?: string
+          expires_at?: string | null
+          granted_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_badges_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_items: {
+        Row: {
+          acquired_at: string
+          item_id: string
+          user_id: string
+        }
+        Insert: {
+          acquired_at?: string
+          item_id: string
+          user_id: string
+        }
+        Update: {
+          acquired_at?: string
+          item_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_items_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "shop_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_items_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      wallets: {
+        Row: {
+          daily_claimed_on: string | null
+          glomes: number
+          user_id: string
+        }
+        Insert: {
+          daily_claimed_on?: string | null
+          glomes?: number
+          user_id: string
+        }
+        Update: {
+          daily_claimed_on?: string | null
+          glomes?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallets_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      add_group_members: {
+        Args: { _conv: string; _members: string[] }
+        Returns: undefined
+      }
+      admin_give_glomes: {
+        Args: { _amount: number; _username: string }
+        Returns: undefined
+      }
+      admin_set_badge: {
+        Args: { _badge: string; _grant: boolean; _username: string }
+        Returns: undefined
+      }
+      are_friends: { Args: { _a: string; _b: string }; Returns: boolean }
+      buy_item: { Args: { _item: string }; Returns: undefined }
+      buy_plus: { Args: never; Returns: undefined }
+      can_access_channel: {
+        Args: { _channel: string; _user: string }
+        Returns: boolean
+      }
+      can_use_item: { Args: { _item: string; _user: string }; Returns: boolean }
+      claim_daily: { Args: never; Returns: number }
+      claim_reward: { Args: { _reward: string }; Returns: number }
+      create_group: {
+        Args: { _members: string[]; _name: string }
+        Returns: string
+      }
+      create_server: {
+        Args: { _emoji: string; _name: string }
+        Returns: string
+      }
+      extend_plus: { Args: { _user: string }; Returns: undefined }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      is_conversation_member: {
+        Args: { _conv: string; _user: string }
+        Returns: boolean
+      }
+      is_server_member: {
+        Args: { _server: string; _user: string }
+        Returns: boolean
+      }
+      is_server_owner: {
+        Args: { _server: string; _user: string }
+        Returns: boolean
+      }
+      join_server: { Args: { _code: string }; Returns: string }
+      open_dm: { Args: { _other: string }; Returns: string }
+      respond_friend_request: {
+        Args: { _accept: boolean; _id: string }
+        Returns: undefined
+      }
+      send_friend_request: { Args: { _username: string }; Returns: string }
+      send_gift: {
+        Args: { _item: string; _username: string }
+        Returns: undefined
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "owner" | "admin" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +767,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["owner", "admin", "user"],
+    },
   },
 } as const
