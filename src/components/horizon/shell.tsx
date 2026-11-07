@@ -1,0 +1,383 @@
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useState, type ReactNode } from "react";
+import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X } from "lucide-react";
+import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Avatar, GlomeIcon, NameTags, ServerIcon, SunLogo } from "./cosmetics";
+import { useHorizon } from "./app-context";
+import { conversationTitle, errMsg, useConversations, useFriends, useMyServers, useWallet } from "@/lib/horizon/data";
+
+// ---------- Rail ----------
+export function ServerRail({ className }: { className?: string }) {
+  const { uid } = useHorizon();
+  const servers = useMyServers(uid);
+  const location = useLocation();
+  const [open, setOpen] = useState(false);
+  const inServer = location.pathname.startsWith("/app/server/");
+
+  return (
+    <nav className={cn("panel flex w-[74px] flex-none flex-col items-center gap-2.5 overflow-y-auto py-3", className)}>
+      <Link
+        to="/app"
+        title="Home"
+        className={cn(
+          "grid h-12 w-12 place-items-center rounded-2xl border-[1.5px] bg-sunk transition hover:-translate-y-0.5",
+          !inServer ? "border-sun shadow-sun" : "border-transparent hover:border-sun/60",
+        )}
+      >
+        <SunLogo className="h-7 w-7" />
+      </Link>
+      <div className="h-px w-8 bg-border" />
+      {servers.data?.map((s) => {
+        const active = location.pathname.startsWith(`/app/server/${s.id}`);
+        return (
+          <Link
+            key={s.id}
+            to="/app/server/$serverId"
+            params={{ serverId: s.id }}
+            title={s.name}
+            className={cn(
+              "grid h-12 w-12 place-items-center overflow-hidden rounded-2xl border-[1.5px] bg-sunk transition hover:-translate-y-0.5",
+              active ? "border-primary bg-accent" : "border-transparent hover:border-primary/50",
+            )}
+          >
+            <ServerIcon server={s} />
+          </Link>
+        );
+      })}
+      <button
+        onClick={() => setOpen(true)}
+        title="Create or join a server"
+        className="grid h-12 w-12 place-items-center rounded-2xl border-[1.5px] border-dashed border-border bg-sunk text-online transition hover:-translate-y-0.5 hover:border-online"
+      >
+        <Plus className="h-5 w-5" />
+      </button>
+      <ServerDialog open={open} onOpenChange={setOpen} />
+    </nav>
+  );
+}
+
+const EMOJIS = ["🎮", "🎨", "🎵", "📚", "⚽", "🍕", "🚀", "🌙", "🔥", "🐱", "💻", "🌸"];
+
+function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const { uid } = useHorizon();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [emoji, setEmoji] = useState("🚀");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function create() {
+    if (!name.trim()) { toast.error("Give your server a name"); return; }
+    setBusy(true);
+    const { data, error } = await supabase.rpc("create_server", { _name: name.trim(), _emoji: emoji });
+    setBusy(false);
+    if (error) { toast.error(errMsg(error)); return; }
+    await qc.invalidateQueries({ queryKey: ["servers", uid] });
+    onOpenChange(false);
+    setName("");
+    navigate({ to: "/app/server/$serverId", params: { serverId: data } });
+  }
+  async function join() {
+    if (!code.trim()) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc("join_server", { _code: code.trim() });
+    setBusy(false);
+    if (error) { toast.error(errMsg(error)); return; }
+    await qc.invalidateQueries({ queryKey: ["servers", uid] });
+    onOpenChange(false);
+    setCode("");
+    navigate({ to: "/app/server/$serverId", params: { serverId: data } });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="rounded-3xl border-border bg-panel">
+        <DialogHeader>
+          <DialogTitle>Your place to hang out</DialogTitle>
+        </DialogHeader>
+        <Tabs defaultValue="create">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="create">Create</TabsTrigger>
+            <TabsTrigger value="join">Join</TabsTrigger>
+          </TabsList>
+          <TabsContent value="create" className="space-y-4 pt-3">
+            <div className="space-y-1.5">
+              <Label>Server name</Label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} placeholder="The Sunrise Club" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Icon</Label>
+              <div className="flex flex-wrap gap-2">
+                {EMOJIS.map((e) => (
+                  <button
+                    key={e}
+                    onClick={() => setEmoji(e)}
+                    className={cn("grid h-10 w-10 place-items-center rounded-xl border bg-sunk text-xl", emoji === e ? "border-primary" : "border-transparent")}
+                  >
+                    {e}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Button onClick={create} disabled={busy} className="w-full">
+              Create server
+            </Button>
+          </TabsContent>
+          <TabsContent value="join" className="space-y-4 pt-3">
+            <div className="space-y-1.5">
+              <Label>Invite code</Label>
+              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. horizon" onKeyDown={(e) => e.key === "Enter" && join()} />
+            </div>
+            <Button onClick={join} disabled={busy} className="w-full">
+              Join server
+            </Button>
+          </TabsContent>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------- Sidebar column ----------
+export function SideColumn({ header, children }: { header: ReactNode; children: ReactNode }) {
+  const { sideOpen, setSideOpen } = useHorizon();
+  const inner = (
+    <aside className="panel flex w-64 flex-none flex-col overflow-hidden">
+      <div className="flex min-h-[57px] items-center border-b border-border px-4 py-3">{header}</div>
+      <div className="flex-1 overflow-y-auto p-2">{children}</div>
+      <UserBar />
+    </aside>
+  );
+  return (
+    <>
+      <div className="hidden md:flex">{inner}</div>
+      {sideOpen && (
+        <div className="fixed inset-0 z-40 flex gap-2 bg-background/85 p-2 backdrop-blur md:hidden">
+          <ServerRail />
+          {inner}
+          <button onClick={() => setSideOpen(false)} className="ml-auto self-start rounded-xl bg-panel p-2" aria-label="Close menu">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function TopBar({ children, className }: { children: ReactNode; className?: string }) {
+  const { setSideOpen } = useHorizon();
+  return (
+    <div className={cn("flex min-h-[57px] flex-wrap items-center gap-2 border-b border-border px-4 py-3 md:px-5", className)}>
+      <button className="rounded-lg p-1 text-muted-foreground hover:text-foreground md:hidden" onClick={() => setSideOpen(true)} aria-label="Open menu">
+        <Menu className="h-5 w-5" />
+      </button>
+      {children}
+    </div>
+  );
+}
+
+export function MainPanel({ children, className }: { children: ReactNode; className?: string }) {
+  return <main className={cn("panel flex min-w-0 flex-1 flex-col overflow-hidden", className)}>{children}</main>;
+}
+
+function UserBar() {
+  const { me, statusOf, openProfile } = useHorizon();
+  return (
+    <div className="m-2 flex items-center gap-2.5 rounded-2xl border border-border bg-sunk p-2 transition hover:border-primary/60">
+      <button onClick={() => openProfile(me.id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+        <Avatar user={me} size={36} status={statusOf(me)} />
+        <div className="min-w-0 leading-tight">
+          <div className="flex items-center truncate text-sm font-bold">
+            <span className="truncate">{me.display_name}</span>
+            <NameTags user={me} />
+          </div>
+          <div className="truncate text-xs text-muted-foreground">{me.status || `@${me.username}`}</div>
+        </div>
+      </button>
+      <Link to="/app/settings" className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Settings">
+        <Settings className="h-4 w-4" />
+      </Link>
+    </div>
+  );
+}
+
+// ---------- Home sidebar ----------
+function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/earn" | "/app/admin"; icon: ReactNode; label: string; extra?: ReactNode }) {
+  const location = useLocation();
+  const active = location.pathname === to;
+  return (
+    <Link
+      to={to}
+      className={cn(
+        "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition",
+        active ? "bg-gradient-active text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+      )}
+    >
+      {icon}
+      <span className="flex-1">{label}</span>
+      {extra}
+    </Link>
+  );
+}
+
+export function HomeSidebar() {
+  const { uid, isOwner, isAdmin, statusOf } = useHorizon();
+  const friends = useFriends(uid);
+  const convos = useConversations(uid);
+  const wallet = useWallet(uid);
+  const location = useLocation();
+  const [groupOpen, setGroupOpen] = useState(false);
+  const incoming = friends.data?.filter((f) => f.status === "pending" && f.incoming).length ?? 0;
+
+  return (
+    <SideColumn
+      header={
+        <div className="flex items-center gap-2.5">
+          <SunLogo className="h-6 w-6" />
+          <span className="font-display text-base font-extrabold text-sun-glow">Horizon</span>
+        </div>
+      }
+    >
+      <div className="space-y-0.5">
+        <NavItem
+          to="/app"
+          icon={<UsersRound className="h-4 w-4" />}
+          label="Friends"
+          extra={incoming ? <span className="rounded-full bg-dnd px-1.5 text-[11px] font-bold text-destructive-foreground">{incoming}</span> : null}
+        />
+        <NavItem
+          to="/app/shop"
+          icon={<Store className="h-4 w-4" />}
+          label="Glome Shop"
+          extra={
+            <span className="flex items-center gap-1 text-xs font-bold text-sun">
+              <GlomeIcon /> {isOwner ? "∞" : (wallet.data?.glomes ?? "…")}
+            </span>
+          }
+        />
+        <NavItem to="/app/earn" icon={<Coins className="h-4 w-4" />} label="Earn Glomes" />
+        {isAdmin && <NavItem to="/app/admin" icon={<ShieldCheck className="h-4 w-4 text-badge-admin" />} label="Admin" />}
+      </div>
+      <div className="mt-4 flex items-center justify-between px-3 pb-1 text-[11px] font-bold tracking-wider text-muted-foreground">
+        DIRECT MESSAGES
+        <button onClick={() => setGroupOpen(true)} title="New group chat" className="rounded p-0.5 hover:bg-accent hover:text-foreground">
+          <Plus className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="space-y-0.5">
+        {convos.data?.map((c) => {
+          const others = c.members.filter((m) => m.id !== uid);
+          const active = location.pathname === `/app/dm/${c.id}`;
+          return (
+            <Link
+              key={c.id}
+              to="/app/dm/$conversationId"
+              params={{ conversationId: c.id }}
+              className={cn(
+                "flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition",
+                active ? "bg-gradient-active text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              {c.is_group ? (
+                <div className="grid h-8 w-8 place-items-center rounded-full bg-gradient-primary text-xs font-bold text-primary-foreground">
+                  {c.members.length}
+                </div>
+              ) : others[0] ? (
+                <Avatar user={others[0]} size={32} status={statusOf(others[0])} />
+              ) : null}
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium">{conversationTitle(c, uid)}</div>
+                {c.is_group && <div className="text-[11px] text-muted-foreground">{c.members.length} members</div>}
+              </div>
+            </Link>
+          );
+        })}
+        {convos.data && !convos.data.length && (
+          <p className="px-3 py-2 text-xs text-muted-foreground">Add a friend, then message them here.</p>
+        )}
+      </div>
+      <GroupDialog open={groupOpen} onOpenChange={setGroupOpen} />
+    </SideColumn>
+  );
+}
+
+export function GroupDialog({
+  open,
+  onOpenChange,
+  conversationId,
+  existing = [],
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  conversationId?: string;
+  existing?: string[];
+}) {
+  const { uid } = useHorizon();
+  const friends = useFriends(uid);
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [picked, setPicked] = useState<string[]>([]);
+  const [name, setName] = useState("");
+  const list = (friends.data ?? []).filter((f) => f.status === "accepted" && !existing.includes(f.other.id));
+
+  async function submit() {
+    if (!picked.length) { toast.error("Pick at least one friend"); return; }
+    if (conversationId) {
+      const { error } = await supabase.rpc("add_group_members", { _conv: conversationId, _members: picked });
+      if (error) { toast.error(errMsg(error)); return; }
+      toast.success("Added to the group");
+      qc.invalidateQueries({ queryKey: ["conversations", uid] });
+    } else {
+      const { data, error } = await supabase.rpc("create_group", { _name: name, _members: picked });
+      if (error) { toast.error(errMsg(error)); return; }
+      await qc.invalidateQueries({ queryKey: ["conversations", uid] });
+      navigate({ to: "/app/dm/$conversationId", params: { conversationId: data } });
+    }
+    setPicked([]);
+    setName("");
+    onOpenChange(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="rounded-3xl border-border bg-panel">
+        <DialogHeader>
+          <DialogTitle>{conversationId ? "Add friends to the group" : "New group chat"}</DialogTitle>
+        </DialogHeader>
+        {!conversationId && (
+          <div className="space-y-1.5">
+            <Label>Group name (optional)</Label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} placeholder="Weekend squad" />
+          </div>
+        )}
+        <div className="max-h-72 space-y-1 overflow-y-auto">
+          {list.map((f) => (
+            <label key={f.other.id} className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 hover:bg-accent">
+              <Checkbox
+                checked={picked.includes(f.other.id)}
+                onCheckedChange={(v) => setPicked((p) => (v ? [...p, f.other.id] : p.filter((x) => x !== f.other.id)))}
+              />
+              <Avatar user={f.other} size={32} />
+              <span className="font-medium">{f.other.display_name}</span>
+              <span className="text-xs text-muted-foreground">@{f.other.username}</span>
+            </label>
+          ))}
+          {!list.length && <p className="py-4 text-center text-sm text-muted-foreground">No friends to add yet.</p>}
+        </div>
+        <Button onClick={submit} disabled={!picked.length}>
+          {conversationId ? "Add to group" : `Create group (${picked.length + 1} people)`}
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}

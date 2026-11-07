@@ -1,0 +1,235 @@
+// Horizon cosmetics catalog: avatar decorations, profile effects, nameplates and profile frames.
+// Prices here are for display only; the database (shop_items) is the source of truth for purchases.
+
+export type Rarity = "Free" | "Rare" | "Epic" | "Legendary";
+export type ItemKind = "deco" | "fx" | "plate" | "frame";
+
+export const PLUS_PRICE = 2000;
+export const PLUS_DAYS = 10;
+export const DAILY_REWARD = 50;
+
+export const KIND_LABEL: Record<ItemKind, string> = {
+  deco: "Avatar decoration",
+  fx: "Profile effect",
+  plate: "Nameplate",
+  frame: "Profile frame",
+};
+
+export interface Decoration {
+  id: string;
+  name: string;
+  ring: string;
+  anim: string;
+  emoji?: string;
+}
+
+const R5 = "#f0f,#0ff,#ff0,#0f0,#f0f";
+const spin = (s: number) => `hz-spin ${s}s linear infinite`;
+const pulse = (s: number) => `hz-pulse ${s}s infinite`;
+
+export const DECORATIONS: Decoration[] = [
+  { id: "neon", name: "Neon Glow", ring: "conic-gradient(#0ff,#f0f,#0ff)", anim: spin(3) },
+  { id: "circuit", name: "Cyber Circuit", ring: "repeating-conic-gradient(#0f8 0 14deg,transparent 14deg 28deg)", anim: spin(8), emoji: "⚙️" },
+  { id: "glitch", name: "Glitch Matrix", ring: "conic-gradient(#f0f,#0ff,#222,#f0f)", anim: "hz-glitch 1.2s steps(5) infinite", emoji: "👾" },
+  { id: "orbit", name: "Cosmic Orbit", ring: "conic-gradient(transparent 20%,#8af,#fff,transparent 80%)", anim: spin(2), emoji: "🪐" },
+  { id: "sakura", name: "Sakura Breeze", ring: "conic-gradient(#ffb7d5,#fff,#ff8fb8,#ffb7d5)", anim: "", emoji: "🌸" },
+  { id: "gold", name: "Imperial Gold", ring: "conic-gradient(#8a6a00,#ffd700,#fff3a0,#ffd700,#8a6a00)", anim: "", emoji: "👑" },
+  { id: "hearts", name: "Retro Hearts", ring: "repeating-conic-gradient(#ff4d88 0 20deg,#fff 20deg 40deg)", anim: pulse(1.4), emoji: "💖" },
+  { id: "bubble", name: "Deep Sea Bubble", ring: "conic-gradient(#08f,#0ff,#08f)", anim: pulse(2.2), emoji: "🫧" },
+  { id: "flame", name: "Hellfire Aura", ring: "conic-gradient(#f00,#fa0,#ff0,#f00)", anim: spin(2.5), emoji: "🔥" },
+  { id: "ghost", name: "Eerie Ectoplasm", ring: "conic-gradient(#9f9,#efe,#9f9)", anim: pulse(2), emoji: "👻" },
+  { id: "prism", name: "Prism Spin", ring: `conic-gradient(${R5})`, anim: spin(3) },
+  { id: "ice", name: "Frostbite", ring: "conic-gradient(#bff,#6cf,#fff,#bff)", anim: "", emoji: "❄️" },
+  { id: "toxic", name: "Toxic Waste", ring: "conic-gradient(#7f0,#030,#7f0)", anim: spin(4), emoji: "☣️" },
+  { id: "void", name: "Void Rift", ring: "conic-gradient(#000,#80f,#000)", anim: spin(2), emoji: "🕳️" },
+  { id: "sunset", name: "Sunset Ring", ring: "conic-gradient(#f80,#f0a,#80f,#f80)", anim: spin(6), emoji: "🌇" },
+  { id: "emerald", name: "Emerald Halo", ring: "conic-gradient(#0a5,#6fc,#0a5)", anim: pulse(3), emoji: "💎" },
+  { id: "thunder", name: "Thunderstruck", ring: "conic-gradient(#ff0,#fff,#fa0,#ff0)", anim: pulse(0.6), emoji: "⚡" },
+  { id: "candy", name: "Candy Stripes", ring: "repeating-conic-gradient(#f6b 0 15deg,#fff 15deg 30deg)", anim: spin(6), emoji: "🍬" },
+  { id: "steel", name: "Steel Plate", ring: "conic-gradient(#ddd,#666,#ddd,#666,#ddd)", anim: "", emoji: "🔩" },
+  { id: "aurora", name: "Aurora", ring: "conic-gradient(#0fa,#08f,#a0f,#0fa)", anim: spin(5), emoji: "🌌" },
+  { id: "solar", name: "Solar Flare", ring: "conic-gradient(#ff9a1f,#fff3a0,#ff5e00,#ff9a1f)", anim: spin(2), emoji: "☀️" },
+  { id: "neonor", name: "Neon Orange", ring: "conic-gradient(#ff7a00,#ffd000,#ff7a00)", anim: pulse(1.6) },
+  { id: "plasma", name: "Plasma Storm", ring: "conic-gradient(#7b2ff7,#f107a3,#00e5ff,#7b2ff7)", anim: spin(1.5), emoji: "⚛️" },
+  { id: "rosegold", name: "Rose Gold", ring: "conic-gradient(#b76e79,#f7cac9,#b76e79)", anim: "", emoji: "🌹" },
+  { id: "galaxy", name: "Galaxy Swirl", ring: "conic-gradient(#0d0221,#4a1a8c,#e0aaff,#0d0221)", anim: spin(7), emoji: "🌠" },
+  { id: "code", name: "Matrix Code", ring: "repeating-conic-gradient(#0f6 0 6deg,transparent 6deg 18deg)", anim: spin(5) },
+  { id: "lava", name: "Lava Lamp", ring: "conic-gradient(#ff3d00,#ff9100,#ffea00,#ff3d00)", anim: pulse(2.4), emoji: "🌋" },
+  { id: "dragon", name: "Dragon Scale", ring: "repeating-conic-gradient(#2ecc71 0 10deg,#145a32 10deg 20deg)", anim: spin(9), emoji: "🐉" },
+  { id: "angel", name: "Angel Halo", ring: "conic-gradient(#fff,#bde0ff,#fff)", anim: pulse(2.5), emoji: "😇" },
+  { id: "dark", name: "Dark Matter", ring: "conic-gradient(#000,#444,#000,#666,#000)", anim: spin(3) },
+  { id: "party", name: "Pixel Party", ring: "repeating-conic-gradient(#f00 0 30deg,#0f0 30deg 60deg,#00f 60deg 90deg)", anim: "hz-spin 1.2s steps(12) infinite", emoji: "🕹️" },
+  { id: "cupid", name: "Cupid Arrow", ring: "conic-gradient(#ff5c8a,#fff,#ff5c8a)", anim: pulse(1), emoji: "💘" },
+  { id: "slime", name: "Toxic Slime", ring: "conic-gradient(#b2ff00,#2e7d00,#b2ff00)", anim: pulse(1.8), emoji: "🧪" },
+  { id: "wave", name: "Ocean Wave", ring: "conic-gradient(#00c6ff,#0072ff,#00c6ff)", anim: spin(4), emoji: "🌊" },
+  { id: "cherry", name: "Cherry Bomb", ring: "conic-gradient(#c00,#f66,#c00)", anim: pulse(0.9), emoji: "🍒" },
+  { id: "moon", name: "Moonlight", ring: "conic-gradient(#dde,#99a,#fff,#99a,#dde)", anim: "", emoji: "🌙" },
+  { id: "disco", name: "Disco Ball", ring: "repeating-conic-gradient(#f5f6ff 0 9deg,#8f95b3 9deg 18deg,#cfd3ea 18deg 27deg,#5c6285 27deg 36deg)", anim: spin(8), emoji: "🪩" },
+  { id: "phoenix", name: "Phoenix", ring: "conic-gradient(#ff1744,#ff9100,#ffee58,#ff1744)", anim: spin(1.8) },
+  { id: "crystal", name: "Crystal", ring: "conic-gradient(#e0f7ff,#80deea,#b388ff,#e0f7ff)", anim: spin(6) },
+  { id: "prime", name: "HORIZON Prime", ring: "conic-gradient(#ff9a1f,#ff00c8,#00e5ff,#ff9a1f)", anim: spin(2.5) },
+  { id: "comet", name: "Comet Trail", ring: "conic-gradient(#00e5ff,#fff,transparent 40%,#00e5ff)", anim: spin(1.6) },
+  { id: "koi", name: "Koi Pond", ring: "conic-gradient(#ff6d00,#fff,#ff6d00,#fff,#ff6d00)", anim: spin(6), emoji: "🐟" },
+  { id: "pumpkin", name: "Haunted Harvest", ring: "conic-gradient(#ff7a00,#2b0a3d,#ff7a00)", anim: pulse(1.8), emoji: "🎃" },
+  { id: "synth", name: "Synthwave", ring: "conic-gradient(#ff2bd6,#2b8cff,#ff2bd6)", anim: spin(3), emoji: "🎧" },
+  { id: "bloodmoon", name: "Blood Moon", ring: "conic-gradient(#600,#f00,#fff,#600)", anim: pulse(2), emoji: "🌑" },
+  { id: "jade", name: "Emperor Jade", ring: "conic-gradient(#0b6e4f,#7dffc4,#0b6e4f)", anim: spin(8), emoji: "🐲" },
+  { id: "blackhole", name: "Black Hole", ring: "conic-gradient(#000,#7b2ff7,#fff,#000)", anim: spin(1) },
+  { id: "unicorn", name: "Rainbow Unicorn", ring: "conic-gradient(#ff6ec7,#ffd86e,#6effa8,#6ec8ff,#c76eff,#ff6ec7)", anim: spin(3.5), emoji: "🦄" },
+];
+
+export interface ProfileEffect {
+  id: string;
+  name: string;
+  chars: string;
+  /** d = falls down, u = rises up, t = twinkles in place */
+  mode: "d" | "u" | "t";
+  color?: string;
+  mono?: boolean;
+}
+
+export const EFFECTS: ProfileEffect[] = [
+  { id: "snow", name: "Cozy Snowfall", chars: "❄", mode: "d", color: "#ffffff" },
+  { id: "blossom", name: "Falling Sakura", chars: "🌸", mode: "d" },
+  { id: "hearts", name: "Love Storm", chars: "💗💖", mode: "u" },
+  { id: "bubbles", name: "Bubbles", chars: "🫧", mode: "u" },
+  { id: "confetti", name: "Confetti", chars: "🎉🎊", mode: "d" },
+  { id: "fire", name: "Ember Rise", chars: "🔥", mode: "u" },
+  { id: "stars", name: "Starry Night", chars: "✦★", mode: "t", color: "#ffe9a8" },
+  { id: "leaves", name: "Autumn Leaves", chars: "🍂🍁", mode: "d" },
+  { id: "rain", name: "Gentle Rain", chars: "💧", mode: "d" },
+  { id: "music", name: "Melody", chars: "♪♫♬", mode: "u", color: "#c9b8ff" },
+  { id: "matrix", name: "Digital Rain", chars: "01アネ", mode: "d", color: "#00ff66", mono: true },
+  { id: "hyper", name: "Hyperspace Jump", chars: "✦·•", mode: "u", color: "#99ccff" },
+  { id: "ghosts", name: "Haunted", chars: "👻", mode: "u" },
+  { id: "fireflies", name: "Fireflies", chars: "•", mode: "t", color: "#ffe066" },
+  { id: "butterflies", name: "Butterfly Garden", chars: "🦋", mode: "u" },
+  { id: "nova", name: "Supernova Explosion", chars: "💥✨", mode: "u" },
+  { id: "galaxy", name: "Galaxy Dust", chars: "✦✧⋆", mode: "t", color: "#e0aaff" },
+  { id: "lightning", name: "Lightning Storm", chars: "⚡", mode: "t" },
+  { id: "sunrise", name: "Horizon Sunrise", chars: "☀️✦", mode: "u", color: "#ffb347" },
+  { id: "dragons", name: "Dragonfire", chars: "🐉🔥", mode: "u" },
+];
+
+export interface Nameplate {
+  id: string;
+  name: string;
+  style: Record<string, string>;
+}
+
+export const NAMEPLATES: Nameplate[] = [
+  { id: "sakura", name: "Blossom", style: { background: "linear-gradient(90deg,#ffd1e3,#ff9ac1)", color: "#5a1230" } },
+  { id: "ocean", name: "Deep Ocean", style: { background: "linear-gradient(90deg,#0077b6,#00b4d8)", color: "#fff" } },
+  { id: "lava", name: "Magma", style: { background: "linear-gradient(90deg,#b00,#f60)", color: "#fff" } },
+  { id: "forest", name: "Evergreen", style: { background: "linear-gradient(90deg,#134e2a,#3a9d5d)", color: "#fff" } },
+  { id: "mid", name: "Midnight", style: { background: "linear-gradient(90deg,#0b0b3b,#3a1c71,#0b0b3b)", color: "#cdf" } },
+  { id: "noir", name: "Noir", style: { background: "linear-gradient(90deg,#000,#333)", color: "#fff", border: "1px solid #fff4" } },
+  { id: "candy", name: "Candy Shop", style: { background: "repeating-linear-gradient(45deg,#ff8fc7 0 10px,#ffd6ec 10px 20px)", color: "#6b0b3b" } },
+  { id: "ice", name: "Glacier", style: { background: "linear-gradient(90deg,#d8f6ff,#8fdcff)", color: "#05384d" } },
+  { id: "chrono", name: "Chrono Grid", style: { background: "#000", border: "1px solid #0fc", color: "#0fc" } },
+  { id: "vapor", name: "Sunset 1984", style: { background: "linear-gradient(135deg,#ff71ce,#01cdfe,#05ffa1)", color: "#102" } },
+  { id: "static", name: "Static Noise", style: { background: "repeating-linear-gradient(0deg,#222 0 2px,#444 2px 4px)", color: "#fff", animation: "hz-jitter .3s steps(2) infinite" } },
+  { id: "toxic", name: "Biohazard", style: { background: "linear-gradient(90deg,#1a2a00,#7fff00,#1a2a00)", color: "#0b1400" } },
+  { id: "cyber", name: "Cyber Edge", style: { background: "#0a0016", border: "1px solid #f0f", color: "#ff7cff", boxShadow: "0 0 10px #f0f8, inset 0 0 8px #0ff4" } },
+  { id: "royal", name: "Royal Diamond", style: { background: "linear-gradient(135deg,#7a5c00,#ffd700,#7a5c00)", color: "#2a1d00" } },
+  { id: "aurora", name: "Aurora Borealis", style: { background: "linear-gradient(90deg,#00ffa3,#0088ff,#a000ff,#00ffa3)", backgroundSize: "200% 100%", color: "#fff", animation: "hz-shimmer 4s linear infinite" } },
+  { id: "galaxy", name: "Nebula", style: { background: "radial-gradient(circle at 20% 50%,#e0aaff55,transparent 40%),linear-gradient(90deg,#0d0221,#4a1a8c,#0d0221)", color: "#f3e8ff" } },
+  { id: "sunset", name: "Horizon Sunset", style: { background: "linear-gradient(90deg,#ff9a1f,#ff4d6d,#7b2ff7)", color: "#fff" } },
+  { id: "founder", name: "Founder Gradient", style: { background: "linear-gradient(45deg,#ff007f,#7f00ff)", color: "#fff" } },
+  { id: "rainbow", name: "Rainbow Road", style: { background: "linear-gradient(90deg,#ff004c,#ff9a00,#ffe600,#00e07a,#00a2ff,#a200ff,#ff004c)", backgroundSize: "200% 100%", color: "#fff", textShadow: "0 1px 2px #0008", animation: "hz-shimmer 3s linear infinite" } },
+  { id: "gilded", name: "Gilded Shimmer", style: { background: "linear-gradient(110deg,#6b4e00 20%,#ffe27a 40%,#fff6cf 50%,#ffe27a 60%,#6b4e00 80%)", backgroundSize: "200% 100%", color: "#2a1d00", animation: "hz-shimmer 2.5s linear infinite" } },
+];
+
+export interface ProfileFrame {
+  id: string;
+  name: string;
+  colors: string;
+  glow: string;
+  spin?: boolean;
+  corner?: string;
+}
+
+export const FRAMES: ProfileFrame[] = [
+  { id: "steel", name: "Classic Steel", colors: "#ddd,#666,#ddd,#666,#ddd", glow: "#ffffff22" },
+  { id: "neon", name: "Neon Edge", colors: "#0ff,#f0f,#0ff", glow: "#0ff6", spin: true },
+  { id: "sakura", name: "Sakura Petal", colors: "#ffb7d5,#fff,#ff8fb8,#ffb7d5", glow: "#ff8fb855", corner: "🌸" },
+  { id: "ocean", name: "Ocean Tide", colors: "#00c6ff,#0072ff,#00c6ff", glow: "#00c6ff55", spin: true },
+  { id: "ember", name: "Ember", colors: "#f00,#fa0,#ff0,#f00", glow: "#ff550066", spin: true },
+  { id: "emerald", name: "Emerald", colors: "#0a5,#6fc,#0a5", glow: "#00aa5555" },
+  { id: "frost", name: "Frost", colors: "#bff,#6cf,#fff,#bff", glow: "#bbffff55", corner: "❄️" },
+  { id: "amethyst", name: "Amethyst", colors: "#5b2a86,#c77dff,#5b2a86", glow: "#c77dff55" },
+  { id: "candy", name: "Candy Cane", colors: "#f6b 0 10deg,#fff 10deg 20deg", glow: "#ff66bb44", spin: true, corner: "🍬" },
+  { id: "toxic", name: "Toxic Ooze", colors: "#b2ff00,#2e7d00,#b2ff00", glow: "#b2ff0066", corner: "🧪" },
+  { id: "cyber", name: "Cyber Grid", colors: "#0f8 0 6deg,transparent 6deg 14deg", glow: "#00ff8855", spin: true },
+  { id: "void", name: "Void", colors: "#000,#80f,#000", glow: "#8800ff66", spin: true },
+  { id: "sunset", name: "Sunset Horizon", colors: "#f80,#f0a,#80f,#f80", glow: "#ff880066", spin: true, corner: "🌇" },
+  { id: "aurora", name: "Aurora", colors: "#0fa,#08f,#a0f,#0fa", glow: "#00ffaa55", spin: true },
+  { id: "galaxy", name: "Galaxy", colors: "#0d0221,#4a1a8c,#e0aaff,#0d0221", glow: "#e0aaff55", spin: true, corner: "🌠" },
+  { id: "bloodmoon", name: "Blood Moon", colors: "#600,#f00,#fff,#600", glow: "#ff000066", spin: true, corner: "🌑" },
+  { id: "prism", name: "Rainbow Prism", colors: "#f0f,#0ff,#ff0,#0f0,#f0f", glow: "#ff00ff55", spin: true },
+  { id: "gold", name: "Gold Filigree", colors: "#8a6a00,#ffd700,#fff3a0,#ffd700,#8a6a00", glow: "#ffd70077", spin: true, corner: "👑" },
+  { id: "solar", name: "Solar Crown", colors: "#ff9a1f,#fff3a0,#ff5e00,#ff00c8,#ff9a1f", glow: "#ff8a0088", spin: true, corner: "☀️" },
+  { id: "phoenix", name: "Phoenix Wings", colors: "#ff1744,#ff9100,#ffee58,#ff1744", glow: "#ff450088", spin: true, corner: "🔥" },
+];
+
+/** Premium items (anything not listed is free). Mirrors the shop_items table. */
+const PREMIUM: Record<string, [Rarity, number]> = {};
+const set = (kind: ItemKind, ids: string[], rarity: Rarity, price: number) =>
+  ids.forEach((id) => (PREMIUM[`${kind}:${id}`] = [rarity, price]));
+set("deco", ["angel", "dark", "party", "cupid", "slime", "wave", "comet", "koi", "pumpkin"], "Rare", 500);
+set("deco", ["cherry", "moon", "disco", "phoenix", "synth", "bloodmoon", "jade"], "Epic", 900);
+set("deco", ["crystal", "prime", "blackhole", "unicorn"], "Legendary", 1500);
+set("fx", ["matrix", "hyper", "ghosts", "fireflies", "butterflies"], "Rare", 400);
+set("fx", ["nova", "galaxy", "lightning"], "Epic", 800);
+set("fx", ["sunrise", "dragons"], "Legendary", 1400);
+set("plate", ["chrono", "vapor", "static", "toxic", "cyber"], "Rare", 400);
+set("plate", ["royal", "aurora", "galaxy", "sunset"], "Epic", 800);
+set("plate", ["founder", "rainbow", "gilded"], "Legendary", 1400);
+set("frame", ["candy", "toxic", "cyber", "void", "sunset"], "Rare", 400);
+set("frame", ["aurora", "galaxy", "bloodmoon", "prism"], "Epic", 800);
+set("frame", ["gold", "solar", "phoenix"], "Legendary", 1400);
+
+export const itemKey = (kind: ItemKind, id: string) => `${kind}:${id}`;
+
+export function itemInfo(kind: ItemKind, id: string): { rarity: Rarity; price: number } {
+  const p = PREMIUM[itemKey(kind, id)];
+  return p ? { rarity: p[0], price: p[1] } : { rarity: "Free", price: 0 };
+}
+
+/** Owner gets everything free; otherwise free items or owned items are usable. */
+export function canUseItem(
+  kind: ItemKind,
+  id: string,
+  opts: { isOwner: boolean; owned: Iterable<string> },
+): boolean {
+  if (opts.isOwner) return true;
+  if (itemInfo(kind, id).price === 0) return true;
+  const key = itemKey(kind, id);
+  for (const o of opts.owned) if (o === key) return true;
+  return false;
+}
+
+export const findDecoration = (id?: string | null) => DECORATIONS.find((d) => d.id === id);
+export const findEffect = (id?: string | null) => EFFECTS.find((d) => d.id === id);
+export const findNameplate = (id?: string | null) => NAMEPLATES.find((d) => d.id === id);
+export const findFrame = (id?: string | null) => FRAMES.find((d) => d.id === id);
+
+export function catalog(kind: ItemKind): { id: string; name: string }[] {
+  if (kind === "deco") return DECORATIONS;
+  if (kind === "fx") return EFFECTS;
+  if (kind === "plate") return NAMEPLATES;
+  return FRAMES;
+}
+
+export const RARITY_CLASS: Record<Rarity, string> = {
+  Free: "text-rarity-free",
+  Rare: "text-rarity-rare",
+  Epic: "text-rarity-epic",
+  Legendary: "text-rarity-legendary",
+};
+
+/** Deterministic pseudo-random so SSR and client render the same sparkle positions. */
+export function seeded(i: number) {
+  const x = Math.sin(i * 9301 + 49297) * 233280;
+  return x - Math.floor(x);
+}

@@ -1,0 +1,364 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
+
+export type Presence = "online" | "idle" | "dnd" | "invisible" | "offline";
+
+export interface TagServer {
+  id: string;
+  name: string;
+  tag: string | null;
+  icon_emoji: string | null;
+  icon_url: string | null;
+  is_official: boolean;
+}
+
+export interface HUser {
+  id: string;
+  username: string;
+  display_name: string;
+  status: string;
+  bio: string;
+  avatar_url: string | null;
+  banner_url: string | null;
+  decoration: string | null;
+  effect: string | null;
+  nameplate: string | null;
+  frame: string | null;
+  presence: "online" | "idle" | "dnd" | "invisible";
+  server_tag_id: string | null;
+  created_at: string;
+  user_badges: { badge: string; expires_at: string | null }[];
+  tag_server: TagServer | null;
+}
+
+export const PROFILE_SELECT =
+  "id, username, display_name, status, bio, avatar_url, banner_url, decoration, effect, nameplate, frame, presence, server_tag_id, created_at, user_badges(badge, expires_at), tag_server:servers!profiles_server_tag_fk(id, name, tag, icon_emoji, icon_url, is_official)";
+
+export const BADGE_ORDER = ["owner", "admin", "dev", "staff", "bug", "art", "og", "plus"];
+
+export function activeBadges(u: Pick<HUser, "user_badges">): string[] {
+  const now = Date.now();
+  return (u.user_badges ?? [])
+    .filter((b) => !b.expires_at || new Date(b.expires_at).getTime() > now)
+    .map((b) => b.badge)
+    .sort((a, b) => BADGE_ORDER.indexOf(a) - BADGE_ORDER.indexOf(b));
+}
+
+export const hasPlus = (u: Pick<HUser, "user_badges">) => activeBadges(u).includes("plus");
+
+export function errMsg(e: unknown): string {
+  if (e && typeof e === "object" && "message" in e) return String((e as { message: string }).message);
+  return "Something went wrong";
+}
+
+// ---------- Current user ----------
+export function useMyProfile(uid: string) {
+  return useQuery({
+    queryKey: ["profile", uid],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select(PROFILE_SELECT).eq("id", uid).single();
+      if (error) throw error;
+      return data as unknown as HUser;
+    },
+  });
+}
+
+export function useRoles(uid: string) {
+  return useQuery({
+    queryKey: ["roles", uid],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", uid);
+      if (error) throw error;
+      const roles = (data ?? []).map((r) => r.role);
+      return { isOwner: roles.includes("owner"), isAdmin: roles.includes("admin") || roles.includes("owner") };
+    },
+  });
+}
+
+export function useWallet(uid: string) {
+  return useQuery({
+    queryKey: ["wallet", uid],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("wallets").select("glomes, daily_claimed_on").eq("user_id", uid).maybeSingle();
+      if (error) throw error;
+      return data ?? { glomes: 0, daily_claimed_on: null };
+    },
+  });
+}
+
+export function useOwnedItems(uid: string) {
+  return useQuery({
+    queryKey: ["items", uid],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("user_items").select("item_id").eq("user_id", uid);
+      if (error) throw error;
+      return (data ?? []).map((r) => r.item_id);
+    },
+  });
+}
+
+export function useClaims(uid: string) {
+  return useQuery({
+    queryKey: ["claims", uid],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("reward_claims").select("reward_id").eq("user_id", uid);
+      if (error) throw error;
+      return (data ?? []).map((r) => r.reward_id);
+    },
+  });
+}
+
+export function useUser(id: string | null) {
+  return useQuery({
+    queryKey: ["user", id],
+    enabled: !!id,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select(PROFILE_SELECT).eq("id", id!).single();
+      if (error) throw error;
+      return data as unknown as HUser;
+    },
+  });
+}
+
+// ---------- Friends ----------
+export interface FriendRow {
+  id: string;
+  status: "pending" | "accepted";
+  requester_id: string;
+  addressee_id: string;
+  created_at: string;
+  other: HUser;
+  incoming: boolean;
+}
+
+export function useFriends(uid: string) {
+  return useQuery({
+    queryKey: ["friends", uid],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("friend_requests")
+        .select(
+          `id, status, requester_id, addressee_id, created_at, requester:profiles!friend_requests_requester_id_fkey(${PROFILE_SELECT}), addressee:profiles!friend_requests_addressee_id_fkey(${PROFILE_SELECT})`,
+        )
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []).map((r) => {
+        const row = r as unknown as {
+          id: string;
+          status: "pending" | "accepted";
+          requester_id: string;
+          addressee_id: string;
+          created_at: string;
+          requester: HUser;
+          addressee: HUser;
+        };
+        const incoming = row.addressee_id === uid;
+        return { ...row, incoming, other: incoming ? row.requester : row.addressee } as FriendRow;
+      });
+    },
+  });
+}
+
+// ---------- Servers ----------
+export interface ServerRow extends TagServer {
+  owner_id: string | null;
+}
+
+export function useMyServers(uid: string) {
+  return useQuery({
+    queryKey: ["servers", uid],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("server_members")
+        .select("joined_at, server:servers!server_members_server_id_fkey(id, name, tag, icon_emoji, icon_url, is_official, owner_id)")
+        .eq("user_id", uid)
+        .order("joined_at");
+      if (error) throw error;
+      const list = (data ?? []).map((r) => (r as unknown as { server: ServerRow }).server).filter(Boolean);
+      return list.sort((a, b) => Number(b.is_official) - Number(a.is_official));
+    },
+  });
+}
+
+export interface ChannelRow {
+  id: string;
+  name: string;
+  position: number;
+  server_id: string;
+}
+
+export function useServer(serverId: string) {
+  return useQuery({
+    queryKey: ["server", serverId],
+    queryFn: async () => {
+      const [s, c, m, inv] = await Promise.all([
+        supabase.from("servers").select("id, name, tag, icon_emoji, icon_url, is_official, owner_id").eq("id", serverId).single(),
+        supabase.from("channels").select("id, name, position, server_id").eq("server_id", serverId).order("position").order("created_at"),
+        supabase.from("server_members").select(`user_id, profile:profiles!server_members_user_id_fkey(${PROFILE_SELECT})`).eq("server_id", serverId),
+        supabase.from("server_invites").select("code").eq("server_id", serverId).maybeSingle(),
+      ]);
+      if (s.error) throw s.error;
+      if (c.error) throw c.error;
+      if (m.error) throw m.error;
+      return {
+        server: s.data as ServerRow,
+        channels: (c.data ?? []) as ChannelRow[],
+        members: (m.data ?? []).map((r) => (r as unknown as { profile: HUser }).profile).filter(Boolean),
+        invite: inv.data?.code ?? null,
+      };
+    },
+  });
+}
+
+// ---------- Conversations ----------
+export interface ConversationRow {
+  id: string;
+  is_group: boolean;
+  name: string | null;
+  owner_id: string | null;
+  last_message_at: string;
+  members: HUser[];
+}
+
+export function useConversations(uid: string) {
+  return useQuery({
+    queryKey: ["conversations", uid],
+    queryFn: async () => {
+      const { data: mine, error: e1 } = await supabase.from("conversation_members").select("conversation_id").eq("user_id", uid);
+      if (e1) throw e1;
+      const ids = (mine ?? []).map((r) => r.conversation_id);
+      if (!ids.length) return [] as ConversationRow[];
+      const { data, error } = await supabase
+        .from("conversations")
+        .select(`id, is_group, name, owner_id, last_message_at, conversation_members(user_id, profile:profiles!conversation_members_user_id_fkey(${PROFILE_SELECT}))`)
+        .in("id", ids)
+        .order("last_message_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []).map((c) => {
+        const row = c as unknown as Omit<ConversationRow, "members"> & {
+          conversation_members: { user_id: string; profile: HUser }[];
+        };
+        return {
+          id: row.id,
+          is_group: row.is_group,
+          name: row.name,
+          owner_id: row.owner_id,
+          last_message_at: row.last_message_at,
+          members: row.conversation_members.map((m) => m.profile).filter(Boolean),
+        } as ConversationRow;
+      });
+    },
+  });
+}
+
+export function conversationTitle(c: ConversationRow, uid: string) {
+  if (c.name) return c.name;
+  const others = c.members.filter((m) => m.id !== uid);
+  if (!others.length) return "Just you";
+  return others.map((m) => m.display_name).join(", ");
+}
+
+// ---------- Messages ----------
+export interface MessageRow {
+  id: string;
+  content: string;
+  created_at: string;
+  author_id: string;
+  author: HUser;
+}
+
+export type ChatTarget = { kind: "channel" | "conversation"; id: string };
+
+export function useMessages(target: ChatTarget) {
+  const qc = useQueryClient();
+  const col = target.kind === "channel" ? "channel_id" : "conversation_id";
+  const key = ["messages", target.kind, target.id];
+
+  useEffect(() => {
+    const channel = supabase
+      .channel(`msgs-${target.id}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `${col}=eq.${target.id}` }, () => {
+        qc.invalidateQueries({ queryKey: key });
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target.id, target.kind]);
+
+  return useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("messages")
+        .select(`id, content, created_at, author_id, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
+        .eq(col, target.id)
+        .order("created_at", { ascending: false })
+        .limit(150);
+      if (error) throw error;
+      return ((data ?? []) as unknown as MessageRow[]).reverse();
+    },
+  });
+}
+
+/** Keeps friend + conversation + server lists fresh across users. */
+export function useLiveLists(uid: string) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    const channel = supabase
+      .channel(`lists-${uid}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests" }, () =>
+        qc.invalidateQueries({ queryKey: ["friends", uid] }),
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversation_members" }, () =>
+        qc.invalidateQueries({ queryKey: ["conversations", uid] }),
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "server_members" }, () => {
+        qc.invalidateQueries({ queryKey: ["servers", uid] });
+        qc.invalidateQueries({ queryKey: ["server"] });
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [uid, qc]);
+}
+
+// ---------- Uploads ----------
+async function resize(file: File, max: number): Promise<Blob> {
+  if (file.type === "image/gif") return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = rej;
+      i.src = url;
+    });
+    const k = Math.min(1, max / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * k);
+    canvas.height = Math.round(img.height * k);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const type = file.type === "image/png" ? "image/png" : "image/jpeg";
+    return await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), type, 0.88));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Uploads an image to the user's media folder and returns a long-lived link. */
+export async function uploadImage(uid: string, file: File, kind: "avatar" | "banner" | "server", max: number) {
+  if (!file.type.startsWith("image/")) throw new Error("Please choose an image file");
+  if (file.size > 8 * 1024 * 1024) throw new Error("Images must be under 8 MB");
+  const blob = await resize(file, max);
+  const ext = file.type === "image/gif" ? "gif" : file.type === "image/png" ? "png" : "jpg";
+  const path = `${uid}/${kind}-${Date.now()}.${ext}`;
+  const { error } = await supabase.storage.from("media").upload(path, blob, { contentType: blob.type || file.type });
+  if (error) throw error;
+  const { data, error: e2 } = await supabase.storage.from("media").createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
+  if (e2 || !data) throw e2 ?? new Error("Upload failed");
+  return data.signedUrl;
+}

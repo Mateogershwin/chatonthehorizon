@@ -1,0 +1,97 @@
+import { Lock } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
+import { Avatar, EffectLayer, FrameWrap, NameplateChip } from "./cosmetics";
+import { useHorizon } from "./app-context";
+import { errMsg, type HUser } from "@/lib/horizon/data";
+import { canUseItem, itemInfo, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
+
+export const KIND_COLUMN = { deco: "decoration", fx: "effect", plate: "nameplate", frame: "frame" } as const;
+
+export function ItemPreview({ kind, id, user }: { kind: ItemKind; id: string | null; user: HUser }) {
+  if (kind === "deco") return <Avatar user={user} decoration={id} size={60} />;
+  if (kind === "fx")
+    return (
+      <div className="relative h-20 w-full overflow-hidden rounded-xl bg-gradient-banner">
+        <EffectLayer effect={id} count={10} />
+      </div>
+    );
+  if (kind === "plate")
+    return (
+      <NameplateChip plate={id} className="max-w-full truncate text-xs">
+        {user.display_name}
+      </NameplateChip>
+    );
+  return (
+    <FrameWrap frame={id} className="w-full">
+      <div className="grid h-16 place-items-center rounded-[calc(var(--radius)+7px)] bg-card">
+        <Avatar user={user} size={34} decoration={null} />
+      </div>
+    </FrameWrap>
+  );
+}
+
+export function useEquip() {
+  const { uid } = useHorizon();
+  const qc = useQueryClient();
+  return async (kind: ItemKind, id: string | null) => {
+    const patch = { [KIND_COLUMN[kind]]: id } as { decoration?: string | null; effect?: string | null; nameplate?: string | null; frame?: string | null };
+    const { error } = await supabase.from("profiles").update(patch).eq("id", uid);
+    if (error) {
+      toast.error(errMsg(error));
+      return false;
+    }
+    await qc.invalidateQueries({ queryKey: ["profile", uid] });
+    qc.invalidateQueries({ queryKey: ["user", uid] });
+    return true;
+  };
+}
+
+export function ItemTile({
+  kind,
+  id,
+  name,
+  user,
+  selected,
+  owned,
+  onClick,
+}: {
+  kind: ItemKind;
+  id: string | null;
+  name: string;
+  user: HUser;
+  selected: boolean;
+  owned: string[];
+  onClick: () => void;
+}) {
+  const { isOwner } = useHorizon();
+  const info = id ? itemInfo(kind, id) : { rarity: "Free" as const, price: 0 };
+  const usable = !id || canUseItem(kind, id, { isOwner, owned });
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        "relative flex flex-col items-center gap-2.5 rounded-2xl border-2 bg-sunk px-2 py-3 text-center text-xs transition hover:-translate-y-0.5",
+        selected ? "border-primary" : "border-transparent hover:border-primary/40",
+      )}
+    >
+      <div className="flex min-h-[64px] w-full items-center justify-center">
+        <ItemPreview kind={kind} id={id} user={user} />
+      </div>
+      <span className="font-semibold leading-tight">{name}</span>
+      {id && info.price > 0 && (
+        <span className={cn("text-[10px] font-extrabold tracking-wider", RARITY_CLASS[info.rarity])}>
+          {info.rarity.toUpperCase()}
+          {isOwner && " · OWNER"}
+        </span>
+      )}
+      {!usable && (
+        <span className="absolute right-2 top-2 rounded-full bg-background/80 p-1 text-muted-foreground">
+          <Lock className="h-3 w-3" />
+        </span>
+      )}
+    </button>
+  );
+}
