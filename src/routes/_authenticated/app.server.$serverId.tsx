@@ -31,7 +31,7 @@ function ServerLayout() {
     return (
       <>
         <SideColumn header={<span className="text-muted-foreground">Loading…</span>}>{null}</SideColumn>
-        <MainPanel />
+        <MainPanel>{null}</MainPanel>
       </>
     );
   }

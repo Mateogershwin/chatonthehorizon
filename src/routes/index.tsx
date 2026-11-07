@@ -108,7 +108,7 @@ function Landing() {
             <div className="mt-10 flex flex-wrap gap-5">
               {SHOWCASE.map((d, i) => (
                 <div key={d} className="flex flex-col items-center gap-2">
-                  <Avatar user={demo({ display_name: NAMES[i] })} decoration={d} size={52} />
+                  <Avatar user={demo({ display_name: NAMES[i] ?? "Nova" })} decoration={d} size={52} />
                 </div>
               ))}
             </div>

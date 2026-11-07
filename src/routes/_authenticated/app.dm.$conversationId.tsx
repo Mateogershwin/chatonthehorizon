@@ -30,7 +30,7 @@ function DmPage() {
     return (
       <>
         <HomeSidebar />
-        <MainPanel />
+        <MainPanel>{null}</MainPanel>
       </>
     );
   }

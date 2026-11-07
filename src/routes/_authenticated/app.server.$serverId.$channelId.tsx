@@ -53,7 +53,7 @@ function ChannelPage() {
           <div className="m-auto text-muted-foreground">{server.isLoading ? "Loading…" : "Channel not found."}</div>
         )}
       </MainPanel>
-      {server.data && <MemberList members={server.data.members} ownerId={s?.owner_id} />}
+      {server.data && <MemberList members={server.data.members} ownerId={s?.owner_id ?? null} />}
     </>
   );
 }

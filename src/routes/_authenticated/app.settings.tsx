@@ -150,7 +150,7 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
     qc.invalidateQueries({ queryKey: ["user", uid] });
   };
 
-  async function patch(p: Record<string, unknown>) {
+  async function patch(p: Partial<Pick<HUser, "username" | "display_name" | "status" | "bio" | "avatar_url" | "banner_url" | "presence" | "server_tag_id">>) {
     const { error } = await supabase.from("profiles").update(p).eq("id", uid);
     if (error) {
       toast.error(errMsg(error));

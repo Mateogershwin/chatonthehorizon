@@ -175,7 +175,7 @@ function SurveyDialog({
           {survey.q.map(([q, opts], i) => (
             <div key={q}>
               <b className="text-sm">{q}</b>
-              <RadioGroup className="mt-2" value={answers[i]} onValueChange={(v) => setAnswers((a) => ({ ...a, [i]: v }))}>
+              <RadioGroup className="mt-2" value={answers[i] ?? ""} onValueChange={(v) => setAnswers((a) => ({ ...a, [i]: v }))}>
                 {opts.map((o) => (
                   <div key={o} className="flex items-center gap-2">
                     <RadioGroupItem value={o} id={`${i}-${o}`} />
