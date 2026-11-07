@@ -28,6 +28,15 @@ describe("Horizon cosmetics", () => {
     expect(PLUS_PRICE).toBe(2000);
   });
 
+  it("prices real-money HorizonPLUS at £4 a month", () => {
+    expect(PLUS_GBP_MONTHLY).toBe(4);
+  });
+
+  it("only lets admins hand out team badges, not earned ones", () => {
+    expect(GRANTABLE_BADGES).toEqual(["admin", "dev", "staff"]);
+    for (const id of ["bug", "art", "og", "plus"] as const) expect(GRANTABLE_BADGES).not.toContain(id);
+  });
+
   it("includes every requested badge", () => {
     const ids = BADGES.map((b) => b.id);
     for (const id of ["owner", "bug", "art", "og", "admin", "dev", "staff", "plus"]) expect(ids).toContain(id);
