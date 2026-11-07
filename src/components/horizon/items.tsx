@@ -37,7 +37,7 @@ export function useEquip() {
   const { uid } = useHorizon();
   const qc = useQueryClient();
   return async (kind: ItemKind, id: string | null) => {
-    const patch = { [KIND_COLUMN[kind]]: id } as Record<string, string | null>;
+    const patch = { [KIND_COLUMN[kind]]: id } as { decoration?: string | null; effect?: string | null; nameplate?: string | null; frame?: string | null };
     const { error } = await supabase.from("profiles").update(patch).eq("id", uid);
     if (error) {
       toast.error(errMsg(error));

@@ -201,8 +201,8 @@ export function Avatar({
   user: Pick<HUser, "display_name" | "avatar_url" | "decoration">;
   size?: number;
   /** Override the decoration (for previews). Pass null for none. */
-  decoration?: string | null;
-  status?: Presence | null;
+  decoration?: string | null | undefined;
+  status?: Presence | null | undefined;
   className?: string;
 }) {
   const d: Decoration | undefined = findDecoration(decoration === undefined ? user.decoration : decoration);
@@ -370,7 +370,7 @@ export function ProfileCard({
   compact,
 }: {
   user: HUser;
-  status?: Presence | null;
+  status?: Presence | null | undefined;
   children?: ReactNode;
   compact?: boolean;
 }) {

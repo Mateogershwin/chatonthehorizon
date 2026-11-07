@@ -24,8 +24,8 @@ export function ChatView({
 }: {
   target: ChatTarget;
   placeholder: string;
-  canModerate?: boolean;
-  empty?: ReactNode;
+  canModerate?: boolean | undefined;
+  empty?: ReactNode | undefined;
 }) {
   const { uid, openProfile, isAdmin } = useHorizon();
   const messages = useMessages(target);
@@ -142,7 +142,7 @@ export function ChatView({
   );
 }
 
-export function MemberList({ members, title = "MEMBERS", ownerId }: { members: HUser[]; title?: string; ownerId?: string | null }) {
+export function MemberList({ members, title = "MEMBERS", ownerId }: { members: HUser[]; title?: string; ownerId?: string | null | undefined }) {
   const { statusOf, openProfile } = useHorizon();
   const withStatus = members.map((m) => ({ m, s: statusOf(m) }));
   const online = withStatus.filter((x) => x.s !== "offline" && x.s !== "invisible");
