@@ -13,7 +13,7 @@ import { GlomeIcon, PlusTag } from "@/components/horizon/cosmetics";
 import { ItemPreview, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
-import { catalog, itemInfo, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
+import { catalog, itemInfo, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 
 export const Route = createFileRoute("/_authenticated/app/shop")({
   component: ShopPage,
@@ -171,7 +171,7 @@ function PlusTab({ onGift }: { onGift: () => void }) {
           <h2 className="flex items-center text-2xl font-extrabold">
             HorizonPLUS <PlusTag />
           </h2>
-          <p className="text-muted-foreground">Go neon with {PLUS_DAYS} days of premium.</p>
+          <p className="text-muted-foreground">£{PLUS_GBP_MONTHLY} a month, or {PLUS_PRICE} Glomes for {PLUS_DAYS} days.</p>
         </div>
       </div>
       <ul className="mt-5 space-y-2 text-sm">
@@ -185,9 +185,14 @@ function PlusTab({ onGift }: { onGift: () => void }) {
             You have HorizonPLUS forever{isOwner ? " (owner)" : ""}
           </Button>
         ) : (
-          <Button variant="plus" onClick={buyPlus}>
-            {active ? "Extend" : "Get PLUS"} · <GlomeIcon /> {PLUS_PRICE}
-          </Button>
+          <>
+            <Button variant="plus" disabled title="Card payments are coming soon">
+              £{PLUS_GBP_MONTHLY} / month · coming soon
+            </Button>
+            <Button variant="panel" onClick={buyPlus}>
+              {active ? "Extend" : "Get"} {PLUS_DAYS} days · <GlomeIcon /> {PLUS_PRICE}
+            </Button>
+          </>
         )}
         <Button variant="panel" onClick={onGift}>
           <Gift /> Gift PLUS

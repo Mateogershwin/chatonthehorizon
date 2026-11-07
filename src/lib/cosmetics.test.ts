@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canUseItem, DECORATIONS, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_PRICE } from "./cosmetics";
-import { BADGES } from "./badges";
+import { canUseItem, DECORATIONS, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_GBP_MONTHLY, PLUS_PRICE } from "./cosmetics";
+import { BADGES, GRANTABLE_BADGES } from "./badges";
 
 describe("Horizon cosmetics", () => {
   it("has at least 20 of each cosmetic type", () => {
