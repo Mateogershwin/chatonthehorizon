@@ -1,0 +1,95 @@
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { MessageCircle, UserPlus, UserCheck, UserMinus, Pencil } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { ProfileCard } from "./cosmetics";
+import { useHorizon } from "./app-context";
+import { errMsg, useFriends, useUser } from "@/lib/horizon/data";
+
+export function ProfileDialog() {
+  const { profileId, openProfile } = useHorizon();
+  return (
+    <Dialog open={!!profileId} onOpenChange={(v) => !v && openProfile(null)}>
+      <DialogContent className="max-w-sm overflow-visible border-0 bg-transparent p-0 shadow-none [&>button]:right-3 [&>button]:top-3 [&>button]:z-20 [&>button]:rounded-full [&>button]:bg-background/70 [&>button]:p-1">
+        <DialogTitle className="sr-only">Profile</DialogTitle>
+        {profileId && <ProfileBody id={profileId} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ProfileBody({ id }: { id: string }) {
+  const { uid, statusOf, openProfile } = useHorizon();
+  const user = useUser(id);
+  const friends = useFriends(uid);
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+
+  if (!user.data) return <div className="h-80 animate-pulse rounded-3xl bg-panel" />;
+  const u = user.data;
+  const rel = friends.data?.find((f) => f.other.id === id);
+
+  async function addFriend() {
+    const { data, error } = await supabase.rpc("send_friend_request", { _username: u.username });
+    if (error) return toast.error(errMsg(error));
+    toast.success(data === "accepted" ? `You and ${u.display_name} are now friends!` : `Friend request sent to ${u.display_name}`);
+    qc.invalidateQueries({ queryKey: ["friends", uid] });
+  }
+  async function accept() {
+    if (!rel) return;
+    const { error } = await supabase.rpc("respond_friend_request", { _id: rel.id, _accept: true });
+    if (error) return toast.error(errMsg(error));
+    qc.invalidateQueries({ queryKey: ["friends", uid] });
+  }
+  async function remove() {
+    if (!rel) return;
+    const { error } = await supabase.from("friend_requests").delete().eq("id", rel.id);
+    if (error) return toast.error(errMsg(error));
+    qc.invalidateQueries({ queryKey: ["friends", uid] });
+  }
+  async function message() {
+    const { data, error } = await supabase.rpc("open_dm", { _other: id });
+    if (error) return toast.error(errMsg(error));
+    await qc.invalidateQueries({ queryKey: ["conversations", uid] });
+    openProfile(null);
+    navigate({ to: "/app/dm/$conversationId", params: { conversationId: data } });
+  }
+
+  return (
+    <ProfileCard user={u} status={statusOf(u)}>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {id === uid ? (
+          <Button asChild variant="panel" className="w-full" onClick={() => openProfile(null)}>
+            <Link to="/app/settings">
+              <Pencil /> Edit profile
+            </Link>
+          </Button>
+        ) : rel?.status === "accepted" ? (
+          <>
+            <Button onClick={message} className="flex-1">
+              <MessageCircle /> Message
+            </Button>
+            <Button variant="panel" onClick={remove} title="Remove friend">
+              <UserMinus />
+            </Button>
+          </>
+        ) : rel?.incoming ? (
+          <Button onClick={accept} className="flex-1">
+            <UserCheck /> Accept friend request
+          </Button>
+        ) : rel ? (
+          <Button variant="panel" disabled className="flex-1">
+            Friend request sent
+          </Button>
+        ) : (
+          <Button onClick={addFriend} className="flex-1">
+            <UserPlus /> Add friend
+          </Button>
+        )}
+      </div>
+    </ProfileCard>
+  );
+}
