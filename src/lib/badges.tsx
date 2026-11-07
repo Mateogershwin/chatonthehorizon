@@ -39,5 +39,7 @@ export const BADGES: BadgeDef[] = [
 ];
 
 export const findBadge = (id: string) => BADGES.find((b) => b.id === id);
-/** Badges an admin can hand out from the admin page. */
-export const GRANTABLE_BADGES: BadgeId[] = ["admin", "dev", "staff", "bug", "art", "og", "plus"];
+/** Team badges an admin can hand out. Bug Hunter and Artist come from approved submissions, OG from signing up early, PLUS from paying. */
+export const GRANTABLE_BADGES: BadgeId[] = ["admin", "dev", "staff"];
+/** Badges that must be earned; admins can only take them away. */
+export const EARNED_BADGES: BadgeId[] = ["bug", "art", "og", "plus"];
