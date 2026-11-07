@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Coins, Play } from "lucide-react";
 import { toast } from "sonner";
@@ -85,7 +85,7 @@ function EarnPage() {
     refresh();
   }
 
-  const Row = ({ title, sub, reward, children }: { title: string; sub: string; reward: number; children: React.ReactNode }) => (
+  const Row = ({ title, sub, reward, children }: { title: string; sub: string; reward: number; children: ReactNode }) => (
     <div className="flex items-center gap-3 rounded-2xl bg-sunk p-4">
       <div className="flex-1">
         <b>{title}</b>
