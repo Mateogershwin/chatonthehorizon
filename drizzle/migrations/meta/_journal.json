@@ -8,6 +8,13 @@
       "when": 1794077503022,
       "tag": "0000_horizon_core",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794077525844,
+      "tag": "0001_media_storage_policies",
+      "breakpoints": true
     }
   ]
 }
