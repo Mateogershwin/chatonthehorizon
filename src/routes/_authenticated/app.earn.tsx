@@ -74,13 +74,13 @@ function EarnPage() {
 
   async function daily() {
     const { error } = await supabase.rpc("claim_daily");
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     toast.success(`+${DAILY_REWARD} Glomes daily bonus!`);
     refresh();
   }
   async function claim(id: string, amount: number) {
     const { error } = await supabase.rpc("claim_reward", { _reward: id });
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     toast.success(`+${amount} Glomes earned!`);
     refresh();
   }

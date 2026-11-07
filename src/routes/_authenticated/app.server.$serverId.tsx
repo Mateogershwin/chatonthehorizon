@@ -52,9 +52,9 @@ function ServerLayout() {
 
   async function addChannel() {
     const name = (newChannel ?? "").trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 32);
-    if (!name) return setNewChannel(null);
+    if (!name) { setNewChannel(null); return; }
     const { error } = await supabase.from("channels").insert({ server_id: serverId, name, position: channels.length });
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     setNewChannel(null);
     qc.invalidateQueries({ queryKey: ["server", serverId] });
   }
@@ -152,7 +152,7 @@ function ServerSettings({ open, onOpenChange, serverId }: { open: boolean; onOpe
     if (emoji !== null) patch.icon_emoji = emoji.trim() || null;
     const { error } = await supabase.from("servers").update(patch).eq("id", serverId);
     setBusy(false);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     toast.success("Server saved");
     refresh();
   }
@@ -173,7 +173,7 @@ function ServerSettings({ open, onOpenChange, serverId }: { open: boolean; onOpe
   }
   async function leave() {
     const { error } = await supabase.from("server_members").delete().eq("server_id", serverId).eq("user_id", uid);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     await qc.invalidateQueries({ queryKey: ["servers", uid] });
     onOpenChange(false);
     navigate({ to: "/app" });
@@ -181,15 +181,15 @@ function ServerSettings({ open, onOpenChange, serverId }: { open: boolean; onOpe
   async function del() {
     if (!confirm(`Delete ${s!.name}? This removes every channel and message.`)) return;
     const { error } = await supabase.from("servers").delete().eq("id", serverId);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     await qc.invalidateQueries({ queryKey: ["servers", uid] });
     onOpenChange(false);
     navigate({ to: "/app" });
   }
   async function deleteChannel(id: string) {
-    if ((server.data?.channels.length ?? 0) <= 1) return toast.error("A server needs at least one channel");
+    if ((server.data?.channels.length ?? 0) <= 1) { toast.error("A server needs at least one channel"); return; }
     const { error } = await supabase.from("channels").delete().eq("id", id);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     refresh();
   }
 

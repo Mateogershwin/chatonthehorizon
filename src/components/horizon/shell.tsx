@@ -77,11 +77,11 @@ function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   const [busy, setBusy] = useState(false);
 
   async function create() {
-    if (!name.trim()) return toast.error("Give your server a name");
+    if (!name.trim()) { toast.error("Give your server a name"); return; }
     setBusy(true);
     const { data, error } = await supabase.rpc("create_server", { _name: name.trim(), _emoji: emoji });
     setBusy(false);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     await qc.invalidateQueries({ queryKey: ["servers", uid] });
     onOpenChange(false);
     setName("");
@@ -92,7 +92,7 @@ function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
     setBusy(true);
     const { data, error } = await supabase.rpc("join_server", { _code: code.trim() });
     setBusy(false);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     await qc.invalidateQueries({ queryKey: ["servers", uid] });
     onOpenChange(false);
     setCode("");
@@ -331,15 +331,15 @@ export function GroupDialog({
   const list = (friends.data ?? []).filter((f) => f.status === "accepted" && !existing.includes(f.other.id));
 
   async function submit() {
-    if (!picked.length) return toast.error("Pick at least one friend");
+    if (!picked.length) { toast.error("Pick at least one friend"); return; }
     if (conversationId) {
       const { error } = await supabase.rpc("add_group_members", { _conv: conversationId, _members: picked });
-      if (error) return toast.error(errMsg(error));
+      if (error) { toast.error(errMsg(error)); return; }
       toast.success("Added to the group");
       qc.invalidateQueries({ queryKey: ["conversations", uid] });
     } else {
       const { data, error } = await supabase.rpc("create_group", { _name: name, _members: picked });
-      if (error) return toast.error(errMsg(error));
+      if (error) { toast.error(errMsg(error)); return; }
       await qc.invalidateQueries({ queryKey: ["conversations", uid] });
       navigate({ to: "/app/dm/$conversationId", params: { conversationId: data } });
     }

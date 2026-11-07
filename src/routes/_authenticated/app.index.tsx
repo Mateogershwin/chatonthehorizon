@@ -39,7 +39,7 @@ function FriendsPage() {
     const name = username.trim().replace(/^@/, "");
     if (!name) return;
     const { data, error } = await supabase.rpc("send_friend_request", { _username: name });
-    if (error) return setResult({ ok: false, text: errMsg(error) });
+    if (error) { setResult({ ok: false, text: errMsg(error) }); return; }
     const msg: Record<string, string> = {
       sent: `Friend request sent to @${name.toLowerCase()}!`,
       accepted: `They'd already asked you — you're now friends with @${name.toLowerCase()}!`,
@@ -53,17 +53,17 @@ function FriendsPage() {
 
   async function respond(f: FriendRow, accept: boolean) {
     const { error } = await supabase.rpc("respond_friend_request", { _id: f.id, _accept: accept });
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     refresh();
   }
   async function removeRow(f: FriendRow) {
     const { error } = await supabase.from("friend_requests").delete().eq("id", f.id);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     refresh();
   }
   async function message(f: FriendRow) {
     const { data, error } = await supabase.rpc("open_dm", { _other: f.other.id });
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     await qc.invalidateQueries({ queryKey: ["conversations", uid] });
     navigate({ to: "/app/dm/$conversationId", params: { conversationId: data } });
   }

@@ -51,14 +51,14 @@ export function ChatView({
     const row = target.kind === "channel" ? { channel_id: target.id } : { conversation_id: target.id };
     const { error } = await supabase.from("messages").insert({ ...row, author_id: uid, content: content.slice(0, 2000) });
     setSending(false);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     setText("");
     qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
   }
 
   async function remove(m: MessageRow) {
     const { error } = await supabase.from("messages").delete().eq("id", m.id);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
   }
 

@@ -51,13 +51,13 @@ function DmPage() {
 
   async function leave() {
     const { error } = await supabase.from("conversation_members").delete().eq("conversation_id", conversationId).eq("user_id", uid);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     await qc.invalidateQueries({ queryKey: ["conversations", uid] });
     navigate({ to: "/app" });
   }
   async function rename() {
     const { error } = await supabase.from("conversations").update({ name: renaming?.trim() || null }).eq("id", conversationId);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     setRenaming(null);
     qc.invalidateQueries({ queryKey: ["conversations", uid] });
   }

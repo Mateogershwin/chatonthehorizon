@@ -41,7 +41,7 @@ function ShopPage() {
 
   async function buy(kind: ItemKind, id: string) {
     const { error } = await supabase.rpc("buy_item", { _item: itemKey(kind, id) });
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     await Promise.all([qc.invalidateQueries({ queryKey: ["wallet", uid] }), qc.invalidateQueries({ queryKey: ["items", uid] })]);
     if (await equip(kind, id)) toast.success("Unlocked and equipped!");
   }
@@ -155,7 +155,7 @@ function PlusTab({ onGift }: { onGift: () => void }) {
 
   async function buyPlus() {
     const { error } = await supabase.rpc("buy_plus");
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     toast.success(`HorizonPLUS active for ${PLUS_DAYS} more days!`);
     qc.invalidateQueries({ queryKey: ["wallet", uid] });
     qc.invalidateQueries({ queryKey: ["profile", uid] });
@@ -208,9 +208,9 @@ function GiftDialog({ gift, onClose }: { gift: { item: string; label: string; pr
   const list = (friends.data ?? []).filter((f) => f.status === "accepted");
 
   async function send() {
-    if (!gift || !to.trim()) return toast.error("Choose who to gift");
+    if (!gift || !to.trim()) { toast.error("Choose who to gift"); return; }
     const { error } = await supabase.rpc("send_gift", { _username: to.trim().replace(/^@/, ""), _item: gift.item });
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     toast.success(`Gift sent to @${to.trim().replace(/^@/, "")}!`);
     qc.invalidateQueries({ queryKey: ["wallet", uid] });
     qc.invalidateQueries({ queryKey: ["gifts", uid] });

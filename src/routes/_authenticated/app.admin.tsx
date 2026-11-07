@@ -50,7 +50,7 @@ function AdminPage() {
 
   async function toggle(u: HUser, badge: string, has: boolean) {
     const { error } = await supabase.rpc("admin_set_badge", { _username: u.username, _badge: badge, _grant: !has });
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     toast.success(`${has ? "Removed" : "Gave"} ${findBadge(badge)?.name} ${has ? "from" : "to"} @${u.username}`);
     qc.invalidateQueries({ queryKey: ["admin-users"] });
     qc.invalidateQueries({ queryKey: ["user", u.id] });
@@ -59,7 +59,7 @@ function AdminPage() {
 
   async function give() {
     const { error } = await supabase.rpc("admin_give_glomes", { _username: gUser.trim().replace(/^@/, ""), _amount: Number(gAmount) });
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     toast.success(`Sent ${gAmount} Glomes to @${gUser.trim()}`);
     setGUser("");
   }

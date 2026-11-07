@@ -162,8 +162,8 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
 
   async function save() {
     const username = v.username.trim().toLowerCase();
-    if (!/^[a-z0-9_.]{2,32}$/.test(username)) return toast.error("Usernames use 2–32 lowercase letters, numbers, dots or underscores");
-    if (!v.display_name.trim()) return toast.error("Display name can't be empty");
+    if (!/^[a-z0-9_.]{2,32}$/.test(username)) { toast.error("Usernames use 2–32 lowercase letters, numbers, dots or underscores"); return; }
+    if (!v.display_name.trim()) { toast.error("Display name can't be empty"); return; }
     setBusy("save");
     const ok = await patch({
       username,

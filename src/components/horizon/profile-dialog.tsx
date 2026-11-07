@@ -34,25 +34,25 @@ function ProfileBody({ id }: { id: string }) {
 
   async function addFriend() {
     const { data, error } = await supabase.rpc("send_friend_request", { _username: u.username });
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     toast.success(data === "accepted" ? `You and ${u.display_name} are now friends!` : `Friend request sent to ${u.display_name}`);
     qc.invalidateQueries({ queryKey: ["friends", uid] });
   }
   async function accept() {
     if (!rel) return;
     const { error } = await supabase.rpc("respond_friend_request", { _id: rel.id, _accept: true });
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     qc.invalidateQueries({ queryKey: ["friends", uid] });
   }
   async function remove() {
     if (!rel) return;
     const { error } = await supabase.from("friend_requests").delete().eq("id", rel.id);
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     qc.invalidateQueries({ queryKey: ["friends", uid] });
   }
   async function message() {
     const { data, error } = await supabase.rpc("open_dm", { _other: id });
-    if (error) return toast.error(errMsg(error));
+    if (error) { toast.error(errMsg(error)); return; }
     await qc.invalidateQueries({ queryKey: ["conversations", uid] });
     openProfile(null);
     navigate({ to: "/app/dm/$conversationId", params: { conversationId: data } });
