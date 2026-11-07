@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { canUseItem, DECORATIONS, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_PRICE } from "./cosmetics";
+import { BADGES } from "./badges";
+
+describe("Horizon cosmetics", () => {
+  it("has at least 20 of each cosmetic type", () => {
+    expect(DECORATIONS.length).toBeGreaterThanOrEqual(20);
+    expect(EFFECTS.length).toBeGreaterThanOrEqual(20);
+    expect(NAMEPLATES.length).toBeGreaterThanOrEqual(20);
+    expect(FRAMES.length).toBeGreaterThanOrEqual(20);
+  });
+
+  it("lets the owner use a legendary item for free without owning it", () => {
+    expect(itemInfo("deco", "prime").price).toBe(1500);
+    expect(canUseItem("deco", "prime", { isOwner: true, owned: [] })).toBe(true);
+  });
+
+  it("locks premium items for regular users until they own them", () => {
+    expect(canUseItem("fx", "sunrise", { isOwner: false, owned: [] })).toBe(false);
+    expect(canUseItem("fx", "sunrise", { isOwner: false, owned: ["fx:sunrise"] })).toBe(true);
+  });
+
+  it("keeps free items usable by everyone", () => {
+    expect(canUseItem("plate", "ocean", { isOwner: false, owned: [] })).toBe(true);
+  });
+
+  it("prices HorizonPLUS at 2000 Glomes", () => {
+    expect(PLUS_PRICE).toBe(2000);
+  });
+
+  it("includes every requested badge", () => {
+    const ids = BADGES.map((b) => b.id);
+    for (const id of ["owner", "bug", "art", "og", "admin", "dev", "staff", "plus"]) expect(ids).toContain(id);
+  });
+});
