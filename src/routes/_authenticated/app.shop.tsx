@@ -1,0 +1,294 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Gift, Sparkles, Store } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
+import { GlomeIcon, PlusTag } from "@/components/horizon/cosmetics";
+import { ItemPreview, useEquip, KIND_COLUMN } from "@/components/horizon/items";
+import { useHorizon } from "@/components/horizon/app-context";
+import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
+import { catalog, itemInfo, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
+
+export const Route = createFileRoute("/_authenticated/app/shop")({
+  component: ShopPage,
+});
+
+type Tab = ItemKind | "plus" | "gifts";
+const TABS: [Tab, string][] = [
+  ["deco", "Decorations"],
+  ["fx", "Effects"],
+  ["plate", "Nameplates"],
+  ["frame", "Frames"],
+  ["plus", "HorizonPLUS"],
+  ["gifts", "Gifts"],
+];
+
+function ShopPage() {
+  const { uid, me, isOwner } = useHorizon();
+  const wallet = useWallet(uid);
+  const owned = useOwnedItems(uid);
+  const qc = useQueryClient();
+  const equip = useEquip();
+  const [tab, setTab] = useState<Tab>("deco");
+  const [gift, setGift] = useState<{ item: string; label: string; price: number } | null>(null);
+  const balance = isOwner ? "∞" : (wallet.data?.glomes ?? 0);
+
+  async function buy(kind: ItemKind, id: string) {
+    const { error } = await supabase.rpc("buy_item", { _item: itemKey(kind, id) });
+    if (error) return toast.error(errMsg(error));
+    await Promise.all([qc.invalidateQueries({ queryKey: ["wallet", uid] }), qc.invalidateQueries({ queryKey: ["items", uid] })]);
+    if (await equip(kind, id)) toast.success("Unlocked and equipped!");
+  }
+
+  return (
+    <>
+      <HomeSidebar />
+      <MainPanel>
+        <TopBar>
+          <span className="mr-2 flex items-center gap-2 font-display font-bold">
+            <Store className="h-5 w-5 text-muted-foreground" /> Glome Shop
+          </span>
+          <div className="flex flex-wrap gap-1">
+            {TABS.map(([t, l]) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={cn(
+                  "rounded-lg px-3 py-1 text-sm font-semibold transition",
+                  tab === t ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+          <span className="ml-auto flex items-center gap-1.5 rounded-full border border-border bg-sunk px-3 py-1 text-sm font-extrabold text-sun-glow">
+            <GlomeIcon /> {balance}
+          </span>
+        </TopBar>
+        <div className="flex-1 overflow-y-auto p-4 md:p-6">
+          {isOwner && tab !== "gifts" && (
+            <div className="mb-5 rounded-2xl border border-badge-owner/40 bg-sunk p-3 text-sm">
+              👑 <b>Owner perk:</b> every item in the shop is free for you — just hit Equip.
+            </div>
+          )}
+          {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame") && (
+            <>
+              <p className="mb-4 text-sm text-muted-foreground">Premium {KIND_LABEL[tab].toLowerCase()}s. Free ones live in Settings.</p>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+                {catalog(tab)
+                  .filter((it) => itemInfo(tab, it.id).price > 0)
+                  .map((it) => {
+                    const info = itemInfo(tab, it.id);
+                    const has = isOwner || owned.data?.includes(itemKey(tab, it.id));
+                    const equipped = me[KIND_COLUMN[tab]] === it.id;
+                    return (
+                      <div key={it.id} className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-sunk p-4 text-center">
+                        <span className={cn("text-[10px] font-extrabold tracking-widest", RARITY_CLASS[info.rarity])}>{info.rarity.toUpperCase()}</span>
+                        <div className="flex min-h-[72px] w-full items-center justify-center">
+                          <ItemPreview kind={tab} id={it.id} user={me} />
+                        </div>
+                        <b className="text-sm">{it.name}</b>
+                        <span className="flex items-center gap-1 text-sm font-bold text-sun">
+                          {isOwner ? (
+                            <>
+                              <s className="text-muted-foreground">
+                                <GlomeIcon /> {info.price}
+                              </s>{" "}
+                              FREE
+                            </>
+                          ) : (
+                            <>
+                              <GlomeIcon /> {info.price}
+                            </>
+                          )}
+                        </span>
+                        <div className="flex gap-1.5">
+                          {equipped ? (
+                            <Button size="sm" variant="panel" onClick={() => equip(tab, null)}>
+                              Unequip
+                            </Button>
+                          ) : has ? (
+                            <Button size="sm" onClick={() => equip(tab, it.id)}>
+                              Equip
+                            </Button>
+                          ) : (
+                            <Button size="sm" variant="sun" onClick={() => buy(tab, it.id)}>
+                              Buy
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="panel"
+                            title="Gift to a friend"
+                            onClick={() => setGift({ item: itemKey(tab, it.id), label: it.name, price: info.price })}
+                          >
+                            <Gift />
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </>
+          )}
+          {tab === "plus" && <PlusTab onGift={() => setGift({ item: "plus", label: "HorizonPLUS", price: PLUS_PRICE })} />}
+          {tab === "gifts" && <GiftsTab />}
+        </div>
+      </MainPanel>
+      <GiftDialog gift={gift} onClose={() => setGift(null)} />
+    </>
+  );
+}
+
+function PlusTab({ onGift }: { onGift: () => void }) {
+  const { uid, me, isOwner } = useHorizon();
+  const qc = useQueryClient();
+  const plus = me.user_badges.find((b) => b.badge === "plus");
+  const active = activeBadges(me).includes("plus");
+
+  async function buyPlus() {
+    const { error } = await supabase.rpc("buy_plus");
+    if (error) return toast.error(errMsg(error));
+    toast.success(`HorizonPLUS active for ${PLUS_DAYS} more days!`);
+    qc.invalidateQueries({ queryKey: ["wallet", uid] });
+    qc.invalidateQueries({ queryKey: ["profile", uid] });
+  }
+
+  return (
+    <div className="max-w-xl rounded-3xl border border-plus-pink bg-sunk p-6 shadow-plus">
+      <div className="flex items-center gap-4">
+        <div className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-plus">
+          <Sparkles className="h-8 w-8 text-background" />
+        </div>
+        <div>
+          <h2 className="flex items-center text-2xl font-extrabold">
+            HorizonPLUS <PlusTag />
+          </h2>
+          <p className="text-muted-foreground">Go neon with {PLUS_DAYS} days of premium.</p>
+        </div>
+      </div>
+      <ul className="mt-5 space-y-2 text-sm">
+        <li>✦ Glowing HorizonPLUS badge on your profile</li>
+        <li>✦ Gradient PLUS tag next to your name everywhere</li>
+        <li>✦ Early access to new decorations, effects and frames</li>
+      </ul>
+      <div className="mt-6 flex flex-wrap gap-2">
+        {isOwner || (active && !plus?.expires_at) ? (
+          <Button variant="panel" disabled>
+            You have HorizonPLUS forever{isOwner ? " (owner)" : ""}
+          </Button>
+        ) : (
+          <Button variant="plus" onClick={buyPlus}>
+            {active ? "Extend" : "Get PLUS"} · <GlomeIcon /> {PLUS_PRICE}
+          </Button>
+        )}
+        <Button variant="panel" onClick={onGift}>
+          <Gift /> Gift PLUS
+        </Button>
+      </div>
+      {active && plus?.expires_at && !isOwner && (
+        <p className="mt-3 text-sm text-muted-foreground">Active until {new Date(plus.expires_at).toLocaleDateString()}</p>
+      )}
+    </div>
+  );
+}
+
+function GiftDialog({ gift, onClose }: { gift: { item: string; label: string; price: number } | null; onClose: () => void }) {
+  const { uid, isOwner } = useHorizon();
+  const friends = useFriends(uid);
+  const qc = useQueryClient();
+  const [to, setTo] = useState("");
+  const list = (friends.data ?? []).filter((f) => f.status === "accepted");
+
+  async function send() {
+    if (!gift || !to.trim()) return toast.error("Choose who to gift");
+    const { error } = await supabase.rpc("send_gift", { _username: to.trim().replace(/^@/, ""), _item: gift.item });
+    if (error) return toast.error(errMsg(error));
+    toast.success(`Gift sent to @${to.trim().replace(/^@/, "")}!`);
+    qc.invalidateQueries({ queryKey: ["wallet", uid] });
+    qc.invalidateQueries({ queryKey: ["gifts", uid] });
+    setTo("");
+    onClose();
+  }
+
+  return (
+    <Dialog open={!!gift} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="rounded-3xl border-border bg-panel">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Gift className="h-5 w-5" /> Gift {gift?.label}
+          </DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">
+          Cost: <GlomeIcon /> {gift?.price} {isOwner && "(free for you as owner)"}
+        </p>
+        {list.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {list.map((f) => (
+              <button
+                key={f.other.id}
+                onClick={() => setTo(f.other.username)}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-sm",
+                  to === f.other.username ? "border-primary bg-accent" : "border-border bg-sunk hover:border-primary/50",
+                )}
+              >
+                {f.other.display_name}
+              </button>
+            ))}
+          </div>
+        )}
+        <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="or type a username" />
+        <Button onClick={send}>Send gift</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function GiftsTab() {
+  const { uid } = useHorizon();
+  const gifts = useQuery({
+    queryKey: ["gifts", uid],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("gifts")
+        .select("id, item_id, created_at, from_user, to_user, sender:profiles!gifts_from_user_fkey(username, display_name), receiver:profiles!gifts_to_user_fkey(username, display_name)")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const label = (item: string) => {
+    if (item === "plus") return "HorizonPLUS (10 days)";
+    const [kind, id] = item.split(":") as [ItemKind, string];
+    const it = catalog(kind)?.find((x) => x.id === id);
+    return `${it?.name ?? id} ${KIND_LABEL[kind]?.toLowerCase() ?? ""}`;
+  };
+  if (!gifts.data?.length) return <p className="text-muted-foreground">No gifts yet. Use the gift button on a premium item or on HorizonPLUS.</p>;
+  return (
+    <div className="max-w-2xl space-y-2">
+      {gifts.data.map((g) => {
+        const sent = g.from_user === uid;
+        const other = (sent ? g.receiver : g.sender) as { username: string; display_name: string } | null;
+        return (
+          <div key={g.id} className="flex items-center gap-3 rounded-2xl bg-sunk p-3">
+            <Gift className={cn("h-5 w-5", sent ? "text-muted-foreground" : "text-sun")} />
+            <div className="flex-1">
+              <b>{label(g.item_id)}</b>
+              <div className="text-sm text-muted-foreground">
+                {sent ? "To" : "From"} {other?.display_name} (@{other?.username}) · {new Date(g.created_at).toLocaleString()}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
