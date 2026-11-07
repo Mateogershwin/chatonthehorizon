@@ -6,6 +6,8 @@ export type ItemKind = "deco" | "fx" | "plate" | "frame";
 
 export const PLUS_PRICE = 2000;
 export const PLUS_DAYS = 10;
+/** Real-money HorizonPLUS price, billed monthly. */
+export const PLUS_GBP_MONTHLY = 4;
 export const DAILY_REWARD = 50;
 
 export const KIND_LABEL: Record<ItemKind, string> = {

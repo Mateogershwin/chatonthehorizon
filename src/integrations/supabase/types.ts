@@ -14,6 +14,60 @@ export type Database = {
   }
   public: {
     Tables: {
+      badge_submissions: {
+        Row: {
+          badge: string
+          created_at: string
+          details: string
+          id: string
+          image_url: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          title: string
+          user_id: string
+        }
+        Insert: {
+          badge: string
+          created_at?: string
+          details?: string
+          id?: string
+          image_url?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          title: string
+          user_id: string
+        }
+        Update: {
+          badge?: string
+          created_at?: string
+          details?: string
+          id?: string
+          image_url?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          title?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "badge_submissions_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "badge_submissions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       channels: {
         Row: {
           created_at: string
@@ -633,10 +687,23 @@ export type Database = {
         Args: { _accept: boolean; _id: string }
         Returns: undefined
       }
+      review_badge_submission: {
+        Args: { _approve: boolean; _id: string }
+        Returns: undefined
+      }
       send_friend_request: { Args: { _username: string }; Returns: string }
       send_gift: {
         Args: { _item: string; _username: string }
         Returns: undefined
+      }
+      submit_badge_request: {
+        Args: {
+          _badge: string
+          _details: string
+          _image_url: string
+          _title: string
+        }
+        Returns: string
       }
     }
     Enums: {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canUseItem, DECORATIONS, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_PRICE } from "./cosmetics";
-import { BADGES } from "./badges";
+import { canUseItem, DECORATIONS, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_GBP_MONTHLY, PLUS_PRICE } from "./cosmetics";
+import { BADGES, GRANTABLE_BADGES } from "./badges";
 
 describe("Horizon cosmetics", () => {
   it("has at least 20 of each cosmetic type", () => {
@@ -26,6 +26,15 @@ describe("Horizon cosmetics", () => {
 
   it("prices HorizonPLUS at 2000 Glomes", () => {
     expect(PLUS_PRICE).toBe(2000);
+  });
+
+  it("prices real-money HorizonPLUS at £4 a month", () => {
+    expect(PLUS_GBP_MONTHLY).toBe(4);
+  });
+
+  it("only lets admins hand out team badges, not earned ones", () => {
+    expect(GRANTABLE_BADGES).toEqual(["admin", "dev", "staff"]);
+    for (const id of ["bug", "art", "og", "plus"] as const) expect(GRANTABLE_BADGES).not.toContain(id);
   });
 
   it("includes every requested badge", () => {

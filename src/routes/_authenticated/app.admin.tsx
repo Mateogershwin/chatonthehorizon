@@ -11,7 +11,8 @@ import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
 import { Avatar, GlomeIcon } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, PROFILE_SELECT, type HUser } from "@/lib/horizon/data";
-import { findBadge, GRANTABLE_BADGES } from "@/lib/badges";
+import { EARNED_BADGES, findBadge, GRANTABLE_BADGES } from "@/lib/badges";
+import { ReviewQueue } from "@/components/horizon/badge-submissions";
 
 export const Route = createFileRoute("/_authenticated/app/admin")({
   component: AdminPage,
@@ -74,6 +75,8 @@ function AdminPage() {
           </span>
         </TopBar>
         <div className="flex-1 space-y-6 overflow-y-auto p-4 md:p-6">
+          <ReviewQueue />
+
           <section className="max-w-3xl rounded-2xl bg-sunk p-4">
             <h3 className="font-bold">Give Glomes</h3>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -91,7 +94,7 @@ function AdminPage() {
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search usernames" className="w-60" />
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              Click a badge to give or remove it. {isOwner ? "Giving ADMIN also grants admin powers." : "Only the owner can manage ADMIN."}
+              Click a team badge to give or remove it. Earned badges (Bug Hunter, Artist, OG, PLUS) can only be taken away. {isOwner ? "Giving ADMIN also grants admin powers." : "Only the owner can manage ADMIN."}
             </p>
             <div className="mt-3 space-y-2">
               {users.data?.map((u) => {
@@ -128,6 +131,21 @@ function AdminPage() {
                           </button>
                         );
                       })}
+                      {!has.includes("owner") &&
+                        EARNED_BADGES.filter((id) => has.includes(id)).map((id) => {
+                          const b = findBadge(id)!;
+                          return (
+                            <button
+                              key={id}
+                              title="Earned badge, click to remove"
+                              onClick={() => toggle(u, id, true)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-primary bg-accent px-2 py-1 text-xs font-semibold"
+                            >
+                              <span className={b.colorClass}>{b.icon("h-3.5 w-3.5")}</span>
+                              {b.name} ✕
+                            </button>
+                          );
+                        })}
                     </div>
                   </div>
                 );

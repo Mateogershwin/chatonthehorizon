@@ -12,6 +12,7 @@ import { Progress } from "@/components/ui/progress";
 import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
 import { GlomeIcon, SunLogo } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
+import { EarnBadges } from "@/components/horizon/badge-submissions";
 import { errMsg, useClaims, useWallet } from "@/lib/horizon/data";
 import { DAILY_REWARD } from "@/lib/cosmetics";
 
@@ -112,6 +113,7 @@ function EarnPage() {
         </TopBar>
         <div className="flex-1 space-y-6 overflow-y-auto p-4 md:p-6">
           {isOwner && <p className="text-sm text-muted-foreground">👑 As the owner you already have unlimited Glomes — but feel free to try these out.</p>}
+          <EarnBadges />
           <section className="max-w-3xl space-y-2">
             <h3 className="font-bold">Daily</h3>
             <Row title="Daily check-in" sub="Come back every day for a bonus." reward={DAILY_REWARD}>
