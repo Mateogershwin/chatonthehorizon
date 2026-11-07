@@ -15,6 +15,13 @@
       "when": 1794077525844,
       "tag": "0001_media_storage_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794084588967,
+      "tag": "0002_badge_submissions",
+      "breakpoints": true
     }
   ]
 }
