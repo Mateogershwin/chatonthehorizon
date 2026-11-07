@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, MessageCircle, UserPlus, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
@@ -68,7 +68,7 @@ function FriendsPage() {
     navigate({ to: "/app/dm/$conversationId", params: { conversationId: data } });
   }
 
-  const row = (f: FriendRow, actions: React.ReactNode, sub?: string) => {
+  const row = (f: FriendRow, actions: ReactNode, sub?: string) => {
     const s = statusOf(f.other);
     return (
       <div key={f.id} className="flex items-center gap-3 rounded-2xl border-t border-border px-3 py-3 first:border-t-0 hover:bg-accent/40">
