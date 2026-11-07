@@ -1,0 +1,59 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Hash } from "lucide-react";
+import { MainPanel, TopBar } from "@/components/horizon/shell";
+import { ChatView, MemberList } from "@/components/horizon/chat-view";
+import { useHorizon } from "@/components/horizon/app-context";
+import { useServer } from "@/lib/horizon/data";
+
+export const Route = createFileRoute("/_authenticated/app/server/$serverId/$channelId")({
+  component: ChannelPage,
+});
+
+const TOPICS: Record<string, string> = {
+  general: "Hang out and chat about anything",
+  showcase: "Show off your profile setups",
+  artwork: "Share your art — standout artists earn the Artist badge",
+  "bug-reports": "Found a bug? Report it here to earn the Bug Hunter badge",
+};
+
+function ChannelPage() {
+  const { serverId, channelId } = Route.useParams();
+  const { uid } = useHorizon();
+  const server = useServer(serverId);
+  const channel = server.data?.channels.find((c) => c.id === channelId);
+  const s = server.data?.server;
+
+  return (
+    <>
+      <MainPanel>
+        <TopBar>
+          <Hash className="h-5 w-5 text-muted-foreground" />
+          <span className="font-display font-bold">{channel?.name ?? "…"}</span>
+          {s?.is_official && channel && TOPICS[channel.name] && (
+            <span className="ml-2 hidden truncate border-l border-border pl-3 text-sm text-muted-foreground sm:inline">{TOPICS[channel.name]}</span>
+          )}
+        </TopBar>
+        {channel ? (
+          <ChatView
+            key={channelId}
+            target={{ kind: "channel", id: channelId }}
+            placeholder={`Message #${channel.name}`}
+            canModerate={s?.owner_id === uid}
+            empty={
+              <div>
+                <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-sunk">
+                  <Hash className="h-8 w-8" />
+                </div>
+                <p className="mt-3 text-lg font-bold text-foreground">Welcome to #{channel.name}!</p>
+                <p className="text-sm">This is the start of the channel.</p>
+              </div>
+            }
+          />
+        ) : (
+          <div className="m-auto text-muted-foreground">{server.isLoading ? "Loading…" : "Channel not found."}</div>
+        )}
+      </MainPanel>
+      {server.data && <MemberList members={server.data.members} ownerId={s?.owner_id} />}
+    </>
+  );
+}
