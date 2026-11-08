@@ -81,7 +81,7 @@ export function useRoles(uid: string) {
     queryFn: async (): Promise<Access> => {
       const { data, error } = await supabase.rpc("my_access");
       if (error) throw error;
-      const a = (data ?? {}) as Record<string, boolean>;
+      const a = (data ?? {}) as { owner?: boolean; trueOwner?: boolean; admin?: boolean; mod?: boolean; devmode?: boolean; coowner?: boolean };
       return {
         isOwner: !!a.owner,
         isTrueOwner: !!a.trueOwner,

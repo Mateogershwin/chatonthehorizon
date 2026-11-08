@@ -322,7 +322,7 @@ export function BadgeIcons({ user, className }: { user: HUser; className?: strin
     <span className={cn("ml-1.5 inline-flex items-center gap-0.5 align-[-3px]", className)}>
       {badges.map((id) => {
         const b = findBadge(id);
-        if (!b) return null;
+        if (!b || b.hidden) return null;
         return (
           <span key={id} title={b.name} className={b.colorClass}>
             {b.icon("h-4 w-4")}
@@ -340,7 +340,7 @@ export function BadgeList({ user }: { user: HUser }) {
     <div className="flex flex-wrap gap-1.5">
       {badges.map((id) => {
         const b = findBadge(id);
-        if (!b) return null;
+        if (!b || b.hidden) return null;
         return (
           <span
             key={id}
