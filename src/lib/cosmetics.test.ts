@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canUseItem, DECORATIONS, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_GBP_MONTHLY, PLUS_PRICE } from "./cosmetics";
-import { BADGES, GRANTABLE_BADGES } from "./badges";
+import { BADGES, GRANTABLE_BADGES, POWER_BADGES } from "./badges";
 
 describe("Horizon cosmetics", () => {
   it("has at least 20 of each cosmetic type", () => {
@@ -32,9 +32,9 @@ describe("Horizon cosmetics", () => {
     expect(PLUS_GBP_MONTHLY).toBe(4);
   });
 
-  it("only lets admins hand out team badges, not earned ones", () => {
-    expect(GRANTABLE_BADGES).toEqual(["admin", "dev", "staff"]);
-    for (const id of ["bug", "art", "og", "plus"] as const) expect(GRANTABLE_BADGES).not.toContain(id);
+  it("lets admins hand out every badge, with owner-only powers kept separate", () => {
+    for (const id of ["dev", "staff", "bug", "art", "og", "plus"] as const) expect(GRANTABLE_BADGES).toContain(id);
+    expect(POWER_BADGES).toEqual(["admin", "coowner", "devmode"]);
   });
 
   it("includes every requested badge", () => {
