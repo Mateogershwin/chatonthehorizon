@@ -1,7 +1,7 @@
-import { BadgeCheck, Bug, Code2, Crown, Palette, ShieldCheck, Sparkles } from "lucide-react";
+import { BadgeCheck, Bug, Code2, Crown, Gem, Palette, ShieldCheck, Sparkles, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
 
-export type BadgeId = "owner" | "bug" | "art" | "og" | "admin" | "dev" | "staff" | "plus";
+export type BadgeId = "owner" | "coowner" | "devmode" | "bug" | "art" | "og" | "admin" | "dev" | "staff" | "plus";
 
 export interface BadgeDef {
   id: BadgeId;
@@ -9,6 +9,8 @@ export interface BadgeDef {
   description: string;
   colorClass: string;
   icon: (className?: string) => ReactNode;
+  /** Hidden badges are powers, not shown on profiles. */
+  hidden?: boolean;
 }
 
 function OgStar(className?: string) {
@@ -29,17 +31,19 @@ function OgStar(className?: string) {
 
 export const BADGES: BadgeDef[] = [
   { id: "owner", name: "OWNER", description: "Owner and creator of Horizon.", colorClass: "text-badge-owner", icon: (c) => <Crown className={c} /> },
+  { id: "coowner", name: "CO-OWNER", description: "Co-owner of Horizon, with full owner powers.", colorClass: "text-badge-coowner", icon: (c) => <Gem className={c} /> },
   { id: "admin", name: "ADMIN", description: "Horizon Administrator.", colorClass: "text-badge-admin", icon: (c) => <ShieldCheck className={c} /> },
   { id: "dev", name: "Current Developer", description: "Builds Horizon's core engine.", colorClass: "text-badge-dev", icon: (c) => <Code2 className={c} /> },
-  { id: "staff", name: "Staff Member", description: "Official Horizon team member.", colorClass: "text-badge-staff", icon: (c) => <BadgeCheck className={c} /> },
+  { id: "staff", name: "Staff Member", description: "Official Horizon team member and moderator.", colorClass: "text-badge-staff", icon: (c) => <BadgeCheck className={c} /> },
   { id: "bug", name: "Bug Hunter", description: "Found and reported bugs in Horizon.", colorClass: "text-badge-bug", icon: (c) => <Bug className={c} /> },
   { id: "art", name: "Horizon Artist", description: "Submitted artwork to the community.", colorClass: "text-badge-art", icon: (c) => <Palette className={c} /> },
   { id: "og", name: "OG Early Adopter", description: "Signed up during Horizon's early days.", colorClass: "text-badge-og", icon: (c) => OgStar(c) },
   { id: "plus", name: "HorizonPLUS", description: "Premium HorizonPLUS member.", colorClass: "text-badge-plus", icon: (c) => <Sparkles className={c} /> },
+  { id: "devmode", name: "Dev Mode", description: "Dev mode access: full owner powers.", colorClass: "text-badge-devmode", icon: (c) => <Terminal className={c} />, hidden: true },
 ];
 
 export const findBadge = (id: string) => BADGES.find((b) => b.id === id);
-/** Team badges an admin can hand out. Bug Hunter and Artist come from approved submissions, OG from signing up early, PLUS from paying. */
-export const GRANTABLE_BADGES: BadgeId[] = ["admin", "dev", "staff"];
-/** Badges that must be earned; admins can only take them away. */
-export const EARNED_BADGES: BadgeId[] = ["bug", "art", "og", "plus"];
+/** Badges any admin can give or take away. */
+export const GRANTABLE_BADGES: BadgeId[] = ["dev", "staff", "bug", "art", "og", "plus"];
+/** Powers only the owner, co-owners and dev mode users can hand out. */
+export const POWER_BADGES: BadgeId[] = ["admin", "coowner", "devmode"];
