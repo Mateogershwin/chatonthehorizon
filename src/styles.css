@@ -74,6 +74,9 @@
   --color-badge-dev: var(--badge-dev);
   --color-badge-staff: var(--badge-staff);
   --color-badge-plus: var(--badge-plus);
+  --color-badge-coowner: var(--badge-coowner);
+  --color-badge-devmode: var(--badge-devmode);
+  --color-boost: var(--boost);
 
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -141,6 +144,9 @@
   --badge-dev: oklch(0.78 0.12 230);
   --badge-staff: oklch(0.72 0.13 265);
   --badge-plus: oklch(0.72 0.27 332);
+  --badge-coowner: oklch(0.8 0.15 55);
+  --badge-devmode: oklch(0.82 0.18 145);
+  --boost: oklch(0.74 0.22 340);
 
   --gradient-primary: linear-gradient(135deg, oklch(0.66 0.2 288), oklch(0.55 0.23 280));
   --gradient-sun: linear-gradient(135deg, oklch(0.84 0.16 75), oklch(0.69 0.21 42));
