@@ -164,9 +164,6 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
       </div>
     </div>,
     rise("✦", 4, s * 0.14, "#ff9a1f", 15),
-    <b key="sq" className="hz-squawk" style={{ fontSize: `${Math.max(9, s * 0.2).toFixed(1)}px` }}>
-      SQUAWK!
-    </b>,
   ],
 };
 

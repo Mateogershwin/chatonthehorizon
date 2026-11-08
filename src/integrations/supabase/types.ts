@@ -249,6 +249,7 @@ export type Database = {
       messages: {
         Row: {
           author_id: string
+          bot_id: string | null
           channel_id: string | null
           content: string
           conversation_id: string | null
@@ -257,6 +258,7 @@ export type Database = {
         }
         Insert: {
           author_id: string
+          bot_id?: string | null
           channel_id?: string | null
           content: string
           conversation_id?: string | null
@@ -265,6 +267,7 @@ export type Database = {
         }
         Update: {
           author_id?: string
+          bot_id?: string | null
           channel_id?: string | null
           content?: string
           conversation_id?: string | null
@@ -402,6 +405,81 @@ export type Database = {
         }
         Relationships: []
       }
+      server_boosts: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          server_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          server_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          server_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "server_boosts_server_id_fkey"
+            columns: ["server_id"]
+            isOneToOne: false
+            referencedRelation: "servers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "server_boosts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      server_bots: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          bot_id: string
+          server_id: string
+        }
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          bot_id: string
+          server_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          bot_id?: string
+          server_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "server_bots_added_by_fkey"
+            columns: ["added_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "server_bots_server_id_fkey"
+            columns: ["server_id"]
+            isOneToOne: false
+            referencedRelation: "servers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       server_invites: {
         Row: {
           code: string
@@ -460,7 +538,10 @@ export type Database = {
       }
       servers: {
         Row: {
+          banner_url: string | null
           created_at: string
+          description: string
+          discoverable: boolean
           icon_emoji: string | null
           icon_url: string | null
           id: string
@@ -470,7 +551,10 @@ export type Database = {
           tag: string | null
         }
         Insert: {
+          banner_url?: string | null
           created_at?: string
+          description?: string
+          discoverable?: boolean
           icon_emoji?: string | null
           icon_url?: string | null
           id?: string
@@ -480,7 +564,10 @@ export type Database = {
           tag?: string | null
         }
         Update: {
+          banner_url?: string | null
           created_at?: string
+          description?: string
+          discoverable?: boolean
           icon_emoji?: string | null
           icon_url?: string | null
           id?: string
@@ -639,11 +726,16 @@ export type Database = {
         Args: { _amount: number; _username: string }
         Returns: undefined
       }
+      admin_give_item: {
+        Args: { _item: string; _username: string }
+        Returns: undefined
+      }
       admin_set_badge: {
         Args: { _badge: string; _grant: boolean; _username: string }
         Returns: undefined
       }
       are_friends: { Args: { _a: string; _b: string }; Returns: boolean }
+      boost_server: { Args: { _server: string }; Returns: number }
       buy_item: { Args: { _item: string }; Returns: undefined }
       buy_plus: { Args: never; Returns: undefined }
       can_access_channel: {
@@ -661,6 +753,22 @@ export type Database = {
         Args: { _emoji: string; _name: string }
         Returns: string
       }
+      discover_servers: {
+        Args: { _q?: string }
+        Returns: {
+          banner_url: string
+          boost_count: number
+          description: string
+          icon_emoji: string
+          icon_url: string
+          id: string
+          is_member: boolean
+          is_official: boolean
+          member_count: number
+          name: string
+          tag: string
+        }[]
+      }
       extend_plus: { Args: { _user: string }; Returns: undefined }
       has_role: {
         Args: {
@@ -673,6 +781,7 @@ export type Database = {
         Args: { _conv: string; _user: string }
         Returns: boolean
       }
+      is_moderator: { Args: { _user: string }; Returns: boolean }
       is_server_member: {
         Args: { _server: string; _user: string }
         Returns: boolean
@@ -681,8 +790,36 @@ export type Database = {
         Args: { _server: string; _user: string }
         Returns: boolean
       }
+      is_true_owner: { Args: { _user: string }; Returns: boolean }
+      join_public_server: { Args: { _server: string }; Returns: string }
       join_server: { Args: { _code: string }; Returns: string }
+      mod_servers: {
+        Args: never
+        Returns: {
+          boost_count: number
+          created_at: string
+          icon_emoji: string
+          icon_url: string
+          id: string
+          is_official: boolean
+          member_count: number
+          message_count: number
+          name: string
+          owner_username: string
+          tag: string
+        }[]
+      }
+      my_access: { Args: never; Returns: Json }
       open_dm: { Args: { _other: string }; Returns: string }
+      post_bot_message: {
+        Args: {
+          _author: string
+          _bot: string
+          _channel: string
+          _content: string
+        }
+        Returns: undefined
+      }
       respond_friend_request: {
         Args: { _accept: boolean; _id: string }
         Returns: undefined
@@ -695,6 +832,12 @@ export type Database = {
       send_gift: {
         Args: { _item: string; _username: string }
         Returns: undefined
+      }
+      server_boost_count: { Args: { _server: string }; Returns: number }
+      server_boost_level: { Args: { _server: string }; Returns: number }
+      set_vanity_invite: {
+        Args: { _code: string; _server: string }
+        Returns: string
       }
       submit_badge_request: {
         Args: {
