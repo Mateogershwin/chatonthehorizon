@@ -35,7 +35,7 @@ export interface HUser {
 export const PROFILE_SELECT =
   "id, username, display_name, status, bio, avatar_url, banner_url, decoration, effect, nameplate, frame, presence, server_tag_id, created_at, user_badges(badge, expires_at), tag_server:servers!profiles_server_tag_fk(id, name, tag, icon_emoji, icon_url, is_official)";
 
-export const BADGE_ORDER = ["owner", "admin", "dev", "staff", "bug", "art", "og", "plus"];
+export const BADGE_ORDER = ["owner", "coowner", "admin", "dev", "staff", "bug", "art", "og", "plus", "devmode"];
 
 export function activeBadges(u: Pick<HUser, "user_badges">): string[] {
   const now = Date.now();
@@ -64,14 +64,32 @@ export function useMyProfile(uid: string) {
   });
 }
 
+export interface Access {
+  /** Owner powers: the real owner, co-owners and dev mode users. */
+  isOwner: boolean;
+  isTrueOwner: boolean;
+  isAdmin: boolean;
+  /** Staff badge holders and admins can monitor servers. */
+  isMod: boolean;
+  devMode: boolean;
+  coOwner: boolean;
+}
+
 export function useRoles(uid: string) {
   return useQuery({
     queryKey: ["roles", uid],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", uid);
+    queryFn: async (): Promise<Access> => {
+      const { data, error } = await supabase.rpc("my_access");
       if (error) throw error;
-      const roles = (data ?? []).map((r) => r.role);
-      return { isOwner: roles.includes("owner"), isAdmin: roles.includes("admin") || roles.includes("owner") };
+      const a = (data ?? {}) as Record<string, boolean>;
+      return {
+        isOwner: !!a.owner,
+        isTrueOwner: !!a.trueOwner,
+        isAdmin: !!a.admin,
+        isMod: !!a.mod,
+        devMode: !!a.devmode,
+        coOwner: !!a.coowner,
+      };
     },
   });
 }
@@ -163,7 +181,21 @@ export function useFriends(uid: string) {
 // ---------- Servers ----------
 export interface ServerRow extends TagServer {
   owner_id: string | null;
+  banner_url?: string | null;
+  description?: string;
+  discoverable?: boolean;
+  boost_count?: number;
 }
+
+export const BOOST_PRICE = 500;
+export const BOOST_DAYS = 30;
+/** Boosts needed for levels 1, 2 and 3. */
+export const BOOST_LEVELS = [2, 7, 14] as const;
+export function boostLevel(count: number) {
+  return BOOST_LEVELS.filter((n) => count >= n).length;
+}
+const activeBoosts = (rows: { expires_at: string }[] | null | undefined) =>
+  (rows ?? []).filter((b) => new Date(b.expires_at).getTime() > Date.now());
 
 export function useMyServers(uid: string) {
   return useQuery({
@@ -171,11 +203,14 @@ export function useMyServers(uid: string) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("server_members")
-        .select("joined_at, server:servers!server_members_server_id_fkey(id, name, tag, icon_emoji, icon_url, is_official, owner_id)")
+        .select("joined_at, server:servers!server_members_server_id_fkey(id, name, tag, icon_emoji, icon_url, is_official, owner_id, server_boosts(expires_at))")
         .eq("user_id", uid)
         .order("joined_at");
       if (error) throw error;
-      const list = (data ?? []).map((r) => (r as unknown as { server: ServerRow }).server).filter(Boolean);
+      const list = (data ?? [])
+        .map((r) => (r as unknown as { server: (ServerRow & { server_boosts: { expires_at: string }[] }) | null }).server)
+        .filter((s): s is ServerRow & { server_boosts: { expires_at: string }[] } => !!s)
+        .map(({ server_boosts, ...s }) => ({ ...s, boost_count: activeBoosts(server_boosts).length }) as ServerRow);
       return list.sort((a, b) => Number(b.is_official) - Number(a.is_official));
     },
   });
@@ -188,24 +223,39 @@ export interface ChannelRow {
   server_id: string;
 }
 
+export interface BoostRow {
+  user_id: string;
+  expires_at: string;
+}
+
 export function useServer(serverId: string) {
   return useQuery({
     queryKey: ["server", serverId],
     queryFn: async () => {
-      const [s, c, m, inv] = await Promise.all([
-        supabase.from("servers").select("id, name, tag, icon_emoji, icon_url, is_official, owner_id").eq("id", serverId).single(),
+      const [s, c, m, inv, b, bots] = await Promise.all([
+        supabase
+          .from("servers")
+          .select("id, name, tag, icon_emoji, icon_url, is_official, owner_id, banner_url, description, discoverable")
+          .eq("id", serverId)
+          .single(),
         supabase.from("channels").select("id, name, position, server_id").eq("server_id", serverId).order("position").order("created_at"),
         supabase.from("server_members").select(`user_id, profile:profiles!server_members_user_id_fkey(${PROFILE_SELECT})`).eq("server_id", serverId),
         supabase.from("server_invites").select("code").eq("server_id", serverId).maybeSingle(),
+        supabase.from("server_boosts").select("user_id, expires_at").eq("server_id", serverId).gt("expires_at", new Date().toISOString()),
+        supabase.from("server_bots").select("bot_id").eq("server_id", serverId),
       ]);
       if (s.error) throw s.error;
       if (c.error) throw c.error;
       if (m.error) throw m.error;
+      const boosts = (b.data ?? []) as BoostRow[];
       return {
-        server: s.data as ServerRow,
+        server: { ...(s.data as ServerRow), boost_count: boosts.length },
         channels: (c.data ?? []) as ChannelRow[],
         members: (m.data ?? []).map((r) => (r as unknown as { profile: HUser }).profile).filter(Boolean),
         invite: inv.data?.code ?? null,
+        boosts,
+        boosters: new Set(boosts.map((x) => x.user_id)),
+        bots: (bots.data ?? []).map((x) => x.bot_id as string),
       };
     },
   });
@@ -265,6 +315,7 @@ export interface MessageRow {
   content: string;
   created_at: string;
   author_id: string;
+  bot_id: string | null;
   author: HUser;
 }
 
@@ -293,7 +344,7 @@ export function useMessages(target: ChatTarget) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("messages")
-        .select(`id, content, created_at, author_id, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
+        .select(`id, content, created_at, author_id, bot_id, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
         .eq(col, target.id)
         .order("created_at", { ascending: false })
         .limit(150);
