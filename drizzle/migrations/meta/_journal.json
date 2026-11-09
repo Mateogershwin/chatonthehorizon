@@ -29,6 +29,13 @@
       "when": 1794120606868,
       "tag": "0003_powers_mods_boosts_bots_discover",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794207649935,
+      "tag": "0004_horizon_big_update",
+      "breakpoints": true
     }
   ]
 }

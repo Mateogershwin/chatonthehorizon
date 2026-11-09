@@ -68,10 +68,49 @@ export type Database = {
           },
         ]
       }
+      changelogs: {
+        Row: {
+          author_id: string | null
+          body: string
+          created_at: string
+          highlights: string[]
+          id: string
+          title: string
+          version: string
+        }
+        Insert: {
+          author_id?: string | null
+          body?: string
+          created_at?: string
+          highlights?: string[]
+          id?: string
+          title: string
+          version: string
+        }
+        Update: {
+          author_id?: string | null
+          body?: string
+          created_at?: string
+          highlights?: string[]
+          id?: string
+          title?: string
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "changelogs_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       channels: {
         Row: {
           created_at: string
           id: string
+          kind: string
           name: string
           position: number
           server_id: string
@@ -79,6 +118,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          kind?: string
           name: string
           position?: number
           server_id: string
@@ -86,6 +126,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          kind?: string
           name?: string
           position?: number
           server_id?: string
@@ -248,6 +289,10 @@ export type Database = {
       }
       messages: {
         Row: {
+          attachment_name: string | null
+          attachment_size: number | null
+          attachment_type: string | null
+          attachment_url: string | null
           author_id: string
           bot_id: string | null
           channel_id: string | null
@@ -257,6 +302,10 @@ export type Database = {
           id: string
         }
         Insert: {
+          attachment_name?: string | null
+          attachment_size?: number | null
+          attachment_type?: string | null
+          attachment_url?: string | null
           author_id: string
           bot_id?: string | null
           channel_id?: string | null
@@ -266,6 +315,10 @@ export type Database = {
           id?: string
         }
         Update: {
+          attachment_name?: string | null
+          attachment_size?: number | null
+          attachment_type?: string | null
+          attachment_url?: string | null
           author_id?: string
           bot_id?: string | null
           channel_id?: string | null
@@ -303,12 +356,16 @@ export type Database = {
           avatar_url: string | null
           banner_url: string | null
           bio: string
+          card_material: string | null
+          connections: Json
           created_at: string
           decoration: string | null
           display_name: string
           effect: string | null
           frame: string | null
+          hidden_badges: string[]
           id: string
+          name_style: string | null
           nameplate: string | null
           presence: string
           server_tag_id: string | null
@@ -319,12 +376,16 @@ export type Database = {
           avatar_url?: string | null
           banner_url?: string | null
           bio?: string
+          card_material?: string | null
+          connections?: Json
           created_at?: string
           decoration?: string | null
           display_name: string
           effect?: string | null
           frame?: string | null
+          hidden_badges?: string[]
           id: string
+          name_style?: string | null
           nameplate?: string | null
           presence?: string
           server_tag_id?: string | null
@@ -335,12 +396,16 @@ export type Database = {
           avatar_url?: string | null
           banner_url?: string | null
           bio?: string
+          card_material?: string | null
+          connections?: Json
           created_at?: string
           decoration?: string | null
           display_name?: string
           effect?: string | null
           frame?: string | null
+          hidden_badges?: string[]
           id?: string
+          name_style?: string | null
           nameplate?: string | null
           presence?: string
           server_tag_id?: string | null
@@ -588,18 +653,21 @@ export type Database = {
       }
       shop_items: {
         Row: {
+          exclusive: boolean
           id: string
           kind: string
           price: number
           rarity: string
         }
         Insert: {
+          exclusive?: boolean
           id: string
           kind: string
           price: number
           rarity: string
         }
         Update: {
+          exclusive?: boolean
           id?: string
           kind?: string
           price?: number
@@ -790,6 +858,7 @@ export type Database = {
         Args: { _server: string; _user: string }
         Returns: boolean
       }
+      is_supreme: { Args: { _user: string }; Returns: boolean }
       is_true_owner: { Args: { _user: string }; Returns: boolean }
       join_public_server: { Args: { _server: string }; Returns: string }
       join_server: { Args: { _code: string }; Returns: string }
@@ -835,6 +904,10 @@ export type Database = {
       }
       server_boost_count: { Args: { _server: string }; Returns: number }
       server_boost_level: { Args: { _server: string }; Returns: number }
+      set_server_bot: {
+        Args: { _bot: string; _on: boolean; _server: string }
+        Returns: undefined
+      }
       set_vanity_invite: {
         Args: { _code: string; _server: string }
         Returns: string
