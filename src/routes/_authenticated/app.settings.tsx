@@ -83,7 +83,8 @@ function SettingsPage() {
             <Settings className="h-5 w-5 text-muted-foreground" /> Settings
           </span>
           <div className="flex flex-wrap gap-1">
-            {TABS.map(([t, l]) => (
+           {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
+
               <button
                 key={t}
                 onClick={() => setTab(t)}
