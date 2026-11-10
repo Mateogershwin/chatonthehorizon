@@ -1,8 +1,11 @@
-// Horizon cosmetics catalog: avatar decorations, profile effects, nameplates and profile frames.
+// Horizon cosmetics catalog: avatar decorations, profile effects, nameplates, profile frames,
+// card materials and name styles.
 // Prices here are for display only; the database (shop_items) is the source of truth for purchases.
 
-export type Rarity = "Free" | "Rare" | "Epic" | "Legendary";
-export type ItemKind = "deco" | "fx" | "plate" | "frame";
+export type Rarity = "Free" | "Rare" | "Epic" | "Legendary" | "Exclusive";
+export type ItemKind = "deco" | "fx" | "plate" | "frame" | "mat" | "name";
+export const ITEM_KINDS: ItemKind[] = ["deco", "fx", "plate", "frame", "mat", "name"];
+export const isItemKind = (v: string): v is ItemKind => (ITEM_KINDS as string[]).includes(v);
 
 export const PLUS_PRICE = 2000;
 export const PLUS_DAYS = 10;
@@ -15,7 +18,19 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   fx: "Profile effect",
   plate: "Nameplate",
   frame: "Profile frame",
+  mat: "Card material",
+  name: "Name style",
 };
+
+export type Collection = "hk" | "mn" | "mk" | "owner" | "classic";
+export const COLLECTIONS: { id: Collection | "all"; name: string }[] = [
+  { id: "all", name: "Everything" },
+  { id: "hk", name: "Hollow Knight" },
+  { id: "mn", name: "Minions" },
+  { id: "mk", name: "Mario & Kirby" },
+  { id: "owner", name: "Owner exclusives" },
+  { id: "classic", name: "Horizon classics" },
+];
 
 export interface Decoration {
   id: string;
@@ -59,7 +74,7 @@ export const DECORATIONS: Decoration[] = [
   { id: "lava", name: "Lava Lamp", ring: "conic-gradient(#ff3d00,#ff9100,#ffea00,#ff3d00)", anim: pulse(2.4), emoji: "🌋" },
   { id: "dragon", name: "Dragon Scale", ring: "repeating-conic-gradient(#2ecc71 0 10deg,#145a32 10deg 20deg)", anim: spin(9), emoji: "🐉" },
   { id: "angel", name: "Angel Halo", ring: "conic-gradient(#fff,#bde0ff,#fff)", anim: pulse(2.5), emoji: "😇" },
-  { id: "dark", name: "Dark Matter", ring: "conic-gradient(#000,#444,#000,#666,#000)", anim: spin(3) },
+  { id: "dark", name: "Dark Matter", ring: "conic-gradient(#12002a,#7b2ff7,#05000d,#c77dff,#3b0a75,#12002a)", anim: spin(3.2) },
   { id: "party", name: "Pixel Party", ring: "repeating-conic-gradient(#f00 0 30deg,#0f0 30deg 60deg,#00f 60deg 90deg)", anim: "hz-spin 1.2s steps(12) infinite", emoji: "🕹️" },
   { id: "cupid", name: "Cupid Arrow", ring: "conic-gradient(#ff5c8a,#fff,#ff5c8a)", anim: pulse(1), emoji: "💘" },
   { id: "slime", name: "Toxic Slime", ring: "conic-gradient(#b2ff00,#2e7d00,#b2ff00)", anim: pulse(1.8), emoji: "🧪" },
@@ -69,7 +84,7 @@ export const DECORATIONS: Decoration[] = [
   { id: "disco", name: "Disco Ball", ring: "repeating-conic-gradient(#f5f6ff 0 9deg,#8f95b3 9deg 18deg,#cfd3ea 18deg 27deg,#5c6285 27deg 36deg)", anim: spin(8), emoji: "🪩" },
   { id: "phoenix", name: "Phoenix", ring: "conic-gradient(#ff1744,#ff9100,#ffee58,#ff1744)", anim: spin(1.8) },
   { id: "crystal", name: "Crystal", ring: "conic-gradient(#e0f7ff,#80deea,#b388ff,#e0f7ff)", anim: spin(6) },
-  { id: "prime", name: "HORIZON Prime", ring: "conic-gradient(#ff9a1f,#ff00c8,#00e5ff,#ff9a1f)", anim: spin(2.5) },
+  { id: "prime", name: "HORIZON Prime", ring: "conic-gradient(#7a4a00,#ffd700,#fff6c8,#ffb300,#ff8a00,#ffe27a,#7a4a00)", anim: spin(3.5) },
   { id: "comet", name: "Comet Trail", ring: "conic-gradient(#00e5ff,#fff,transparent 40%,#00e5ff)", anim: spin(1.6) },
   { id: "koi", name: "Koi Pond", ring: "conic-gradient(#ff6d00,#fff,#ff6d00,#fff,#ff6d00)", anim: spin(6), emoji: "🐟" },
   { id: "pumpkin", name: "Haunted Harvest", ring: "conic-gradient(#ff7a00,#2b0a3d,#ff7a00)", anim: pulse(1.8), emoji: "🎃" },
@@ -78,14 +93,36 @@ export const DECORATIONS: Decoration[] = [
   { id: "jade", name: "Emperor Jade", ring: "conic-gradient(#0b6e4f,#7dffc4,#0b6e4f)", anim: spin(8), emoji: "🐲" },
   { id: "blackhole", name: "Black Hole", ring: "conic-gradient(#000,#7b2ff7,#fff,#000)", anim: spin(1) },
   { id: "unicorn", name: "Rainbow Unicorn", ring: "conic-gradient(#ff6ec7,#ffd86e,#6effa8,#6ec8ff,#c76eff,#ff6ec7)", anim: spin(3.5), emoji: "🦄" },
+  { id: "anime", name: "Anime Power-Up", ring: "conic-gradient(#fff,#7df9ff,#fff,#ff4df0,#fff)", anim: spin(1.2) },
+  { id: "visor", name: "Cyber Visor", ring: "conic-gradient(#00f0ff,#0a0f2a,#00f0ff,#ff2bd6,#00f0ff)", anim: spin(3) },
+  { id: "dragonbreath", name: "Dragon's Breath", ring: "conic-gradient(#ff3d00,#ffb300,#ff3d00,#7a0000,#ff3d00)", anim: spin(1.6), emoji: "🐲" },
+  // Hollow Knight
+  { id: "hk_horns", name: "Void Vessel Horns", ring: "conic-gradient(#0b0b12,#3a3a55,#0b0b12,#6b6b8a,#0b0b12)", anim: spin(6) },
+  { id: "hk_nail", name: "Pure Nail", ring: "conic-gradient(#e8f0ff,#8899bb,#fff,#8899bb,#e8f0ff)", anim: spin(4) },
+  { id: "hk_grimm", name: "Grimmchild Familiar", ring: "conic-gradient(#2a0000,#ff1a1a,#2a0000,#ff6b6b,#2a0000)", anim: spin(2.4) },
+  { id: "hk_lumafly", name: "Lumafly Lantern", ring: "conic-gradient(#6b4e1a,#e6c27a,#fff1b8,#e6c27a,#6b4e1a)", anim: pulse(2.6), emoji: "🏮" },
+  // Minions
+  { id: "mn_goggles", name: "Classic Minion Goggles", ring: "conic-gradient(#ffd400,#fff07a,#ffd400,#2d5aa0,#ffd400)", anim: spin(5) },
+  { id: "mn_cyclops", name: "Cyclops Goggle", ring: "conic-gradient(#ffd400,#2d5aa0,#ffd400)", anim: spin(4) },
+  { id: "mn_scarf", name: "Gru Villain Scarf", ring: "repeating-conic-gradient(#2b2b2b 0 15deg,#8a8a8a 15deg 30deg)", anim: spin(10) },
+  { id: "mn_evil", name: "Evil Minion Fuzz", ring: "conic-gradient(#3d0075,#b14dff,#3d0075,#e0a8ff,#3d0075)", anim: "hz-glitch 1.6s steps(6) infinite" },
+  { id: "mn_kingbob", name: "King Bob Crown", ring: "conic-gradient(#8a0018,#ffd700,#8a0018,#fff3a0,#8a0018)", anim: spin(4) },
+  // Mario & Kirby
+  { id: "mk_mushroom", name: "Super Mushroom Cap", ring: "repeating-conic-gradient(#e52521 0 30deg,#fff 30deg 45deg)", anim: spin(8) },
+  { id: "mk_pipe", name: "Emerald Warp Pipe", ring: "conic-gradient(#0a5a14,#2ecc40,#9bff9b,#2ecc40,#0a5a14)", anim: "" },
+  { id: "mk_warpstar", name: "Kirby Warp Star", ring: "conic-gradient(#ff8fc7,#ffe14d,#ff8fc7,#fff,#ff8fc7)", anim: spin(3) },
+  { id: "mk_metaknight", name: "Meta Knight Visor & Wings", ring: "conic-gradient(#1a1033,#6a5acd,#c0c8e0,#6a5acd,#1a1033)", anim: spin(3) },
+  // Owner exclusives
+  { id: "crown", name: "Crown of the Horizon", ring: "conic-gradient(#7a4a00,#ffd700,#ff8a00,#fff6c8,#ffd700,#7a4a00)", anim: spin(2.8) },
+  { id: "halo", name: "Founder's Halo", ring: "conic-gradient(#fff,#ffe9a8,#fff,#ffd27a,#fff)", anim: pulse(2.4) },
 ];
 
 export interface ProfileEffect {
   id: string;
   name: string;
   chars: string;
-  /** d = falls down, u = rises up, t = twinkles in place */
-  mode: "d" | "u" | "t";
+  /** d = falls down, u = rises up, t = twinkles in place, v = spirals into the middle */
+  mode: "d" | "u" | "t" | "v";
   color?: string;
   mono?: boolean;
 }
@@ -111,6 +148,17 @@ export const EFFECTS: ProfileEffect[] = [
   { id: "lightning", name: "Lightning Storm", chars: "⚡", mode: "t" },
   { id: "sunrise", name: "Horizon Sunrise", chars: "☀️✦", mode: "u", color: "#ffb347" },
   { id: "dragons", name: "Dragonfire", chars: "🐉🔥", mode: "u" },
+  // Hollow Knight
+  { id: "hk_shade", name: "Shade Cloak Dash", chars: "◐●◑", mode: "u", color: "#8b5cf6" },
+  { id: "hk_soul", name: "Soul Focus Runes", chars: "ᚱᛟᚹᛉ◯", mode: "t", color: "#e8f4ff" },
+  { id: "hk_radiance", name: "Radiance Wings of Light", chars: "✺☀✦", mode: "u", color: "#ffe9a0" },
+  // Minions
+  { id: "mn_banana", name: "Banana Frenzy", chars: "🍌⭐🍌🎉", mode: "d" },
+  { id: "mn_fart", name: "Fart Gun Clouds", chars: "☁✦☁", mode: "u", color: "#9bff6b" },
+  // Mario & Kirby
+  { id: "mk_fireflower", name: "Fire Flower Aura", chars: "🔥✹🌼", mode: "u" },
+  { id: "mk_star", name: "Invincible Super Star", chars: "⭐🌈✦", mode: "t" },
+  { id: "mk_vortex", name: "Kirby Inhale Vortex", chars: "★✦⋆☆", mode: "v", color: "#ffb3e6" },
 ];
 
 export interface Nameplate {
@@ -140,6 +188,10 @@ export const NAMEPLATES: Nameplate[] = [
   { id: "founder", name: "Founder Gradient", style: { background: "linear-gradient(45deg,#ff007f,#7f00ff)", color: "#fff" } },
   { id: "rainbow", name: "Rainbow Road", style: { background: "linear-gradient(90deg,#ff004c,#ff9a00,#ffe600,#00e07a,#00a2ff,#a200ff,#ff004c)", backgroundSize: "200% 100%", color: "#fff", textShadow: "0 1px 2px #0008", animation: "hz-shimmer 3s linear infinite" } },
   { id: "gilded", name: "Gilded Shimmer", style: { background: "linear-gradient(110deg,#6b4e00 20%,#ffe27a 40%,#fff6cf 50%,#ffe27a 60%,#6b4e00 80%)", backgroundSize: "200% 100%", color: "#2a1d00", animation: "hz-shimmer 2.5s linear infinite" } },
+  { id: "hk_crest", name: "Hallownest Crest", style: { background: "linear-gradient(90deg,#1e2130,#4b5066,#1e2130)", color: "#e8ecff", border: "1px solid #c0c8e0", textShadow: "0 0 6px #fff8", fontFamily: "Cinzel, serif", letterSpacing: "0.04em" } },
+  { id: "mn_denim", name: "Gru Denim Overalls", style: { background: "repeating-linear-gradient(45deg,#1f3a66 0 2px,#27467a 2px 4px)", color: "#ffd400", border: "1px dashed #c8d0e0", textShadow: "0 1px 0 #0008" } },
+  { id: "mk_dreamland", name: "Dream Land Twilight", style: { background: "linear-gradient(90deg,#ffb3d9,#c9b3ff,#9ad8ff,#ffb3d9)", backgroundSize: "200% 100%", color: "#4a1a6b", animation: "hz-shimmer 5s linear infinite" } },
+  { id: "sovereign", name: "Starlight Sovereign", style: { background: "radial-gradient(circle at 18% 40%,#fff 0 1px,transparent 2px),radial-gradient(circle at 72% 65%,#fff 0 1px,transparent 2px),radial-gradient(circle at 45% 20%,#fff 0 1px,transparent 2px),linear-gradient(110deg,#1a0b3d 20%,#3d1a7a 40%,#ffd700 50%,#3d1a7a 60%,#1a0b3d 80%)", backgroundSize: "100% 100%,100% 100%,100% 100%,200% 100%", color: "#fff3c4", border: "1px solid #ffd70088", boxShadow: "0 0 12px #ffd70066", textShadow: "0 0 6px #ffd700", animation: "hz-shimmer 3s linear infinite" } },
 ];
 
 export interface ProfileFrame {
@@ -172,40 +224,100 @@ export const FRAMES: ProfileFrame[] = [
   { id: "gold", name: "Gold Filigree", colors: "#8a6a00,#ffd700,#fff3a0,#ffd700,#8a6a00", glow: "#ffd70077", spin: true, corner: "👑" },
   { id: "solar", name: "Solar Crown", colors: "#ff9a1f,#fff3a0,#ff5e00,#ff00c8,#ff9a1f", glow: "#ff8a0088", spin: true, corner: "☀️" },
   { id: "phoenix", name: "Phoenix Wings", colors: "#ff1744,#ff9100,#ffee58,#ff1744", glow: "#ff450088", spin: true, corner: "🔥" },
+  { id: "eclipse", name: "Obsidian Eclipse", colors: "#000,#1a0033,#ffb300,#fff3a0,#000,#000,#7b2ff7,#000", glow: "#ffb30077", spin: true, corner: "🌑" },
+];
+
+export interface CardMaterial {
+  id: string;
+  name: string;
+  blurb: string;
+}
+
+/** Card materials change what the profile card is made of; every card tilts in 3D. */
+export const MATERIALS: CardMaterial[] = [
+  { id: "glass", name: "Frosted Glass", blurb: "Milky translucent glass with a soft white rim." },
+  { id: "obsidian", name: "Brushed Obsidian", blurb: "Volcanic black glass with violet rim light." },
+  { id: "holo", name: "Prismatic Holo-Foil", blurb: "Rainbow foil that shifts colour as it tilts." },
+  { id: "cyber", name: "Horizon Cyber-Glass", blurb: "Smoked glass etched with glowing circuits." },
+];
+
+export interface NameStyle {
+  id: string;
+  name: string;
+}
+
+/** Name styles change the font and texture of your display name. Visuals live in styles.css (.hz-name-<id>). */
+export const NAME_STYLES: NameStyle[] = [
+  { id: "retro", name: "Retro" },
+  { id: "script", name: "Sunday Script" },
+  { id: "marker", name: "Marker" },
+  { id: "pixel", name: "Pixel" },
+  { id: "neoncyan", name: "Neon Cyan" },
+  { id: "cyberpink", name: "Cyber Pink" },
+  { id: "sunsetgold", name: "Sunset Gold" },
+  { id: "darkmatter", name: "Dark Matter" },
+  { id: "chrome", name: "Liquid Chrome" },
+  { id: "iridescent", name: "Iridescent" },
+  { id: "sovereign", name: "Sovereign Gold" },
 ];
 
 /** Premium items (anything not listed is free). Mirrors the shop_items table. */
 const PREMIUM: Record<string, [Rarity, number]> = {};
 const set = (kind: ItemKind, ids: string[], rarity: Rarity, price: number) =>
   ids.forEach((id) => (PREMIUM[`${kind}:${id}`] = [rarity, price]));
-set("deco", ["angel", "dark", "party", "cupid", "slime", "wave", "comet", "koi", "pumpkin"], "Rare", 500);
-set("deco", ["cherry", "moon", "disco", "phoenix", "synth", "bloodmoon", "jade"], "Epic", 900);
-set("deco", ["crystal", "prime", "blackhole", "unicorn"], "Legendary", 1500);
-set("fx", ["matrix", "hyper", "ghosts", "fireflies", "butterflies"], "Rare", 400);
-set("fx", ["nova", "galaxy", "lightning"], "Epic", 800);
-set("fx", ["sunrise", "dragons"], "Legendary", 1400);
+set("deco", ["angel", "party", "cupid", "slime", "wave", "comet", "koi", "pumpkin", "hk_lumafly", "hk_nail", "mk_mushroom", "mn_cyclops", "mn_goggles"], "Rare", 500);
+set("deco", ["cherry", "moon", "disco", "phoenix", "synth", "bloodmoon", "jade", "anime", "visor", "hk_grimm", "hk_horns", "mk_pipe", "mk_warpstar", "mn_evil", "mn_scarf"], "Epic", 900);
+set("deco", ["crystal", "prime", "blackhole", "unicorn", "dark", "dragonbreath", "mk_metaknight", "mn_kingbob"], "Legendary", 1500);
+set("fx", ["matrix", "hyper", "ghosts", "fireflies", "butterflies", "hk_soul", "mn_banana", "mn_fart"], "Rare", 400);
+set("fx", ["nova", "galaxy", "lightning", "hk_shade", "mk_fireflower", "mk_vortex"], "Epic", 800);
+set("fx", ["sunrise", "dragons", "hk_radiance", "mk_star"], "Legendary", 1400);
 set("plate", ["chrono", "vapor", "static", "toxic", "cyber"], "Rare", 400);
-set("plate", ["royal", "aurora", "galaxy", "sunset"], "Epic", 800);
+set("plate", ["royal", "aurora", "galaxy", "sunset", "hk_crest", "mn_denim", "mk_dreamland"], "Epic", 800);
 set("plate", ["founder", "rainbow", "gilded"], "Legendary", 1400);
 set("frame", ["candy", "toxic", "cyber", "void", "sunset"], "Rare", 400);
 set("frame", ["aurora", "galaxy", "bloodmoon", "prism"], "Epic", 800);
 set("frame", ["gold", "solar", "phoenix"], "Legendary", 1400);
+set("mat", ["glass"], "Rare", 800);
+set("mat", ["obsidian"], "Epic", 1500);
+set("mat", ["holo"], "Legendary", 2500);
+set("name", ["neoncyan", "cyberpink"], "Rare", 400);
+set("name", ["sunsetgold", "darkmatter"], "Epic", 800);
+set("name", ["chrome", "iridescent"], "Legendary", 1400);
+
+/** Owner-only items: never for sale, only the owner (and owner-powered users) can wear them. */
+const EXCLUSIVE = new Set(["deco:crown", "deco:halo", "frame:eclipse", "plate:sovereign", "mat:cyber", "name:sovereign"]);
 
 export const itemKey = (kind: ItemKind, id: string) => `${kind}:${id}`;
 
-export function itemInfo(kind: ItemKind, id: string): { rarity: Rarity; price: number } {
+export function itemInfo(kind: ItemKind, id: string): { rarity: Rarity; price: number; exclusive: boolean } {
+  if (EXCLUSIVE.has(itemKey(kind, id))) return { rarity: "Exclusive", price: 0, exclusive: true };
   const p = PREMIUM[itemKey(kind, id)];
-  return p ? { rarity: p[0], price: p[1] } : { rarity: "Free", price: 0 };
+  return p ? { rarity: p[0], price: p[1], exclusive: false } : { rarity: "Free", price: 0, exclusive: false };
 }
 
-/** Owner gets everything free; otherwise free items or owned items are usable. */
+/** Premium = sold in the shop, or owner exclusive. */
+export const isPremium = (kind: ItemKind, id: string) => {
+  const i = itemInfo(kind, id);
+  return i.price > 0 || i.exclusive;
+};
+
+export function collectionOf(kind: ItemKind, id: string): Collection {
+  if (EXCLUSIVE.has(itemKey(kind, id))) return "owner";
+  if (id.startsWith("hk_")) return "hk";
+  if (id.startsWith("mn_")) return "mn";
+  if (id.startsWith("mk_")) return "mk";
+  return "classic";
+}
+
+/** Owner-powered users get everything free; otherwise free items or owned items are usable. Exclusives are never free. */
 export function canUseItem(
   kind: ItemKind,
   id: string,
   opts: { isOwner: boolean; owned: Iterable<string> },
 ): boolean {
   if (opts.isOwner) return true;
-  if (itemInfo(kind, id).price === 0) return true;
+  const info = itemInfo(kind, id);
+  if (!info.exclusive && info.price === 0) return true;
   const key = itemKey(kind, id);
   for (const o of opts.owned) if (o === key) return true;
   return false;
@@ -215,11 +327,15 @@ export const findDecoration = (id?: string | null) => DECORATIONS.find((d) => d.
 export const findEffect = (id?: string | null) => EFFECTS.find((d) => d.id === id);
 export const findNameplate = (id?: string | null) => NAMEPLATES.find((d) => d.id === id);
 export const findFrame = (id?: string | null) => FRAMES.find((d) => d.id === id);
+export const findMaterial = (id?: string | null) => MATERIALS.find((d) => d.id === id);
+export const findNameStyle = (id?: string | null) => NAME_STYLES.find((d) => d.id === id);
 
 export function catalog(kind: ItemKind): { id: string; name: string }[] {
   if (kind === "deco") return DECORATIONS;
   if (kind === "fx") return EFFECTS;
   if (kind === "plate") return NAMEPLATES;
+  if (kind === "mat") return MATERIALS;
+  if (kind === "name") return NAME_STYLES;
   return FRAMES;
 }
 
@@ -228,6 +344,7 @@ export const RARITY_CLASS: Record<Rarity, string> = {
   Rare: "text-rarity-rare",
   Epic: "text-rarity-epic",
   Legendary: "text-rarity-legendary",
+  Exclusive: "text-badge-owner",
 };
 
 /** Deterministic pseudo-random so SSR and client render the same sparkle positions. */

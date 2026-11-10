@@ -1,7 +1,7 @@
-import { BadgeCheck, Bug, Code2, Crown, Gem, Palette, ShieldCheck, Sparkles, Terminal } from "lucide-react";
+import { BadgeCheck, Bug, Code2, Coins, Crown, Gem, Palette, ShieldCheck, Sparkles, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
 
-export type BadgeId = "owner" | "coowner" | "devmode" | "bug" | "art" | "og" | "admin" | "dev" | "staff" | "plus";
+export type BadgeId = "owner" | "coowner" | "devmode" | "bug" | "art" | "og" | "admin" | "dev" | "staff" | "plus" | "glome_master" | "glome_king";
 
 export interface BadgeDef {
   id: BadgeId;
@@ -38,6 +38,8 @@ export const BADGES: BadgeDef[] = [
   { id: "bug", name: "Bug Hunter", description: "Found and reported bugs in Horizon.", colorClass: "text-badge-bug", icon: (c) => <Bug className={c} /> },
   { id: "art", name: "Horizon Artist", description: "Submitted artwork to the community.", colorClass: "text-badge-art", icon: (c) => <Palette className={c} /> },
   { id: "og", name: "OG Early Adopter", description: "Signed up during Horizon's early days.", colorClass: "text-badge-og", icon: (c) => OgStar(c) },
+  { id: "glome_king", name: "King of Glomes", description: "Held 3,000 Glomes at once.", colorClass: "text-badge-owner", icon: (c) => <Crown className={c} /> },
+  { id: "glome_master", name: "Master of Glomes", description: "Held 1,000 Glomes at once.", colorClass: "text-sun", icon: (c) => <Coins className={c} /> },
   { id: "plus", name: "HorizonPLUS", description: "Premium HorizonPLUS member.", colorClass: "text-badge-plus", icon: (c) => <Sparkles className={c} /> },
   { id: "devmode", name: "Dev Mode", description: "Dev mode access: full owner powers.", colorClass: "text-badge-devmode", icon: (c) => <Terminal className={c} />, hidden: true },
 ];
