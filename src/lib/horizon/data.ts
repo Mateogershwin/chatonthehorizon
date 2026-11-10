@@ -27,15 +27,18 @@ export interface HUser {
   frame: string | null;
   presence: "online" | "idle" | "dnd" | "invisible";
   server_tag_id: string | null;
+  card_material?: string | null;
+  name_style?: string | null;
+  hidden_badges?: string[] | null;
   created_at: string;
   user_badges: { badge: string; expires_at: string | null }[];
   tag_server: TagServer | null;
 }
 
 export const PROFILE_SELECT =
-  "id, username, display_name, status, bio, avatar_url, banner_url, decoration, effect, nameplate, frame, presence, server_tag_id, created_at, user_badges(badge, expires_at), tag_server:servers!profiles_server_tag_fk(id, name, tag, icon_emoji, icon_url, is_official)";
+  "id, username, display_name, status, bio, avatar_url, banner_url, decoration, effect, nameplate, frame, presence, server_tag_id, card_material, name_style, hidden_badges, created_at, user_badges(badge, expires_at), tag_server:servers!profiles_server_tag_fk(id, name, tag, icon_emoji, icon_url, is_official)";
 
-export const BADGE_ORDER = ["owner", "coowner", "admin", "dev", "staff", "bug", "art", "og", "plus", "devmode"];
+export const BADGE_ORDER = ["owner", "coowner", "admin", "dev", "staff", "glome_king", "glome_master", "bug", "art", "og", "plus", "devmode"];
 
 export function activeBadges(u: Pick<HUser, "user_badges">): string[] {
   const now = Date.now();

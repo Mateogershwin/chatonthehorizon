@@ -3,6 +3,8 @@ import { useLocation } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { useLiveLists, useMyProfile, useRoles, type HUser, type Presence } from "@/lib/horizon/data";
 import { SunLogo } from "./cosmetics";
+import { applyTheme, readTheme } from "@/lib/themes";
+import type { RoleFlags } from "@/lib/roles";
 
 interface HorizonCtx {
   uid: string;
@@ -10,6 +12,8 @@ interface HorizonCtx {
   me: HUser;
   isOwner: boolean;
   isAdmin: boolean;
+  /** Exact role flags for role-specific labels. */
+  roles: RoleFlags;
   online: Set<string>;
   statusOf: (u: Pick<HUser, "id" | "presence">) => Presence;
   profileId: string | null;
@@ -36,6 +40,7 @@ export function HorizonProvider({ uid, email, children }: { uid: string; email: 
   useLiveLists(uid);
 
   useEffect(() => setSideOpen(false), [location.pathname]);
+  useEffect(() => applyTheme(readTheme()), []);
 
   useEffect(() => {
     const ch = supabase.channel("horizon-online", { config: { presence: { key: uid } } });
@@ -67,6 +72,14 @@ export function HorizonProvider({ uid, email, children }: { uid: string; email: 
             me,
             isOwner: !!roles.data?.isOwner,
             isAdmin: !!roles.data?.isAdmin,
+            roles: {
+              isOwner: !!roles.data?.isOwner,
+              isTrueOwner: !!roles.data?.isTrueOwner,
+              devMode: !!roles.data?.devMode,
+              coOwner: !!roles.data?.coOwner,
+              isAdmin: !!roles.data?.isAdmin,
+              isMod: !!roles.data?.isMod,
+            },
             online,
             statusOf,
             profileId,
