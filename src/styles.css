@@ -649,3 +649,123 @@
     transform: translateY(-8px);
   }
 }
+/* ---------- 3D Tilt & Glare ---------- */
+.hz-tilt {
+  perspective: 1000px;
+  transform-style: preserve-3d;
+}
+
+.hz-tilt-inner {
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.12s ease-out;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.hz-tilt[data-active="true"] .hz-tilt-inner {
+  transition: none;
+}
+
+.hz-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle 220px at var(--gx, 50%) var(--gy, 30%),
+    rgba(255, 255, 255, 0.22),
+    transparent 80%
+  );
+  opacity: 0;
+  mix-blend-mode: overlay;
+  transition: opacity 0.2s ease;
+  z-index: 20;
+}
+
+.hz-tilt[data-active="true"] .hz-glare {
+  opacity: 1;
+}
+
+/* ---------- Card Materials ---------- */
+.hz-mat {
+  position: relative;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.hz-mat-glass {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 0 16px rgba(255, 255, 255, 0.12);
+}
+
+.hz-mat-obsidian {
+  background: linear-gradient(145deg, #090312, #140722) !important;
+  border: 1px solid oklch(0.55 0.2 288 / 0.4) !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.7), inset 0 0 20px oklch(0.55 0.2 288 / 0.18);
+}
+
+.hz-mat-holo {
+  background: linear-gradient(135deg, #110d24, #1b1238) !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+
+.hz-mat-holo .hz-mat-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    calc(var(--rx, 0deg) * 6 + 115deg),
+    rgba(255, 0, 128, 0.22),
+    rgba(0, 255, 255, 0.22),
+    rgba(255, 230, 0, 0.22),
+    rgba(140, 0, 255, 0.22)
+  );
+  mix-blend-mode: color-dodge;
+  opacity: 0.7;
+}
+
+.hz-mat-cyber {
+  background: linear-gradient(145deg, #020b12, #081d28) !important;
+  border: 1px solid oklch(0.86 0.15 205 / 0.5) !important;
+  box-shadow: 0 0 24px oklch(0.86 0.15 205 / 0.25), inset 0 0 18px oklch(0.86 0.15 205 / 0.15);
+}
+
+/* ---------- Name Styles ---------- */
+.hz-name-retro {
+  font-family: var(--font-display);
+  background: linear-gradient(180deg, #ffd166, #ef476f);
+  -webkit-background-clip: text;
+  color: transparent;
+  font-weight: 800;
+}
+
+.hz-name-neoncyan {
+  color: #38bdf8;
+  text-shadow: 0 0 8px rgba(56, 189, 248, 0.8), 0 0 16px rgba(56, 189, 248, 0.4);
+}
+
+.hz-name-pixel {
+  font-family: var(--font-mono);
+  letter-spacing: -0.05em;
+  color: #a3e635;
+  text-shadow: 0 0 6px rgba(163, 230, 53, 0.6);
+}
+
+.hz-name-marker {
+  color: #f43f5e;
+  text-decoration: underline wavy #f43f5e;
+}
+
+/* ---------- App Themes ---------- */
+[data-theme="darkmatter"] {
+  --background: oklch(0.06 0.02 290);
+  --panel: oklch(0.1 0.035 290);
+  --sunk: oklch(0.08 0.028 290);
+  --card: oklch(0.13 0.045 290);
+  --primary: oklch(0.62 0.24 295);
+  --accent: oklch(0.24 0.08 295);
+  --border: oklch(0.22 0.06 290);
+  --sun: oklch(0.72 0.22 300);
+  --sun-glow: oklch(0.58 0.26 295);
+}
