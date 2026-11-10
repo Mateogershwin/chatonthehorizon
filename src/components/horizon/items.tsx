@@ -8,7 +8,7 @@ import { useHorizon } from "./app-context";
 import { errMsg, type HUser } from "@/lib/horizon/data";
 import { canUseItem, itemInfo, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 
-export const KIND_COLUMN = { deco: "decoration", fx: "effect", plate: "nameplate", frame: "frame" } as const;
+export const KIND_COLUMN = { deco: "decoration", fx: "effect", plate: "nameplate", frame: "frame", mat: "card_material", name: "name_style" } as const;
 
 export function ItemPreview({ kind, id, user }: { kind: ItemKind; id: string | null; user: HUser }) {
   if (kind === "deco") return <Avatar user={user} decoration={id} size={60} />;
@@ -37,7 +37,7 @@ export function useEquip() {
   const { uid } = useHorizon();
   const qc = useQueryClient();
   return async (kind: ItemKind, id: string | null) => {
-    const patch = { [KIND_COLUMN[kind]]: id } as { decoration?: string | null; effect?: string | null; nameplate?: string | null; frame?: string | null };
+    const patch = { [KIND_COLUMN[kind]]: id } as { decoration?: string | null; effect?: string | null; nameplate?: string | null; frame?: string | null; card_material?: string | null; name_style?: string | null };
     const { error } = await supabase.from("profiles").update(patch).eq("id", uid);
     if (error) {
       toast.error(errMsg(error));
