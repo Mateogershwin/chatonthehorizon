@@ -1,10 +1,12 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import {
   findDecoration,
   findEffect,
   findFrame,
+  findMaterial,
   findNameplate,
+  findNameStyle,
   seeded,
   type Decoration,
 } from "@/lib/cosmetics";
@@ -114,6 +116,99 @@ function crystals(s: number) {
   );
 }
 
+
+// ---------- Hand-drawn decoration art ----------
+// SVG overlays drawn in avatar space: the avatar circle is 0..100 with its centre at 50,50.
+function Art({ children, className, k = "art", z }: { children: ReactNode; className?: string; k?: string; z?: number }) {
+  return (
+    <svg key={k} className={cn("hz-art", className)} viewBox="-25 -25 150 150" style={z !== undefined ? { zIndex: z } : undefined} aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+
+function back(className: string, k = className) {
+  return <div key={k} className={cn("hz-back", className)} />;
+}
+
+function orbitEmoji(ch: string, dur: number, s: number, k = "oe") {
+  return (
+    <div key={k} className="hz-orb" style={{ animationDuration: `${dur}s`, inset: "-24%" }}>
+      <div className="hz-hold" style={{ animationDuration: `${dur}s` }}>
+        <div className="hz-bird-pos">
+          <span className="hz-bird" style={{ fontSize: `${(s * 0.3).toFixed(1)}px` }}>
+            {ch}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const fuzzSpikes = Array.from({ length: 17 }, (_, i) => {
+  const a = Math.PI + (i / 16) * Math.PI;
+  const p = (r: number, d = 0) => `${(50 + r * Math.cos(a + d)).toFixed(1)},${(50 + r * Math.sin(a + d)).toFixed(1)}`;
+  return `M${p(44, -0.12)} L${p(62 + (i % 2) * 8)} L${p(44, 0.12)} Z`;
+}).join(" ");
+
+function Crown({ owner }: { owner?: boolean }) {
+  return (
+    <Art k="crown" className="hz-art-bob">
+      <defs>
+        <linearGradient id={owner ? "hzg-crown-o" : "hzg-crown"} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff6c8" />
+          <stop offset=".45" stopColor="#ffd700" />
+          <stop offset="1" stopColor={owner ? "#ff7a00" : "#a87b00"} />
+        </linearGradient>
+      </defs>
+      <path
+        d="M22 8 L26 -16 L38 -2 L50 -24 L62 -2 L74 -16 L78 8 Z"
+        fill={`url(#${owner ? "hzg-crown-o" : "hzg-crown"})`}
+        stroke="#7a4a00"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      {owner ? (
+        <>
+          <circle cx="50" cy="-4" r="6" fill="#fff3a0" stroke="#ff8a00" strokeWidth="1.5" className="hz-art-glow" />
+          <g stroke="#ffb300" strokeWidth="1.4" strokeLinecap="round">
+            <path d="M50 -14v-4M42 -4h-4M58 -4h4M44 -10l-3-3M56 -10l3-3" />
+          </g>
+          <circle cx="26" cy="-16" r="2.4" fill="#fff" />
+          <circle cx="74" cy="-16" r="2.4" fill="#fff" />
+          <circle cx="50" cy="-24" r="2.6" fill="#fff" />
+        </>
+      ) : (
+        <>
+          <rect x="18" y="4" width="64" height="9" rx="4.5" fill="#fff" stroke="#ccc" strokeWidth="1" />
+          {[24, 34, 44, 56, 66, 76].map((x) => (
+            <circle key={x} cx={x} cy="8.5" r="1.2" fill="#111" />
+          ))}
+          <circle cx="50" cy="-6" r="4" fill="#e0103a" stroke="#7a0018" />
+          <circle cx="32" cy="-2" r="2.6" fill="#e0103a" />
+          <circle cx="68" cy="-2" r="2.6" fill="#e0103a" />
+        </>
+      )}
+    </Art>
+  );
+}
+
+function Goggles({ single }: { single?: boolean }) {
+  const lens = (cx: number, r: number) => (
+    <g key={cx}>
+      <circle cx={cx} cy="42" r={r} fill="#bfe8ff33" stroke="#c9ccd2" strokeWidth="6" />
+      <circle cx={cx} cy="42" r={r} fill="none" stroke="#7d828c" strokeWidth="1.4" />
+      <ellipse cx={cx - r * 0.35} cy={42 - r * 0.4} rx={r * 0.28} ry={r * 0.16} fill="#fff" opacity=".7" transform={`rotate(-30 ${cx - r * 0.35} ${42 - r * 0.4})`} />
+    </g>
+  );
+  return (
+    <Art k="goggles">
+      <rect x="-6" y="37" width="112" height="10" rx="3" fill="#2b2b2b" />
+      {single ? lens(50, 22) : [lens(31, 15), lens(69, 15)]}
+    </Art>
+  );
+}
+
 const EXTRAS: Record<string, (s: number) => ReactNode> = {
   neon: (s) => orb(5, ["#0ff", "#f0f"], 4, s * 0.16),
   circuit: (s) => orb(4, ["#0f8"], 6, s * 0.14, true),
@@ -147,12 +242,115 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   disco: (s) => [orb(10, ["#fff", "#ff4df0", "#4df0ff", "#ffe34d"], 3, s * 0.16, false, 50, 1), orb(6, ["#fff", "#ffe34d"], 5, s * 0.12, true, 64, 2)],
   crystal: (s) => [crystals(s), orb(8, ["#fff", "#b9f2ff", "#d9b8ff"], 5, s * 0.14)],
   prime: (s) => [
-    orb(9, ["#ffd27a", "#ff9ad5", "#9ef0ff", "#fff"], 6, s * 0.16, false, 50, 1),
-    orb(6, ["#fff", "#ffd27a"], 9, s * 0.12, true, 64, 2),
+    back("hz-prime-rays"),
+    back("hz-prime-corona"),
     <div key="sr" className="hz-sunrise">
       <i />
     </div>,
+    orb(10, ["#fff6c8", "#ffd700", "#ffb300", "#fff"], 7, s * 0.14, false, 50, 1),
+    orb(6, ["#ffe27a", "#fff"], 10, s * 0.11, true, 64, 2),
   ],
+  dark: (s) => [
+    back("hz-aura-dark"),
+    back("hz-aura-dark rev", "dk2"),
+    orb(8, ["#c77dff", "#7b2ff7", "#e0aaff"], 5, s * 0.13, true, 56, 1),
+    rise("•", 5, s * 0.2, "#b14dff", 21),
+  ],
+  anime: (s) => [back("hz-speed"), orb(6, ["#fff", "#7df9ff", "#ff4df0"], 1.4, s * 0.15)],
+  visor: () => <div key="vz" className="hz-visor" />,
+  dragonbreath: (s) => [rise("🔥", 5, s * 0.2, undefined, 22), orb(4, ["#ffb300", "#ff3d00"], 2, s * 0.15, true)],
+  hk_horns: (s) => [
+    <Art key="horns" k="horns">
+      <path d="M30 10 C 20 -4, 16 -16, 24 -26 C 26 -12, 34 -4, 42 4 Z" fill="#f4f4f8" stroke="#1a1a24" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M70 10 C 80 -4, 84 -16, 76 -26 C 74 -12, 66 -4, 58 4 Z" fill="#f4f4f8" stroke="#1a1a24" strokeWidth="2" strokeLinejoin="round" />
+    </Art>,
+    rise("●", 5, s * 0.16, "#2a2440", 23),
+  ],
+  hk_nail: (s) => [
+    <Art key="nail" k="nail" className="hz-art-sway">
+      <path d="M86 108 L92 104 L118 -14 L114 -18 Z" fill="#eef3ff" stroke="#8899bb" strokeWidth="1.2" className="hz-art-glow" />
+      <rect x="80" y="98" width="20" height="5" rx="2" fill="#5a5f73" transform="rotate(-14 90 100)" />
+      <rect x="85" y="102" width="6" height="16" rx="2" fill="#3a3d4d" transform="rotate(-14 88 110)" />
+    </Art>,
+    orb(5, ["#fff", "#cfe0ff"], 5, s * 0.13),
+  ],
+  hk_grimm: (s) => [orbitEmoji("🦇", 5, s, "gc"), rise("•", 5, s * 0.18, "#ff3b3b", 24)],
+  hk_lumafly: (s) => [orb(7, ["#ffe066", "#fff6b0"], 6, s * 0.13, false, 58), rise("•", 4, s * 0.16, "#ffe066", 25)],
+  mn_goggles: () => <Goggles key="g2" />,
+  mn_cyclops: () => <Goggles key="g1" single />,
+  mn_scarf: () => (
+    <Art key="scarf" k="scarf">
+      <defs>
+        <pattern id="hzp-scarf" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(70)">
+          <rect width="4" height="8" fill="#2b2b2b" />
+          <rect x="4" width="4" height="8" fill="#8a8a8a" />
+        </pattern>
+      </defs>
+      <path d="M6 74 Q50 102 94 74 L98 88 Q50 118 2 88 Z" fill="url(#hzp-scarf)" stroke="#1a1a1a" strokeWidth="1.4" />
+      <path d="M70 92 L82 124 L94 120 L84 88 Z" fill="url(#hzp-scarf)" stroke="#1a1a1a" strokeWidth="1.4" className="hz-art-sway" />
+    </Art>
+  ),
+  mn_evil: (s) => [
+    <Art key="fuzz" k="fuzz" className="hz-art-jitter">
+      <path d={fuzzSpikes} fill="#7a1fd6" stroke="#3d0075" strokeWidth="1" strokeLinejoin="round" />
+    </Art>,
+    rise("💜", 3, s * 0.16, undefined, 26),
+  ],
+  mn_kingbob: () => <Crown key="kb" />,
+  crown: (s) => [<Crown key="oc" owner />, orb(8, ["#ffd700", "#fff6c8", "#ff8a00"], 6, s * 0.13, false, 56)],
+  halo: (s) => [
+    <Art key="halo" k="halo" className="hz-art-bob">
+      <ellipse cx="50" cy="-10" rx="30" ry="8" fill="none" stroke="#fff3c4" strokeWidth="5" className="hz-art-glow" />
+      <ellipse cx="50" cy="-10" rx="30" ry="8" fill="none" stroke="#ffd27a" strokeWidth="1.6" />
+    </Art>,
+    back("hz-halo-light"),
+    orb(6, ["#fff", "#fff3c4"], 8, s * 0.12),
+  ],
+  mk_mushroom: () => (
+    <Art key="mush" k="mush" className="hz-art-bob">
+      <path d="M-4 30 C -4 -14, 104 -14, 104 30 C 80 22, 20 22, -4 30 Z" fill="#e52521" stroke="#6b0000" strokeWidth="2.4" />
+      <circle cx="50" cy="2" r="10" fill="#fff" />
+      <circle cx="18" cy="16" r="7" fill="#fff" />
+      <circle cx="82" cy="16" r="7" fill="#fff" />
+    </Art>
+  ),
+  mk_pipe: () => (
+    <Art key="pipe" k="pipe">
+      <defs>
+        <linearGradient id="hzg-pipe" x1="0" x2="1">
+          <stop offset="0" stopColor="#0a5a14" />
+          <stop offset=".35" stopColor="#5dff6b" />
+          <stop offset=".6" stopColor="#2ecc40" />
+          <stop offset="1" stopColor="#0a5a14" />
+        </linearGradient>
+      </defs>
+      <rect x="10" y="84" width="80" height="40" fill="url(#hzg-pipe)" stroke="#063d0d" strokeWidth="2" />
+      <rect x="0" y="76" width="100" height="16" rx="3" fill="url(#hzg-pipe)" stroke="#063d0d" strokeWidth="2" />
+    </Art>
+  ),
+  mk_warpstar: (s) => [
+    <Art key="ws" k="ws" className="hz-art-bob">
+      <path
+        d="M50 82 L57 98 L75 99 L61 110 L66 127 L50 117 L34 127 L39 110 L25 99 L43 98 Z"
+        fill="#ffe14d"
+        stroke="#e0a800"
+        strokeWidth="2"
+        strokeLinejoin="round"
+        className="hz-art-glow"
+      />
+    </Art>,
+    rise("✦", 5, s * 0.14, "#ff8fc7", 27),
+  ],
+  mk_metaknight: () => (
+    <Art key="mk" k="mk" z={0}>
+      <g className="hz-wing-l">
+        <path d="M8 40 L-22 6 L-16 28 L-26 44 L-14 52 L-20 68 L6 60 Z" fill="#1a1033" stroke="#6a5acd" strokeWidth="1.8" strokeLinejoin="round" />
+      </g>
+      <g className="hz-wing-r">
+        <path d="M92 40 L122 6 L116 28 L126 44 L114 52 L120 68 L94 60 Z" fill="#1a1033" stroke="#6a5acd" strokeWidth="1.8" strokeLinejoin="round" />
+      </g>
+    </Art>
+  ),
   phoenix: (s) => [
     <div key="ph" className="hz-orb" style={{ animationDuration: "7s", inset: "-24%" }}>
       <div className="hz-hold" style={{ animationDuration: "7s" }}>
@@ -243,6 +441,11 @@ export function EffectLayer({ effect, count = 16 }: { effect?: string | null; co
           fontFamily: f.mono ? "var(--font-mono)" : undefined,
         };
         if (f.mode === "t") style.top = `${(seeded(i + 160) * 90).toFixed(1)}%`;
+        if (f.mode === "v") {
+          style.left = "50%";
+          style.top = "45%";
+          (style as Record<string, string>)["--a"] = `${Math.round(seeded(i + 200) * 360)}deg`;
+        }
         return (
           <span key={i} style={style}>
             {chars[i % chars.length]}
@@ -315,8 +518,10 @@ export function NameTags({ user }: { user: HUser }) {
   );
 }
 
+const shownBadges = (user: HUser) => activeBadges(user).filter((b) => !user.hidden_badges?.includes(b));
+
 export function BadgeIcons({ user, className }: { user: HUser; className?: string }) {
-  const badges = activeBadges(user);
+  const badges = shownBadges(user);
   if (!badges.length) return null;
   return (
     <span className={cn("ml-1.5 inline-flex items-center gap-0.5 align-[-3px]", className)}>
@@ -334,7 +539,7 @@ export function BadgeIcons({ user, className }: { user: HUser; className?: strin
 }
 
 export function BadgeList({ user }: { user: HUser }) {
-  const badges = activeBadges(user);
+  const badges = shownBadges(user);
   if (!badges.length) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -359,6 +564,58 @@ export function BadgeList({ user }: { user: HUser }) {
   );
 }
 
+// ---------- Name styles ----------
+export function StyledName({ style, children, className }: { style?: string | null; children: ReactNode; className?: string }) {
+  const n = findNameStyle(style);
+  return <span className={cn(n && `hz-name hz-name-${n.id}`, className)}>{children}</span>;
+}
+
+// ---------- 3D tilt ----------
+const reduceMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+export function TiltCard({ children, className, max = 10 }: { children: ReactNode; className?: string; max?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  function move(e: PointerEvent<HTMLDivElement>) {
+    const el = ref.current;
+    if (!el || e.pointerType === "touch" || reduceMotion()) return;
+    const r = el.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    el.style.setProperty("--rx", `${((0.5 - y) * max).toFixed(2)}deg`);
+    el.style.setProperty("--ry", `${((x - 0.5) * max * 1.2).toFixed(2)}deg`);
+    el.style.setProperty("--gx", `${(x * 100).toFixed(1)}%`);
+    el.style.setProperty("--gy", `${(y * 100).toFixed(1)}%`);
+    el.style.setProperty("--px", (x * 2 - 1).toFixed(3));
+    el.style.setProperty("--py", (y * 2 - 1).toFixed(3));
+    el.dataset.active = "true";
+  }
+  function leave() {
+    const el = ref.current;
+    if (!el) return;
+    for (const k of ["--rx", "--ry", "--px", "--py"]) el.style.setProperty(k, "0");
+    el.style.setProperty("--gx", "50%");
+    el.style.setProperty("--gy", "30%");
+    delete el.dataset.active;
+  }
+  return (
+    <div ref={ref} className={cn("hz-tilt", className)} onPointerMove={move} onPointerLeave={leave}>
+      <div className="hz-tilt-inner">{children}</div>
+    </div>
+  );
+}
+
+/** The surface a card is made of. Renders behind the card content. */
+export function MaterialLayers({ material }: { material?: string | null }) {
+  const m = findMaterial(material);
+  if (!m) return null;
+  return (
+    <>
+      <i className="hz-mat-fx" />
+      <i className="hz-mat-fx2" />
+    </>
+  );
+}
+
 // ---------- Profile card ----------
 export function ProfileCard({
   user,
@@ -371,41 +628,46 @@ export function ProfileCard({
   children?: ReactNode;
   compact?: boolean;
 }) {
+  const mat = findMaterial(user.card_material);
   return (
-    <FrameWrap frame={user.frame}>
-      <div className="relative overflow-hidden rounded-[calc(var(--radius)+7px)] bg-card">
-        <EffectLayer effect={user.effect} />
-        <div
-          className={cn("bg-gradient-banner bg-cover bg-center", compact ? "h-24" : "h-32")}
-          style={user.banner_url ? { backgroundImage: `url(${user.banner_url})` } : undefined}
-        />
-        <div className="relative px-4 pb-4">
-          <div className="-mt-11 inline-block rounded-full border-[5px] border-card bg-card">
-            <Avatar user={user} size={84} status={status} />
-          </div>
-          <h3 className="mt-2 flex flex-wrap items-center text-xl font-bold">
-            {user.display_name}
-            <NameTags user={user} />
-          </h3>
-          <div className="text-sm text-muted-foreground">@{user.username}</div>
-          <div className="mt-2">
-            <NameplateChip plate={user.nameplate}>{user.display_name}</NameplateChip>
-          </div>
-          <div className="mt-3">
-            <BadgeList user={user} />
-          </div>
-          {user.status && <div className="mt-3 text-sm">{user.status}</div>}
-          {user.bio && !compact && (
-            <div className="mt-3 rounded-xl bg-sunk p-3 text-sm whitespace-pre-wrap text-muted-foreground">{user.bio}</div>
-          )}
-          {!compact && (
-            <div className="mt-3 text-xs text-muted-foreground">
-              Member since {new Date(user.created_at).toLocaleDateString(undefined, { month: "short", year: "numeric", day: "numeric" })}
+    <TiltCard>
+      <FrameWrap frame={user.frame}>
+        <div className={cn("hz-card relative overflow-hidden rounded-[calc(var(--radius)+7px)]", mat ? `hz-mat hz-mat-${mat.id}` : "bg-card")}>
+          <MaterialLayers material={user.card_material} />
+          <EffectLayer effect={user.effect} />
+          <div
+            className={cn("relative bg-gradient-banner bg-cover bg-center", compact ? "h-24" : "h-32")}
+            style={user.banner_url ? { backgroundImage: `url(${user.banner_url})` } : undefined}
+          />
+          <div className="relative px-4 pb-4">
+            <div className="hz-pop -mt-11 inline-block rounded-full border-[5px] border-card bg-card">
+              <Avatar user={user} size={84} status={status} />
             </div>
-          )}
-          {children}
+            <h3 className="hz-card-name mt-2 flex flex-wrap items-center text-xl font-bold">
+              <StyledName style={user.name_style}>{user.display_name}</StyledName>
+              <NameTags user={user} />
+            </h3>
+            <div className="text-sm text-muted-foreground">@{user.username}</div>
+            <div className="mt-2">
+              <NameplateChip plate={user.nameplate}>{user.display_name}</NameplateChip>
+            </div>
+            <div className="mt-3">
+              <BadgeList user={user} />
+            </div>
+            {user.status && <div className="mt-3 text-sm">{user.status}</div>}
+            {user.bio && !compact && (
+              <div className="mt-3 rounded-xl bg-sunk/80 p-3 text-sm whitespace-pre-wrap text-muted-foreground">{user.bio}</div>
+            )}
+            {!compact && (
+              <div className="mt-3 text-xs text-muted-foreground">
+                Member since {new Date(user.created_at).toLocaleDateString(undefined, { month: "short", year: "numeric", day: "numeric" })}
+              </div>
+            )}
+            {children}
+          </div>
+          <i className="hz-glare" />
         </div>
-      </div>
-    </FrameWrap>
+      </FrameWrap>
+    </TiltCard>
   );
 }
