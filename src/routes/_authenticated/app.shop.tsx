@@ -81,7 +81,8 @@ function ShopPage() {
               👑 <b>Owner perk:</b> every item in the shop is free for you — just hit Equip.
             </div>
           )}
-          {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame") && (
+          {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
+
             <>
               <p className="mb-4 text-sm text-muted-foreground">Premium {KIND_LABEL[tab].toLowerCase()}s. Free ones live in Settings.</p>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
