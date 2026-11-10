@@ -33,8 +33,8 @@ export function readTheme(): string {
 
 export function applyTheme(id: string) {
   const root = document.documentElement;
-  if (id === "classic") delete root.dataset.theme;
-  else root.dataset.theme = id;
+  if (id === "classic") delete root.dataset["theme"];
+  else root.dataset["theme"] = id;
   try {
     localStorage.setItem(THEME_KEY, id);
   } catch {

@@ -565,7 +565,7 @@ export function BadgeList({ user }: { user: HUser }) {
 }
 
 // ---------- Name styles ----------
-export function StyledName({ style, children, className }: { style?: string | null; children: ReactNode; className?: string }) {
+export function StyledName({ style, children, className }: { style?: string | null | undefined; children: ReactNode; className?: string }) {
   const n = findNameStyle(style);
   return <span className={cn(n && `hz-name hz-name-${n.id}`, className)}>{children}</span>;
 }
@@ -587,7 +587,7 @@ export function TiltCard({ children, className, max = 10 }: { children: ReactNod
     el.style.setProperty("--gy", `${(y * 100).toFixed(1)}%`);
     el.style.setProperty("--px", (x * 2 - 1).toFixed(3));
     el.style.setProperty("--py", (y * 2 - 1).toFixed(3));
-    el.dataset.active = "true";
+    el.dataset["active"] = "true";
   }
   function leave() {
     const el = ref.current;
@@ -595,7 +595,7 @@ export function TiltCard({ children, className, max = 10 }: { children: ReactNod
     for (const k of ["--rx", "--ry", "--px", "--py"]) el.style.setProperty(k, "0");
     el.style.setProperty("--gx", "50%");
     el.style.setProperty("--gy", "30%");
-    delete el.dataset.active;
+    delete el.dataset["active"];
   }
   return (
     <div ref={ref} className={cn("hz-tilt", className)} onPointerMove={move} onPointerLeave={leave}>
@@ -605,7 +605,7 @@ export function TiltCard({ children, className, max = 10 }: { children: ReactNod
 }
 
 /** The surface a card is made of. Renders behind the card content. */
-export function MaterialLayers({ material }: { material?: string | null }) {
+export function MaterialLayers({ material }: { material?: string | null | undefined }) {
   const m = findMaterial(material);
   if (!m) return null;
   return (
