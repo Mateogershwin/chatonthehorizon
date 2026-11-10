@@ -75,7 +75,8 @@ export function ChatView({
           const prev = list[i - 1];
           const grouped =
             prev && prev.author_id === m.author_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
-          const canDelete = m.author_id === uid || canModerate || isAdmin;
+          const canDelete = m.author_id === uid;
+
           return (
             <div key={m.id} className={cn("group relative flex gap-3 rounded-xl px-2 transition hover:bg-accent/40", grouped ? "py-0.5" : "mt-3 py-1.5")}>
               <div className="w-10 flex-none">
