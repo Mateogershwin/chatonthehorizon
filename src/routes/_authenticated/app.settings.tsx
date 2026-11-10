@@ -21,7 +21,18 @@ export const Route = createFileRoute("/_authenticated/app/settings")({
   component: SettingsPage,
 });
 
-type Tab = "profile" | ItemKind | "badges" | "account";
+const TABS: [Tab, string][] = [
+  ["profile", "Profile"],
+  ["deco", "Decorations"],
+  ["fx", "Effects"],
+  ["plate", "Nameplates"],
+  ["frame", "Frames"],
+  ["mat", "Materials"],
+  ["name", "Name Styles"],
+  ["badges", "Badges"],
+  ["account", "Account"],
+];
+
 const TABS: [Tab, string][] = [
   ["profile", "Profile"],
   ["deco", "Decorations"],
