@@ -25,9 +25,12 @@ const TABS: [Tab, string][] = [
   ["fx", "Effects"],
   ["plate", "Nameplates"],
   ["frame", "Frames"],
+  ["mat", "Materials"],
+  ["name", "Name Styles"],
   ["plus", "HorizonPLUS"],
   ["gifts", "Gifts"],
 ];
+
 
 function ShopPage() {
   const { uid, me, isOwner } = useHorizon();
