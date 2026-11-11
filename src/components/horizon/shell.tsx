@@ -317,7 +317,8 @@ const [updateLogOpen, setUpdateLogOpen] = useState(false);
           <p className="px-3 py-2 text-xs text-muted-foreground">Add a friend, then message them here.</p>
         )}
       </div>
-      <GroupDialog open={groupOpen} onOpenChange={setGroupOpen} />
+      <UpdateLogDialog open={updateLogOpen} onOpenChange={setUpdateLogOpen} />
+
     </SideColumn>
   );
 }
