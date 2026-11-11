@@ -269,7 +269,15 @@ const [updateLogOpen, setUpdateLogOpen] = useState(false);
           }
         />
         <NavItem to="/app/earn" icon={<Coins className="h-4 w-4" />} label="Earn Glomes" />
-        {isAdmin && <NavItem to="/app/admin" icon={<ShieldCheck className="h-4 w-4 text-badge-admin" />} label="Admin" />}
+        <button
+  onClick={() => setUpdateLogOpen(true)}
+  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground"
+>
+  <Sparkles className="h-4 w-4 text-sun" />
+  <span className="flex-1 text-left">Update Log</span>
+  <span className="rounded-full bg-sun/20 px-1.5 py-0.2 text-[10px] font-bold text-sun">v1.4</span>
+</button>
+{isAdmin && <NavItem to="/app/admin" icon={<ShieldCheck className="h-4 w-4 text-badge-admin" />} label="Admin" />}
       </div>
       <div className="mt-4 flex items-center justify-between px-3 pb-1 text-[11px] font-bold tracking-wider text-muted-foreground">
         DIRECT MESSAGES
