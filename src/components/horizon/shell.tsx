@@ -231,6 +231,9 @@ function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/
 }
 
 export function HomeSidebar() {
+  const [groupOpen, setGroupOpen] = useState(false);
+const [updateLogOpen, setUpdateLogOpen] = useState(false);
+
   const { uid, isOwner, isAdmin, statusOf } = useHorizon();
   const friends = useFriends(uid);
   const convos = useConversations(uid);
