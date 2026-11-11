@@ -21,6 +21,8 @@ export const Route = createFileRoute("/_authenticated/app/settings")({
   component: SettingsPage,
 });
 
+type Tab = "profile" | ItemKind | "badges" | "account";
+
 const TABS: [Tab, string][] = [
   ["profile", "Profile"],
   ["deco", "Decorations"],
@@ -29,16 +31,6 @@ const TABS: [Tab, string][] = [
   ["frame", "Frames"],
   ["mat", "Materials"],
   ["name", "Name Styles"],
-  ["badges", "Badges"],
-  ["account", "Account"],
-];
-
-const TABS: [Tab, string][] = [
-  ["profile", "Profile"],
-  ["deco", "Decorations"],
-  ["fx", "Effects"],
-  ["plate", "Nameplates"],
-  ["frame", "Frames"],
   ["badges", "Badges"],
   ["account", "Account"],
 ];
@@ -83,8 +75,7 @@ function SettingsPage() {
             <Settings className="h-5 w-5 text-muted-foreground" /> Settings
           </span>
           <div className="flex flex-wrap gap-1">
-           {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
-
+            {TABS.map(([t, l]) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
@@ -98,7 +89,7 @@ function SettingsPage() {
         <div className="grid flex-1 gap-6 overflow-y-auto p-4 md:p-6 xl:grid-cols-[1fr_360px]">
           <div className="min-w-0">
             {tab === "profile" && <ProfileForm draft={draft} setDraft={setDraft} />}
-            {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame") && (
+            {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
               <>
                 <p className="mb-4 text-sm text-muted-foreground">
                   {isOwner ? "👑 Everything is unlocked for you as the owner." : "Locked items can be bought in the Glome Shop."}
