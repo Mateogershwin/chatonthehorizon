@@ -22,6 +22,7 @@ export class PeerLink {
   private ignoreOffer = false;
   private pending: RTCIceCandidateInit[] = [];
   private readonly polite: boolean;
+  private videoSender: RTCRtpSender | null = null;
 
   constructor(
     private readonly me: string,
@@ -33,7 +34,10 @@ export class PeerLink {
   ) {
     this.polite = me > peer;
     this.pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    for (const t of local.getTracks()) this.pc.addTrack(t, local);
+    for (const t of local.getTracks()) {
+      const sender = this.pc.addTrack(t, local);
+      if (t.kind === "video") this.videoSender = sender;
+    }
     this.pc.ontrack = (e) => {
       const s = e.streams[0] ?? new MediaStream([e.track]);
       onStream(s);
@@ -88,13 +92,8 @@ export class PeerLink {
 
   /** Swap (or add) the outgoing video track — used for camera and screen share. */
   async setVideo(track: MediaStreamTrack | null, stream: MediaStream) {
-    const sender = this.pc.getSenders().find((s) => s.track?.kind === "video" || (s.track === null && s.dtmf === null && s !== this.audioSender()));
-    if (sender) await sender.replaceTrack(track);
-    else if (track) this.pc.addTrack(track, stream);
-  }
-
-  private audioSender() {
-    return this.pc.getSenders().find((s) => s.track?.kind === "audio");
+    if (this.videoSender) await this.videoSender.replaceTrack(track);
+    else if (track) this.videoSender = this.pc.addTrack(track, stream);
   }
 
   close() {
