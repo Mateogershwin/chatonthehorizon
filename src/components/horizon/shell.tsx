@@ -231,15 +231,13 @@ function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/
 }
 
 export function HomeSidebar() {
-  const [groupOpen, setGroupOpen] = useState(false);
-const [updateLogOpen, setUpdateLogOpen] = useState(false);
-
   const { uid, isOwner, isAdmin, statusOf } = useHorizon();
   const friends = useFriends(uid);
   const convos = useConversations(uid);
   const wallet = useWallet(uid);
   const location = useLocation();
   const [groupOpen, setGroupOpen] = useState(false);
+  const [updateLogOpen, setUpdateLogOpen] = useState(false);
   const incoming = friends.data?.filter((f) => f.status === "pending" && f.incoming).length ?? 0;
 
   return (
@@ -270,14 +268,14 @@ const [updateLogOpen, setUpdateLogOpen] = useState(false);
         />
         <NavItem to="/app/earn" icon={<Coins className="h-4 w-4" />} label="Earn Glomes" />
         <button
-  onClick={() => setUpdateLogOpen(true)}
-  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground"
->
-  <Sparkles className="h-4 w-4 text-sun" />
-  <span className="flex-1 text-left">Update Log</span>
-  <span className="rounded-full bg-sun/20 px-1.5 py-0.2 text-[10px] font-bold text-sun">v1.4</span>
-</button>
-{isAdmin && <NavItem to="/app/admin" icon={<ShieldCheck className="h-4 w-4 text-badge-admin" />} label="Admin" />}
+          onClick={() => setUpdateLogOpen(true)}
+          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground"
+        >
+          <Sparkles className="h-4 w-4 text-sun" />
+          <span className="flex-1 text-left">Update Log</span>
+          <span className="rounded-full bg-sun/20 px-1.5 py-0.2 text-[10px] font-bold text-sun">v1.4</span>
+        </button>
+        {isAdmin && <NavItem to="/app/admin" icon={<ShieldCheck className="h-4 w-4 text-badge-admin" />} label="Admin" />}
       </div>
       <div className="mt-4 flex items-center justify-between px-3 pb-1 text-[11px] font-bold tracking-wider text-muted-foreground">
         DIRECT MESSAGES
@@ -317,10 +315,8 @@ const [updateLogOpen, setUpdateLogOpen] = useState(false);
           <p className="px-3 py-2 text-xs text-muted-foreground">Add a friend, then message them here.</p>
         )}
       </div>
-            <GroupDialog open={groupOpen} onOpenChange={setGroupOpen} />
+      <GroupDialog open={groupOpen} onOpenChange={setGroupOpen} />
       <UpdateLogDialog open={updateLogOpen} onOpenChange={setUpdateLogOpen} />
-
-
     </SideColumn>
   );
 }
@@ -395,6 +391,7 @@ export function GroupDialog({
     </Dialog>
   );
 }
+
 export function UpdateLogDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const updates = useQuery({
     queryKey: ["changelogs"],
@@ -450,4 +447,3 @@ export function UpdateLogDialog({ open, onOpenChange }: { open: boolean; onOpenC
     </Dialog>
   );
 }
-
