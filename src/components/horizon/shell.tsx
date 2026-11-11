@@ -393,3 +393,59 @@ export function GroupDialog({
     </Dialog>
   );
 }
+export function UpdateLogDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const updates = useQuery({
+    queryKey: ["changelogs"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("changelogs")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+    enabled: open,
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col p-0 overflow-hidden">
+        <DialogHeader className="p-6 pb-3 border-b border-border">
+          <DialogTitle className="flex items-center gap-2 text-xl font-display font-extrabold text-sun-glow">
+            <Sparkles className="h-5 w-5 text-sun" /> What's New in Horizon
+          </DialogTitle>
+        </DialogHeader>
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {updates.isLoading && <div className="text-center py-8 text-muted-foreground">Loading update log...</div>}
+          {updates.data?.map((item) => (
+            <div key={item.id} className="rounded-2xl border border-border bg-sunk/60 p-5 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="rounded-lg bg-sun/20 px-2.5 py-0.5 text-xs font-bold text-sun">
+                    v{item.version}
+                  </span>
+                  <h3 className="font-display font-bold text-base text-foreground">{item.title}</h3>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {new Date(item.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground">{item.body}</p>
+              {item.highlights && item.highlights.length > 0 && (
+                <ul className="space-y-1.5 pt-1 text-xs">
+                  {item.highlights.map((h, i) => (
+                    <li key={i} className="flex items-start gap-2 text-foreground/90">
+                      <span className="text-sun font-bold">•</span>
+                      <span>{h}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
