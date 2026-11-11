@@ -1,0 +1,75 @@
+/* Additional name styles used by the profile card's StyledName component. */
+.hz-name-script {
+  font-family: "Pacifico", cursive;
+  font-weight: 400;
+  color: #ffd1e8;
+  text-shadow: 0 0 8px rgba(255, 105, 180, 0.65);
+}
+
+.hz-name-cyberpink {
+  color: #ff5ce1;
+  text-shadow: 0 0 6px rgba(255, 44, 211, 0.9), 0 0 18px rgba(255, 44, 211, 0.55);
+}
+
+.hz-name-sunsetgold {
+  background: linear-gradient(90deg, #ff7b32, #ffe08a, #ffb347, #ff7043);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 800;
+  text-shadow: 0 0 12px rgba(255, 164, 64, 0.3);
+  animation: hz-name-shimmer 4s ease-in-out infinite alternate;
+}
+
+.hz-name-darkmatter {
+  background: linear-gradient(110deg, #c084fc, #f5d0fe, #7c3aed, #e879f9);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 900;
+  text-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+}
+
+.hz-name-chrome {
+  background: linear-gradient(180deg, #fff 0%, #aeb8c7 35%, #f8fafc 48%, #687386 65%, #e2e8f0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 900;
+  text-shadow: 0 1px 5px rgba(226, 232, 240, 0.35);
+}
+
+.hz-name-iridescent {
+  background: linear-gradient(90deg, #ff8bd1, #ffd166, #8cf7ff, #b69cff, #ff8bd1);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 800;
+  animation: hz-name-shimmer 5s linear infinite;
+}
+
+.hz-name-sovereign {
+  font-family: "Cinzel Decorative", "Cinzel", serif;
+  background: linear-gradient(180deg, #fff6cf, #ffd700 55%, #a66b00);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 900;
+  text-shadow: 0 0 10px rgba(255, 215, 0, 0.45);
+}
+
+@keyframes hz-name-shimmer {
+  to {
+    background-position: 200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hz-name-sunsetgold,
+  .hz-name-iridescent {
+    animation: none;
+  }
+}

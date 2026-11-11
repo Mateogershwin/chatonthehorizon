@@ -3,6 +3,7 @@ import { HorizonProvider } from "@/components/horizon/app-context";
 import { ServerRail } from "@/components/horizon/shell";
 import { ProfileDialog } from "@/components/horizon/profile-dialog";
 import { CallProvider } from "@/components/horizon/calls";
+import "@/styles/name-styles.css";
 
 export const Route = createFileRoute("/_authenticated/app")({
   head: () => ({
