@@ -68,6 +68,44 @@ export type Database = {
           },
         ]
       }
+      calls: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          ended_at: string | null
+          id: string
+          kind: string
+          started_by: string
+          status: string
+        }
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          ended_at?: string | null
+          id?: string
+          kind?: string
+          started_by: string
+          status?: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          ended_at?: string | null
+          id?: string
+          kind?: string
+          started_by?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calls_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       changelogs: {
         Row: {
           author_id: string | null
@@ -837,6 +875,7 @@ export type Database = {
           tag: string
         }[]
       }
+      end_call: { Args: { _call: string }; Returns: undefined }
       extend_plus: { Args: { _user: string }; Returns: undefined }
       has_role: {
         Args: {
@@ -862,6 +901,7 @@ export type Database = {
       is_true_owner: { Args: { _user: string }; Returns: boolean }
       join_public_server: { Args: { _server: string }; Returns: string }
       join_server: { Args: { _code: string }; Returns: string }
+      mark_call_active: { Args: { _call: string }; Returns: undefined }
       mod_servers: {
         Args: never
         Returns: {
@@ -912,6 +952,7 @@ export type Database = {
         Args: { _code: string; _server: string }
         Returns: string
       }
+      start_call: { Args: { _conv: string; _kind: string }; Returns: string }
       submit_badge_request: {
         Args: {
           _badge: string
