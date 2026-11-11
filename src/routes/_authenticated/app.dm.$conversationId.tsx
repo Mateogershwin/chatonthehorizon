@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AtSign, LogOut, Pencil, UserPlus, UsersRound } from "lucide-react";
+import { AtSign, LogOut, Pencil, Phone, UserPlus, UsersRound, Video } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { ChatView, MemberList } from "@/components/horizon/chat-view";
 import { Avatar } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
 import { conversationTitle, errMsg, useConversations } from "@/lib/horizon/data";
+import { useCalls, useActiveCall } from "@/components/horizon/calls";
 
 export const Route = createFileRoute("/_authenticated/app/dm/$conversationId")({
   component: DmPage,
@@ -25,6 +26,9 @@ function DmPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const c = convos.data?.find((x) => x.id === conversationId);
+
+  const { startCall, joinCall, current } = useCalls();
+  const activeCall = useActiveCall(conversationId);
 
   if (convos.isLoading) {
     return (
@@ -89,19 +93,54 @@ function DmPage() {
               {title}
             </span>
           )}
-          {c.is_group && (
-            <div className="ml-auto flex gap-1.5">
-              <Button size="sm" variant="panel" onClick={() => setRenaming(c.name ?? "")} title="Rename">
-                <Pencil />
+
+          <div className="ml-auto flex items-center gap-1.5">
+            {c.is_group && (
+              <>
+                <Button size="sm" variant="panel" onClick={() => setRenaming(c.name ?? "")} title="Rename">
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button size="sm" variant="panel" onClick={() => setAddOpen(true)}>
+                  <UserPlus className="h-4 w-4 mr-1" /> Add
+                </Button>
+                <Button size="sm" variant="panel" onClick={leave} title="Leave group">
+                  <LogOut className="h-4 w-4" />
+                </Button>
+              </>
+            )}
+
+            {/* Active call join button or Start call buttons */}
+            {activeCall.data && current?.id !== activeCall.data.id ? (
+              <Button
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-500 text-white gap-1.5 font-bold shadow-md shadow-emerald-950/40"
+                onClick={() => void joinCall(activeCall.data!)}
+              >
+                <Phone className="h-4 w-4 animate-pulse" /> Join Call
               </Button>
-              <Button size="sm" variant="panel" onClick={() => setAddOpen(true)}>
-                <UserPlus /> Add
-              </Button>
-              <Button size="sm" variant="panel" onClick={leave} title="Leave group">
-                <LogOut />
-              </Button>
-            </div>
-          )}
+            ) : (
+              <div className="flex items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="panel"
+                  title="Start voice call"
+                  disabled={!!current}
+                  onClick={() => void startCall(conversationId, "voice")}
+                >
+                  <Phone className="h-4 w-4 text-emerald-400" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="panel"
+                  title="Start video call"
+                  disabled={!!current}
+                  onClick={() => void startCall(conversationId, "video")}
+                >
+                  <Video className="h-4 w-4 text-sky-400" />
+                </Button>
+              </div>
+            )}
+          </div>
         </TopBar>
         <ChatView
           target={{ kind: "conversation", id: conversationId }}
@@ -118,4 +157,6 @@ function DmPage() {
       <GroupDialog open={addOpen} onOpenChange={setAddOpen} conversationId={conversationId} existing={c.members.map((m) => m.id)} />
     </>
   );
+}
+
 }
