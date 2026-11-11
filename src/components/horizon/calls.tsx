@@ -206,6 +206,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         for (const [id, metas] of Object.entries(state)) {
           if (id === uid || !metas.length) continue;
           const m = metas[metas.length - 1];
+          if (!m) continue;
           next[id] = { muted: !!m.muted, cam: !!m.cam, sharing: !!m.sharing };
         }
         setPresent(next);
@@ -357,6 +358,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       try {
         const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
         const t = s.getVideoTracks()[0];
+        if (!t) throw new Error("no camera");
         local.addTrack(t);
         camRef.current = t;
         if (!screenRef.current) for (const p of peersRef.current.values()) await p.setVideo(t, local);
@@ -385,6 +387,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     try {
       const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
       const t = s.getVideoTracks()[0];
+      if (!t) return;
       screenRef.current = t;
       t.onended = () => void stopShare();
       for (const p of peersRef.current.values()) await p.setVideo(t, local);
@@ -666,7 +669,7 @@ function CallPanel(props: {
               tick={props.tick}
             />
             {peopleIds.map((id) => {
-              const meta = present[id];
+              const meta = present[id] ?? { muted: false, cam: false, sharing: false };
               const s = remote[id] ?? null;
               const v = s?.getVideoTracks().find((t) => t.readyState === "live") ?? null;
               return (
