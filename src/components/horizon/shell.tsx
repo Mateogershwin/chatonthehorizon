@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Avatar, GlomeIcon, NameTags, ServerIcon, SunLogo } from "./cosmetics";
+import { Avatar, GlomeIcon, NameTags, ServerIcon, StyledName, SunLogo } from "./cosmetics";
 import { useHorizon } from "./app-context";
 import { conversationTitle, errMsg, useConversations, useFriends, useMyServers, useWallet } from "@/lib/horizon/data";
 
@@ -198,7 +198,7 @@ function UserBar() {
         <Avatar user={me} size={36} status={statusOf(me)} />
         <div className="min-w-0 leading-tight">
           <div className="flex items-center truncate text-sm font-bold">
-            <span className="truncate">{me.display_name}</span>
+            <StyledName style={me.name_style} className="truncate">{me.display_name}</StyledName>
             <NameTags user={me} />
           </div>
           <div className="truncate text-xs text-muted-foreground">{me.status || `@${me.username}`}</div>

@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { Avatar, EffectLayer, FrameWrap, NameplateChip } from "./cosmetics";
+import { Avatar, EffectLayer, FrameWrap, NameplateChip, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
 import { errMsg, type HUser } from "@/lib/horizon/data";
 import { canUseItem, itemInfo, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
@@ -23,6 +23,18 @@ export function ItemPreview({ kind, id, user }: { kind: ItemKind; id: string | n
       <NameplateChip plate={id} className="max-w-full truncate text-xs">
         {user.display_name}
       </NameplateChip>
+    );
+  if (kind === "name")
+    return (
+      <div className="max-w-full truncate px-1 text-base font-bold">
+        <StyledName style={id}>{user.display_name}</StyledName>
+      </div>
+    );
+  if (kind === "mat")
+    return (
+      <div className={cn("relative grid h-16 w-full place-items-center overflow-hidden rounded-xl", id ? `hz-mat hz-mat-${id}` : "bg-card")}>
+        <Avatar user={user} size={34} decoration={null} />
+      </div>
     );
   return (
     <FrameWrap frame={id} className="w-full">

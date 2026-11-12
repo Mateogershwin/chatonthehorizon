@@ -4,7 +4,7 @@ import { SendHorizonal, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { Avatar, BadgeIcons, NameTags } from "./cosmetics";
+import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
 import { errMsg, useMessages, type ChatTarget, type HUser, type MessageRow } from "@/lib/horizon/data";
 import { findNameplate } from "@/lib/cosmetics";
@@ -90,7 +90,7 @@ export function ChatView({
                 {!grouped && (
                   <div className="flex flex-wrap items-center">
                     <button onClick={() => openProfile(m.author.id)} className="font-bold hover:underline">
-                      {m.author.display_name}
+                      <StyledName style={m.author.name_style}>{m.author.display_name}</StyledName>
                     </button>
                     <NameTags user={m.author} />
                     <BadgeIcons user={m.author} />
@@ -168,7 +168,7 @@ export function MemberList({ members, title = "MEMBERS", ownerId }: { members: H
               style={plate?.style as CSSProperties | undefined}
             >
               <Avatar user={m} size={30} status={s} />
-              <span className="min-w-0 flex-1 truncate">{m.display_name}</span>
+              <span className="min-w-0 flex-1 truncate"><StyledName style={m.name_style}>{m.display_name}</StyledName></span>
               {ownerId === m.id && <span title="Server owner">👑</span>}
             </button>
           );
