@@ -1,7 +1,7 @@
 import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Copy, Hash, LogOut, Plus, Rocket, Settings, Sparkles, Trash2, Users } from "lucide-react";
+import { ChevronDown, Copy, Hash, LogOut, Plus, Rocket, Settings, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -148,7 +148,7 @@ function ServerLayout() {
 }
 
 function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onOpenChange: (v: boolean) => void; serverId: string }) {
-  const { uid, roles, profile } = useHorizon();
+  const { uid, roles, me } = useHorizon();
   const server = useServer(serverId);
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -157,13 +157,13 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
 
   const count = s.boost_count ?? 0;
   const currentLevel = boostLevel(count);
-  const isOwner = roles.has("owner") || roles.has("coowner") || s.owner_id === uid;
+  const isPrivileged = roles.isOwner || roles.coOwner || s.owner_id === uid;
   const myBoost = (server.data?.boosters ?? new Set()).has(uid);
 
   const nextTierIndex = BOOST_LEVELS.findIndex((needed) => count < needed);
-  const nextTarget = nextTierIndex === -1 ? BOOST_LEVELS[BOOST_LEVELS.length - 1] : BOOST_LEVELS[nextTierIndex];
-  const prevTarget = nextTierIndex <= 0 ? 0 : BOOST_LEVELS[nextTierIndex - 1];
-  const progressPercent = nextTierIndex === -1 ? 100 : Math.min(100, Math.round(((count - prevTarget) / (nextTarget - prevTarget)) * 100));
+  const nextTarget = nextTierIndex === -1 ? 14 : (BOOST_LEVELS[nextTierIndex] ?? 14);
+  const prevTarget = nextTierIndex <= 0 ? 0 : (BOOST_LEVELS[nextTierIndex - 1] ?? 0);
+  const progressPercent = nextTierIndex === -1 ? 100 : Math.min(100, Math.round(((count - prevTarget) / Math.max(1, nextTarget - prevTarget)) * 100));
 
   async function boost() {
     setBusy(true);
@@ -264,7 +264,7 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
             <div>
               <div className="text-sm font-bold text-foreground">Boost for 30 Days</div>
               <div className="text-xs text-muted-foreground">
-                {isOwner ? "Free for Owner / Admins" : `Costs ${BOOST_PRICE} Glomes (Balance: ${profile?.glomes ?? 0})`}
+                {isPrivileged ? "Free for Owner / Admins" : `Costs ${BOOST_PRICE} Glomes (Balance: ${me?.glomes ?? 0})`}
               </div>
             </div>
             <Button
