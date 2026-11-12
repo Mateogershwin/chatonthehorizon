@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { SendHorizonal, Trash2 } from "lucide-react";
+import { FileText, Paperclip, SendHorizonal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
-import { errMsg, useMessages, type ChatTarget, type HUser, type MessageRow } from "@/lib/horizon/data";
+import { errMsg, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow } from "@/lib/horizon/data";
 import { findNameplate } from "@/lib/cosmetics";
 
 function fmtTime(iso: string) {
@@ -34,6 +34,8 @@ export function ChatView({
   const [sending, setSending] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
 
   useEffect(() => {
     const el = scroller.current;
@@ -46,13 +48,21 @@ export function ChatView({
 
   async function send() {
     const content = text.trim();
-    if (!content || sending) return;
+    if ((!content && !file) || sending) return;
     setSending(true);
     const row = target.kind === "channel" ? { channel_id: target.id } : { conversation_id: target.id };
-    const { error } = await supabase.from("messages").insert({ ...row, author_id: uid, content: content.slice(0, 2000) });
+    let att = {};
+    if (file) {
+      try {
+        const url = await uploadAttachment(uid, file);
+        att = { attachment_url: url, attachment_name: file.name.slice(0, 200), attachment_type: file.type || null, attachment_size: file.size };
+      } catch (e) { setSending(false); toast.error(errMsg(e)); return; }
+    }
+    const { error } = await supabase.from("messages").insert({ ...row, ...att, author_id: uid, content: content.slice(0, 2000) });
     setSending(false);
     if (error) { toast.error(errMsg(error)); return; }
     setText("");
+    setFile(null);
     qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
   }
 
@@ -98,6 +108,7 @@ export function ChatView({
                   </div>
                 )}
                 <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.content}</div>
+                {m.attachment_url && <Attachment m={m} />}
               </div>
               {canDelete && (
                 <button
@@ -113,7 +124,35 @@ export function ChatView({
         })}
       </div>
       <div className="px-3 pb-3 md:px-4 md:pb-4">
+        {file && (
+          <div className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-panel px-3 py-2 text-sm">
+            <FileText className="h-4 w-4 text-primary" />
+            <span className="min-w-0 flex-1 truncate">{file.name}</span>
+            <span className="text-xs text-muted-foreground">{fmtSize(file.size)}</span>
+            <button onClick={() => setFile(null)} aria-label="Remove file" className="text-muted-foreground hover:text-destructive"><X className="h-4 w-4" /></button>
+          </div>
+        )}
         <div className="flex items-end gap-2 rounded-2xl border border-border bg-sunk p-2 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/25">
+          <input
+            ref={fileRef}
+            type="file"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (!f) return;
+              if (f.size > 25 * 1024 * 1024) { toast.error("Files must be under 25 MB"); return; }
+              setFile(f);
+            }}
+          />
+          <button
+            onClick={() => fileRef.current?.click()}
+            className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground transition hover:bg-accent hover:text-foreground"
+            aria-label="Attach file"
+            title="Attach a file"
+          >
+            <Paperclip className="h-4 w-4" />
+          </button>
           <textarea
             ref={inputRef}
             rows={1}
@@ -131,7 +170,7 @@ export function ChatView({
           />
           <button
             onClick={send}
-            disabled={!text.trim() || sending}
+            disabled={(!text.trim() && !file) || sending}
             className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-primary text-primary-foreground transition disabled:opacity-40"
             aria-label="Send message"
           >
@@ -140,6 +179,33 @@ export function ChatView({
         </div>
       </div>
     </>
+  );
+}
+
+function fmtSize(n: number) {
+  return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function Attachment({ m }: { m: MessageRow }) {
+  const url = m.attachment_url!;
+  const type = m.attachment_type ?? "";
+  if (type.startsWith("image/"))
+    return (
+      <a href={url} target="_blank" rel="noreferrer" className="mt-1.5 block w-fit">
+        <img src={url} alt={m.attachment_name ?? "image"} className="max-h-80 max-w-full rounded-xl border border-border object-contain sm:max-w-md" loading="lazy" />
+      </a>
+    );
+  if (type.startsWith("video/"))
+    return <video src={url} controls className="mt-1.5 max-h-80 max-w-full rounded-xl border border-border sm:max-w-md" />;
+  if (type.startsWith("audio/")) return <audio src={url} controls className="mt-1.5 max-w-full" />;
+  return (
+    <a href={url} target="_blank" rel="noreferrer" download={m.attachment_name ?? undefined} className="mt-1.5 flex w-fit max-w-full items-center gap-3 rounded-xl border border-border bg-panel px-3 py-2.5 hover:bg-accent">
+      <FileText className="h-6 w-6 flex-none text-primary" />
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-semibold text-primary">{m.attachment_name ?? "file"}</span>
+        {m.attachment_size != null && <span className="text-xs text-muted-foreground">{fmtSize(m.attachment_size)}</span>}
+      </span>
+    </a>
   );
 }
 

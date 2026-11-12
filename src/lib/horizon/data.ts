@@ -319,6 +319,10 @@ export interface MessageRow {
   created_at: string;
   author_id: string;
   bot_id: string | null;
+  attachment_url: string | null;
+  attachment_name: string | null;
+  attachment_type: string | null;
+  attachment_size: number | null;
   author: HUser;
 }
 
@@ -347,7 +351,7 @@ export function useMessages(target: ChatTarget) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("messages")
-        .select(`id, content, created_at, author_id, bot_id, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
+        .select(`id, content, created_at, author_id, bot_id, attachment_url, attachment_name, attachment_type, attachment_size, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
         .eq(col, target.id)
         .order("created_at", { ascending: false })
         .limit(150);
@@ -411,6 +415,18 @@ export async function uploadImage(uid: string, file: File, kind: "avatar" | "ban
   const ext = file.type === "image/gif" ? "gif" : file.type === "image/png" ? "png" : "jpg";
   const path = `${uid}/${kind}-${Date.now()}.${ext}`;
   const { error } = await supabase.storage.from("media").upload(path, blob, { contentType: blob.type || file.type });
+  if (error) throw error;
+  const { data, error: e2 } = await supabase.storage.from("media").createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
+  if (e2 || !data) throw e2 ?? new Error("Upload failed");
+  return data.signedUrl;
+}
+
+/** Uploads any chat file (max 25 MB) and returns a long-lived link. */
+export async function uploadAttachment(uid: string, file: File) {
+  if (file.size > 25 * 1024 * 1024) throw new Error("Files must be under 25 MB");
+  const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
+  const path = `${uid}/chat-${Date.now()}-${safe}`;
+  const { error } = await supabase.storage.from("media").upload(path, file, { contentType: file.type || "application/octet-stream" });
   if (error) throw error;
   const { data, error: e2 } = await supabase.storage.from("media").createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
   if (e2 || !data) throw e2 ?? new Error("Upload failed");
