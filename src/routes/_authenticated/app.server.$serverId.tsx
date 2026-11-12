@@ -1,7 +1,7 @@
 import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Copy, Hash, LogOut, Plus, Settings, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Hash, LogOut, Plus, Rocket, Settings, Sparkles, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { MainPanel, SideColumn, TopBar } from "@/components/horizon/shell";
 import { ServerIcon } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
-import { errMsg, uploadImage, useServer } from "@/lib/horizon/data";
+import { BOOST_LEVELS, BOOST_PRICE, boostLevel, errMsg, uploadImage, useServer } from "@/lib/horizon/data";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId")({
   component: ServerLayout,
@@ -24,6 +24,7 @@ function ServerLayout() {
   const server = useServer(serverId);
   const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [boostOpen, setBoostOpen] = useState(false);
   const [newChannel, setNewChannel] = useState<string | null>(null);
   const qc = useQueryClient();
 
@@ -49,6 +50,8 @@ function ServerLayout() {
 
   const { server: s, channels } = server.data;
   const isOwner = s.owner_id === uid;
+  const count = s.boost_count ?? 0;
+  const lvl = boostLevel(count);
 
   async function addChannel() {
     const name = (newChannel ?? "").trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 32);
@@ -63,13 +66,32 @@ function ServerLayout() {
     <>
       <SideColumn
         header={
-          <button onClick={() => setSettingsOpen(true)} className="flex w-full items-center gap-2.5 text-left" title="Server settings">
-            <span className="grid h-8 w-8 flex-none place-items-center overflow-hidden rounded-lg bg-sunk [&_span]:text-lg [&_svg]:h-6 [&_svg]:w-6">
-              <ServerIcon server={s} />
-            </span>
-            <span className="min-w-0 flex-1 truncate font-display font-bold">{s.name}</span>
-            <ChevronDown className="h-4 w-4 text-muted-foreground" />
-          </button>
+          <div className="flex w-full items-center justify-between gap-2">
+            <button
+              onClick={() => setSettingsOpen(true)}
+              className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition hover:opacity-90"
+              title="Server settings"
+            >
+              <span className="grid h-8 w-8 flex-none place-items-center overflow-hidden rounded-lg bg-sunk [&_span]:text-lg [&_svg]:h-6 [&_svg]:w-6">
+                <ServerIcon server={s} />
+              </span>
+              <span className="min-w-0 flex-1 truncate font-display font-bold">{s.name}</span>
+              <ChevronDown className="h-4 w-4 flex-none text-muted-foreground" />
+            </button>
+            <button
+              onClick={() => setBoostOpen(true)}
+              className={cn(
+                "flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-semibold transition",
+                lvl > 0
+                  ? "bg-gradient-to-r from-pink-500/20 to-purple-500/20 text-pink-300 border border-pink-500/40 hover:brightness-110"
+                  : "bg-sunk text-muted-foreground hover:bg-accent hover:text-foreground"
+              )}
+              title="Server Boost Status"
+            >
+              <Rocket className="h-3.5 w-3.5 text-pink-400" />
+              <span>{count > 0 ? `Lvl ${lvl}` : "Boost"}</span>
+            </button>
+          </div>
         }
       >
         <div className="flex items-center justify-between px-3 pb-1 pt-2 text-[11px] font-bold tracking-wider text-muted-foreground">
@@ -119,12 +141,158 @@ function ServerLayout() {
         </div>
       </SideColumn>
       <Outlet />
-      <ServerSettings open={settingsOpen} onOpenChange={setSettingsOpen} serverId={serverId} />
+      <ServerSettings open={settingsOpen} onOpenChange={setSettingsOpen} onOpenBoost={() => setBoostOpen(true)} serverId={serverId} />
+      <ServerBoostModal open={boostOpen} onOpenChange={setBoostOpen} serverId={serverId} />
     </>
   );
 }
 
-function ServerSettings({ open, onOpenChange, serverId }: { open: boolean; onOpenChange: (v: boolean) => void; serverId: string }) {
+function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onOpenChange: (v: boolean) => void; serverId: string }) {
+  const { uid, roles, profile } = useHorizon();
+  const server = useServer(serverId);
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const s = server.data?.server;
+  if (!s) return null;
+
+  const count = s.boost_count ?? 0;
+  const currentLevel = boostLevel(count);
+  const isOwner = roles.has("owner") || roles.has("coowner") || s.owner_id === uid;
+  const myBoost = (server.data?.boosters ?? new Set()).has(uid);
+
+  const nextTierIndex = BOOST_LEVELS.findIndex((needed) => count < needed);
+  const nextTarget = nextTierIndex === -1 ? BOOST_LEVELS[BOOST_LEVELS.length - 1] : BOOST_LEVELS[nextTierIndex];
+  const prevTarget = nextTierIndex <= 0 ? 0 : BOOST_LEVELS[nextTierIndex - 1];
+  const progressPercent = nextTierIndex === -1 ? 100 : Math.min(100, Math.round(((count - prevTarget) / (nextTarget - prevTarget)) * 100));
+
+  async function boost() {
+    setBusy(true);
+    const { error } = await supabase.rpc("boost_server", { _server: serverId });
+    setBusy(false);
+    if (error) {
+      toast.error(errMsg(error));
+      return;
+    }
+    toast.success(`You boosted ${s?.name}! 🚀`);
+    qc.invalidateQueries({ queryKey: ["server", serverId] });
+    qc.invalidateQueries({ queryKey: ["profile", uid] });
+    qc.invalidateQueries({ queryKey: ["servers", uid] });
+  }
+
+  const perks = [
+    { level: 1, boosts: 2, title: "Level 1", perks: ["+50 Custom Server Emojis", "128 Kbps Audio Quality", "Animated Server Icon"] },
+    { level: 2, boosts: 7, title: "Level 2", perks: ["+100 Custom Server Emojis", "256 Kbps Audio Quality", "Custom Server Banner", "50 MB Upload Limit"] },
+    { level: 3, boosts: 14, title: "Level 3", perks: ["+250 Custom Server Emojis", "384 Kbps Studio Audio", "Custom Vanity Invite URL", "100 MB Upload Limit"] },
+  ];
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl border-border bg-panel sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-xl font-bold">
+            <Rocket className="h-5 w-5 text-pink-400" /> Boost {s.name}
+          </DialogTitle>
+        </DialogHeader>
+
+        {/* Hero Card */}
+        <div className="relative overflow-hidden rounded-2xl border border-pink-500/30 bg-gradient-to-br from-pink-950/40 via-purple-950/20 to-transparent p-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs font-semibold tracking-wider text-pink-400">SERVER STATUS</div>
+              <div className="text-2xl font-extrabold text-foreground">
+                {currentLevel > 0 ? `Level ${currentLevel}` : "No Level Yet"}
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-2xl font-extrabold text-pink-400">{count}</div>
+              <div className="text-xs text-muted-foreground">{count === 1 ? "Active Boost" : "Active Boosts"}</div>
+            </div>
+          </div>
+
+          {/* Progress Bar */}
+          <div className="mt-4">
+            <div className="mb-1.5 flex justify-between text-xs text-muted-foreground">
+              <span>{nextTierIndex === -1 ? "Max Level Reached" : `${count} of ${nextTarget} to Level ${nextTierIndex + 1}`}</span>
+              <span>{progressPercent}%</span>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-sunk">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-pink-500 to-purple-500 transition-all duration-500"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Perks Grid */}
+        <div className="space-y-3">
+          <div className="text-xs font-bold tracking-wider text-muted-foreground">UNLOCKABLE PERKS</div>
+          <div className="grid gap-2.5">
+            {perks.map((p) => {
+              const unlocked = count >= p.boosts;
+              return (
+                <div
+                  key={p.level}
+                  className={cn(
+                    "rounded-2xl border p-3.5 transition",
+                    unlocked
+                      ? "border-pink-500/40 bg-pink-500/10"
+                      : "border-border/60 bg-sunk/50 opacity-70"
+                  )}
+                >
+                  <div className="flex items-center justify-between font-bold">
+                    <span className={cn(unlocked ? "text-pink-300" : "text-foreground")}>{p.title}</span>
+                    <span className="text-xs text-muted-foreground">{p.boosts} Boosts {unlocked && "✓"}</span>
+                  </div>
+                  <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                    {p.perks.map((perk, i) => (
+                      <li key={i} className="flex items-center gap-1.5">
+                        <Sparkles className="h-3 w-3 text-pink-400" />
+                        <span>{perk}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Boost Action */}
+        <div className="rounded-2xl bg-sunk p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-sm font-bold text-foreground">Boost for 30 Days</div>
+              <div className="text-xs text-muted-foreground">
+                {isOwner ? "Free for Owner / Admins" : `Costs ${BOOST_PRICE} Glomes (Balance: ${profile?.glomes ?? 0})`}
+              </div>
+            </div>
+            <Button
+              onClick={boost}
+              disabled={busy}
+              className="bg-gradient-to-r from-pink-500 to-purple-600 font-bold text-white hover:brightness-110"
+            >
+              <Rocket className="mr-1.5 h-4 w-4" />
+              {myBoost ? "Boost Again" : "Boost Server"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ServerSettings({
+  open,
+  onOpenChange,
+  onOpenBoost,
+  serverId,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onOpenBoost: () => void;
+  serverId: string;
+}) {
   const { uid } = useHorizon();
   const server = useServer(serverId);
   const qc = useQueryClient();
@@ -201,6 +369,21 @@ function ServerSettings({ open, onOpenChange, serverId }: { open: boolean; onOpe
             <Settings className="h-5 w-5" /> {s.name}
           </DialogTitle>
         </DialogHeader>
+
+        {/* Quick Actions */}
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="panel"
+            className="flex-1 justify-center gap-1.5 text-pink-400 hover:text-pink-300"
+            onClick={() => {
+              onOpenChange(false);
+              onOpenBoost();
+            }}
+          >
+            <Rocket className="h-4 w-4" /> Server Boosting
+          </Button>
+        </div>
 
         {invite && (
           <div className="rounded-2xl bg-sunk p-4">
