@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
-import { errMsg, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow } from "@/lib/horizon/data";
+import { errMsg, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow } from "@/lib/horizon/data";
 import { findNameplate } from "@/lib/cosmetics";
 
 function fmtTime(iso: string) {
@@ -141,7 +141,7 @@ export function ChatView({
               const f = e.target.files?.[0];
               e.target.value = "";
               if (!f) return;
-              if (f.size > 25 * 1024 * 1024) { toast.error("Files must be under 25 MB"); return; }
+              if (f.size > MAX_FILE_BYTES) { toast.error(`Files must be under ${MAX_FILE_LABEL}`); return; }
               setFile(f);
             }}
           />

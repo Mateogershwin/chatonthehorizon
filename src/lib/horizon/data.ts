@@ -2,6 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
+/** Largest chat file a member may attach. Keep in sync with the media bucket limit. */
+export const MAX_FILE_BYTES = 400 * 1024 * 1024;
+export const MAX_FILE_LABEL = "400 MB";
+
 export type Presence = "online" | "idle" | "dnd" | "invisible" | "offline";
 
 export interface TagServer {
@@ -421,9 +425,9 @@ export async function uploadImage(uid: string, file: File, kind: "avatar" | "ban
   return data.signedUrl;
 }
 
-/** Uploads any chat file (max 25 MB) and returns a long-lived link. */
+/** Uploads any chat file (max 400 MB) and returns a long-lived link. */
 export async function uploadAttachment(uid: string, file: File) {
-  if (file.size > 25 * 1024 * 1024) throw new Error("Files must be under 25 MB");
+  if (file.size > MAX_FILE_BYTES) throw new Error(`Files must be under ${MAX_FILE_LABEL}`);
   const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
   const path = `${uid}/chat-${Date.now()}-${safe}`;
   const { error } = await supabase.storage.from("media").upload(path, file, { contentType: file.type || "application/octet-stream" });
