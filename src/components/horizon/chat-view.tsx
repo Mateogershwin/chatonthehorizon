@@ -27,7 +27,7 @@ export function ChatView({
   canModerate?: boolean | undefined;
   empty?: ReactNode | undefined;
 }) {
-  const { uid, openProfile, isAdmin } = useHorizon();
+  const { uid, openProfile, isOwner } = useHorizon();
   const messages = useMessages(target);
   const qc = useQueryClient();
   const [text, setText] = useState("");
@@ -85,7 +85,6 @@ export function ChatView({
           const prev = list[i - 1];
           const grouped =
             prev && prev.author_id === m.author_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
-          const canDelete = m.author_id === uid;
 
           return (
             <div key={m.id} className={cn("group relative flex gap-3 rounded-xl px-2 transition hover:bg-accent/40", grouped ? "py-0.5" : "mt-3 py-1.5")}>
@@ -110,7 +109,7 @@ export function ChatView({
                 <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.content}</div>
                 {m.attachment_url && <Attachment m={m} />}
               </div>
-              {canDelete && (
+              {isOwner && (
                 <button
                   onClick={() => remove(m)}
                   className="absolute right-2 top-1 hidden rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-destructive group-hover:block"
@@ -199,7 +198,7 @@ function Attachment({ m }: { m: MessageRow }) {
     return <video src={url} controls className="mt-1.5 max-h-80 max-w-full rounded-xl border border-border sm:max-w-md" />;
   if (type.startsWith("audio/")) return <audio src={url} controls className="mt-1.5 max-w-full" />;
   return (
-    <a href={url} target="_blank" rel="noreferrer" download={m.attachment_name ?? undefined} className="mt-1.5 flex w-fit max-w-full items-center gap-3 rounded-xl border border-border bg-panel px-3 py-2.5 hover:bg-accent">
+    <a href={url} target="_blank" rel="noreferrer" download={m.attachment_name ?? undefined} className="mt-1.5 flex w-fit max-w-full items-center gap-3 rounded-xl border border-border bg-panel px-3 py-2 text-sm">
       <FileText className="h-6 w-6 flex-none text-primary" />
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-primary">{m.attachment_name ?? "file"}</span>
