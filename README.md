@@ -1,4 +1,4 @@
-# open horizon
+# Horizon
 
 I want to make a discord alternative called Horizon, a chat website. It has profile effects, avatar decorations, servers, nameplates. It also has friends and chat and group chats. you can send friend requests to other users and customise your profile. Also create HorizonPLUS, badges like Bug Hunter for finding bugs, artist for submitting artwork, OG for signing up early, ADMIN badge, and current developer and member of staff. Give my account all the badges (as the owner) and you can upload profile pic, banner for your profile and make a variety (like 20) of avatar decorations, frames around your profile, profile effects, nameplates. Give me everything for free as the owner. Build on this file please:
 
