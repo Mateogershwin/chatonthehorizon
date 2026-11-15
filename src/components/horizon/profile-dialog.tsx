@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { MessageCircle, UserPlus, UserCheck, UserMinus, Pencil } from "lucide-react";
 import { toast } from "sonner";
@@ -58,14 +58,17 @@ function ProfileBody({ id }: { id: string }) {
     navigate({ to: "/app/dm/$conversationId", params: { conversationId: data } });
   }
 
+  function editProfile() {
+    openProfile(null);
+    navigate({ to: "/app/settings" });
+  }
+
   return (
     <ProfileCard user={u} status={statusOf(u)}>
       <div className="mt-4 flex flex-wrap gap-2">
         {id === uid ? (
-          <Button asChild variant="panel" className="w-full" onClick={() => openProfile(null)}>
-            <Link to="/app/settings">
-              <Pencil /> Edit profile
-            </Link>
+          <Button variant="panel" className="w-full" onClick={editProfile}>
+            <Pencil /> Edit profile
           </Button>
         ) : rel?.status === "accepted" ? (
           <>
