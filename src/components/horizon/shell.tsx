@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,7 +13,79 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Avatar, GlomeIcon, NameTags, ServerIcon, StyledName, SunLogo } from "./cosmetics";
 import { useHorizon } from "./app-context";
-import { conversationTitle, errMsg, useConversations, useFriends, useMyServers, useWallet } from "@/lib/horizon/data";
+import { conversationTitle, errMsg, useConversations, useFriends, useMessages, useMyServers, useWallet, type ConversationRow } from "@/lib/horizon/data";
+
+function useConversationUnread(conversationId: string, uid: string) {
+  const messages = useMessages({ kind: "conversation", id: conversationId });
+  const readKey = `horizon:last-read:${conversationId}`;
+
+  const [lastReadAt, setLastReadAt] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return window.localStorage.getItem(readKey);
+  });
+
+  const markRead = useCallback(() => {
+    const next = new Date().toISOString();
+    setLastReadAt(next);
+    if (typeof window !== "undefined") window.localStorage.setItem(readKey, next);
+  }, [readKey]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const current = window.localStorage.getItem(readKey);
+    if (current !== lastReadAt) setLastReadAt(current);
+  }, [lastReadAt, readKey]);
+
+  const unread = useMemo(() => {
+    if (!messages.data?.length) return 0;
+    const cutoff = lastReadAt ? new Date(lastReadAt).getTime() : 0;
+    return messages.data.reduce((count, msg) => {
+      if (msg.author_id !== uid && new Date(msg.created_at).getTime() > cutoff) return count + 1;
+      return count;
+    }, 0);
+  }, [lastReadAt, messages.data, uid]);
+
+  return { unread, markRead };
+}
+
+function ConversationListItem({ c, uid, active, statusOf }: { c: ConversationRow; uid: string; active: boolean; statusOf: (u: { id: string }) => string }) {
+  const { unread, markRead } = useConversationUnread(c.id, uid);
+  const others = c.members.filter((m) => m.id !== uid);
+
+  useEffect(() => {
+    if (active) markRead();
+  }, [active, markRead]);
+
+  return (
+    <Link
+      key={c.id}
+      to="/app/dm/$conversationId"
+      params={{ conversationId: c.id }}
+      onClick={markRead}
+      className={cn(
+        "flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition",
+        active ? "bg-gradient-active text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+      )}
+    >
+      {c.is_group ? (
+        <div className="grid h-8 w-8 place-items-center rounded-full bg-gradient-primary text-xs font-bold text-primary-foreground">
+          {c.members.length}
+        </div>
+      ) : others[0] ? (
+        <Avatar user={others[0]} size={32} status={statusOf(others[0])} />
+      ) : null}
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-medium">{conversationTitle(c, uid)}</div>
+        {c.is_group && <div className="text-[11px] text-muted-foreground">{c.members.length} members</div>}
+      </div>
+      {unread > 0 && (
+        <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-dnd px-1 text-[10px] font-bold text-destructive-foreground">
+          {unread > 9 ? "9+" : unread}
+        </span>
+      )}
+    </Link>
+  );
+}
 
 // ---------- Rail ----------
 export function ServerRail({ className }: { className?: string }) {
@@ -285,31 +357,8 @@ export function HomeSidebar() {
       </div>
       <div className="space-y-0.5">
         {convos.data?.map((c) => {
-          const others = c.members.filter((m) => m.id !== uid);
           const active = location.pathname === `/app/dm/${c.id}`;
-          return (
-            <Link
-              key={c.id}
-              to="/app/dm/$conversationId"
-              params={{ conversationId: c.id }}
-              className={cn(
-                "flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition",
-                active ? "bg-gradient-active text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-            >
-              {c.is_group ? (
-                <div className="grid h-8 w-8 place-items-center rounded-full bg-gradient-primary text-xs font-bold text-primary-foreground">
-                  {c.members.length}
-                </div>
-              ) : others[0] ? (
-                <Avatar user={others[0]} size={32} status={statusOf(others[0])} />
-              ) : null}
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{conversationTitle(c, uid)}</div>
-                {c.is_group && <div className="text-[11px] text-muted-foreground">{c.members.length} members</div>}
-              </div>
-            </Link>
-          );
+          return <ConversationListItem key={c.id} c={c} uid={uid} active={active} statusOf={statusOf} />;
         })}
         {convos.data && !convos.data.length && (
           <p className="px-3 py-2 text-xs text-muted-foreground">Add a friend, then message them here.</p>
