@@ -12,7 +12,7 @@ import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
 import { GlomeIcon, PlusTag } from "@/components/horizon/cosmetics";
 import { ItemPreview, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
-import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
+import { activeBadges, errMsg, PLUS_FILE_LABEL, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
 import { catalog, itemInfo, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 
 export const Route = createFileRoute("/_authenticated/app/shop")({
@@ -182,6 +182,7 @@ function PlusTab({ onGift }: { onGift: () => void }) {
         <li>✦ Glowing HorizonPLUS badge on your profile</li>
         <li>✦ Gradient PLUS tag next to your name everywhere</li>
         <li>✦ Early access to new decorations, effects and frames</li>
+        <li>✦ Send files up to {PLUS_FILE_LABEL} in chats and DMs</li>
       </ul>
       <div className="mt-6 flex flex-wrap gap-2">
         {isOwner || (active && !plus?.expires_at) ? (

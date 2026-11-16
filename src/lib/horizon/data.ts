@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { limitLabel, MAX_FILE_BYTES } from "@/lib/upload-limits";
 
-/** Largest chat file a member may attach. Keep in sync with the media bucket limit. */
-export const MAX_FILE_BYTES = 400 * 1024 * 1024;
-export const MAX_FILE_LABEL = "400 MB";
+export { MAX_FILE_BYTES, MAX_FILE_LABEL, PLUS_FILE_BYTES, PLUS_FILE_LABEL, ATTACHMENT_SIZE_CAP, chatUploadBytes, limitLabel } from "@/lib/upload-limits";
+export { BOOST_DAYS, BOOST_LEVELS, BOOST_PRICE, BOOST_TIERS, boostLevel, boostUploadBytes, type BoostTier } from "@/lib/boost";
 
 export type Presence = "online" | "idle" | "dnd" | "invisible" | "offline";
 
@@ -194,13 +194,6 @@ export interface ServerRow extends TagServer {
   boost_count?: number;
 }
 
-export const BOOST_PRICE = 500;
-export const BOOST_DAYS = 30;
-/** Boosts needed for levels 1, 2 and 3. */
-export const BOOST_LEVELS = [2, 7, 14] as const;
-export function boostLevel(count: number) {
-  return BOOST_LEVELS.filter((n) => count >= n).length;
-}
 const activeBoosts = (rows: { expires_at: string }[] | null | undefined) =>
   (rows ?? []).filter((b) => new Date(b.expires_at).getTime() > Date.now());
 
@@ -425,9 +418,9 @@ export async function uploadImage(uid: string, file: File, kind: "avatar" | "ban
   return data.signedUrl;
 }
 
-/** Uploads any chat file (max 400 MB) and returns a long-lived link. */
-export async function uploadAttachment(uid: string, file: File) {
-  if (file.size > MAX_FILE_BYTES) throw new Error(`Files must be under ${MAX_FILE_LABEL}`);
+/** Uploads any chat file within the caller's limit and returns a long-lived link. */
+export async function uploadAttachment(uid: string, file: File, maxBytes = MAX_FILE_BYTES) {
+  if (file.size > maxBytes) throw new Error(`Files must be under ${limitLabel(maxBytes)}`);
   const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
   const path = `${uid}/chat-${Date.now()}-${safe}`;
   const { error } = await supabase.storage.from("media").upload(path, file, { contentType: file.type || "application/octet-stream" });

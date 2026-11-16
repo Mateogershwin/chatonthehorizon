@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, LogOut, Settings } from "lucide-react";
 import { toast } from "sonner";
@@ -17,11 +17,15 @@ import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HU
 import { canUseItem, catalog, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 
+const TAB_KEYS = ["profile", "deco", "fx", "plate", "frame", "mat", "name", "badges", "account"] as const;
+type Tab = (typeof TAB_KEYS)[number];
+
 export const Route = createFileRoute("/_authenticated/app/settings")({
+  validateSearch: (search: Record<string, unknown>): { tab?: Tab | undefined } => ({
+    tab: TAB_KEYS.includes(search["tab"] as Tab) ? (search["tab"] as Tab) : undefined,
+  }),
   component: SettingsPage,
 });
-
-type Tab = "profile" | ItemKind | "badges" | "account";
 
 const TABS: [Tab, string][] = [
   ["profile", "Profile"],
@@ -51,9 +55,19 @@ function SettingsPage() {
   const owned = useOwnedItems(uid);
   const equip = useEquip();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>("profile");
+  const search = Route.useSearch();
+  const [tab, setTab] = useState<Tab>(search.tab ?? "profile");
   const [draft, setDraft] = useState<Partial<HUser>>({});
   const preview: HUser = { ...me, ...draft };
+
+  useEffect(() => {
+    if (search.tab) setTab(search.tab);
+  }, [search.tab]);
+
+  function openTab(next: Tab) {
+    setTab(next);
+    navigate({ to: "/app/settings", search: { tab: next }, replace: true });
+  }
 
   async function pick(kind: ItemKind, id: string | null) {
     if (id && !canUseItem(kind, id, { isOwner, owned: owned.data ?? [] })) {
@@ -78,7 +92,7 @@ function SettingsPage() {
             {TABS.map(([t, l]) => (
               <button
                 key={t}
-                onClick={() => setTab(t)}
+                onClick={() => openTab(t)}
                 className={cn("rounded-lg px-3 py-1 text-sm font-semibold transition", tab === t ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}
               >
                 {l}

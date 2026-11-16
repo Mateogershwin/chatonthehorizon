@@ -13,7 +13,7 @@ export function ProfileDialog() {
   const { profileId, openProfile } = useHorizon();
   return (
     <Dialog open={!!profileId} onOpenChange={(v) => !v && openProfile(null)}>
-      <DialogContent className="max-w-sm overflow-visible border-0 bg-transparent p-0 shadow-none [&>button]:right-3 [&>button]:top-3 [&>button]:z-20 [&>button]:rounded-full [&>button]:bg-background/70 [&>button]:p-1">
+      <DialogContent className="max-h-[92dvh] max-w-sm overflow-y-auto border-0 bg-transparent p-0 shadow-none [&>button]:right-3 [&>button]:top-3 [&>button]:z-20 [&>button]:rounded-full [&>button]:bg-background/70 [&>button]:p-1">
         <DialogTitle className="sr-only">Profile</DialogTitle>
         {profileId && <ProfileBody id={profileId} />}
       </DialogContent>
@@ -60,7 +60,7 @@ function ProfileBody({ id }: { id: string }) {
 
   function editProfile() {
     openProfile(null);
-    navigate({ to: "/app/settings" });
+    navigate({ to: "/app/settings", search: { tab: "profile" } });
   }
 
   return (

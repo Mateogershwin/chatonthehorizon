@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { FileText, Paperclip, SendHorizonal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -6,7 +7,20 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
-import { errMsg, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow } from "@/lib/horizon/data";
+import {
+  ATTACHMENT_SIZE_CAP,
+  chatUploadBytes,
+  errMsg,
+  hasPlus,
+  limitLabel,
+  PLUS_FILE_LABEL,
+  uploadAttachment,
+  useMessages,
+  type ChatTarget,
+  type HUser,
+  type MessageRow,
+} from "@/lib/horizon/data";
+import { rolesOf, type ServerRolesData } from "@/lib/horizon/server-roles";
 import { findNameplate } from "@/lib/cosmetics";
 
 function fmtTime(iso: string) {
@@ -21,15 +35,22 @@ export function ChatView({
   placeholder,
   canModerate,
   empty,
+  serverBoostLevel = 0,
 }: {
   target: ChatTarget;
   placeholder: string;
   canModerate?: boolean | undefined;
   empty?: ReactNode | undefined;
+  /** Boost level of the server this channel belongs to, so boosts raise the upload limit. */
+  serverBoostLevel?: number | undefined;
 }) {
-  const { uid, openProfile, isOwner } = useHorizon();
+  const { uid, openProfile, isOwner, me } = useHorizon();
   const messages = useMessages(target);
+  const navigate = useNavigate();
   const qc = useQueryClient();
+  const plus = hasPlus(me);
+  const uploadBytes = chatUploadBytes(plus, serverBoostLevel);
+  const uploadLabel = limitLabel(uploadBytes);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -54,8 +75,14 @@ export function ChatView({
     let att = {};
     if (file) {
       try {
-        const url = await uploadAttachment(uid, file);
-        att = { attachment_url: url, attachment_name: file.name.slice(0, 200), attachment_type: file.type || null, attachment_size: file.size };
+        const url = await uploadAttachment(uid, file, uploadBytes);
+        att = {
+          attachment_url: url,
+          attachment_name: file.name.slice(0, 200),
+          attachment_type: file.type || null,
+          // The messages table only records sizes up to 25 MiB; bigger files are saved without one.
+          attachment_size: file.size <= ATTACHMENT_SIZE_CAP ? file.size : null,
+        };
       } catch (e) { setSending(false); toast.error(errMsg(e)); return; }
     }
     const { error } = await supabase.from("messages").insert({ ...row, ...att, author_id: uid, content: content.slice(0, 2000) });
@@ -140,7 +167,13 @@ export function ChatView({
               const f = e.target.files?.[0];
               e.target.value = "";
               if (!f) return;
-              if (f.size > MAX_FILE_BYTES) { toast.error(`Files must be under ${MAX_FILE_LABEL}`); return; }
+              if (f.size > uploadBytes) {
+                toast.error(
+                  plus ? `Files must be under ${uploadLabel}` : `Files up to ${uploadLabel}. HorizonPLUS members can send up to ${PLUS_FILE_LABEL}.`,
+                  plus ? undefined : { action: { label: "Get HorizonPLUS", onClick: () => navigate({ to: "/app/shop" }) } },
+                );
+                return;
+              }
               setFile(f);
             }}
           />
@@ -148,7 +181,7 @@ export function ChatView({
             onClick={() => fileRef.current?.click()}
             className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground transition hover:bg-accent hover:text-foreground"
             aria-label="Attach file"
-            title="Attach a file"
+            title={`Attach a file (up to ${uploadLabel}${plus ? " · HorizonPLUS" : ""})`}
           >
             <Paperclip className="h-4 w-4" />
           </button>
@@ -208,9 +241,19 @@ function Attachment({ m }: { m: MessageRow }) {
   );
 }
 
-export function MemberList({ members, title = "MEMBERS", ownerId }: { members: HUser[]; title?: string; ownerId?: string | null | undefined }) {
+export function MemberList({
+  members,
+  title = "MEMBERS",
+  ownerId,
+  roles,
+}: {
+  members: HUser[];
+  title?: string;
+  ownerId?: string | null | undefined;
+  roles?: ServerRolesData | null | undefined;
+}) {
   const { statusOf, openProfile } = useHorizon();
-  const withStatus = members.map((m) => ({ m, s: statusOf(m) }));
+  const withStatus = members.map((m) => ({ m, s: statusOf(m), roles: rolesOf(roles, m.id) }));
   const online = withStatus.filter((x) => x.s !== "offline" && x.s !== "invisible");
   const offline = withStatus.filter((x) => x.s === "offline" || x.s === "invisible");
   const section = (label: string, rows: typeof withStatus) =>
@@ -219,7 +262,7 @@ export function MemberList({ members, title = "MEMBERS", ownerId }: { members: H
         <div className="mb-1.5 px-2 text-[11px] font-bold tracking-wider text-muted-foreground">
           {label} — {rows.length}
         </div>
-        {rows.map(({ m, s }) => {
+        {rows.map(({ m, s, roles: worn }) => {
           const plate = findNameplate(m.nameplate);
           return (
             <button
@@ -233,7 +276,18 @@ export function MemberList({ members, title = "MEMBERS", ownerId }: { members: H
               style={plate?.style as CSSProperties | undefined}
             >
               <Avatar user={m} size={30} status={s} />
-              <span className="min-w-0 flex-1 truncate"><StyledName style={m.name_style}>{m.display_name}</StyledName></span>
+              <span className="min-w-0 flex-1 truncate" style={worn[0] ? { color: worn[0].color } : undefined}>
+                <StyledName style={m.name_style}>{m.display_name}</StyledName>
+              </span>
+              {worn[0] && (
+                <span
+                  className="flex-none rounded-full border px-1.5 py-0.5 text-[10px] font-bold"
+                  style={{ borderColor: worn[0].color, color: worn[0].color }}
+                  title={worn.map((r) => r.name).join(", ")}
+                >
+                  {worn[0].name}
+                </span>
+              )}
               {ownerId === m.id && <span title="Server owner">👑</span>}
             </button>
           );
