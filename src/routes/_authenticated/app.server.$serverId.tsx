@@ -1,7 +1,7 @@
 import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Copy, Hash, LogOut, Plus, Rocket, Settings, Sparkles, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Hash, LogOut, Plus, Rocket, Settings, Sparkles, Trash2, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -12,7 +12,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { MainPanel, SideColumn, TopBar } from "@/components/horizon/shell";
 import { ServerIcon } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
-import { BOOST_LEVELS, BOOST_PRICE, boostLevel, errMsg, uploadImage, useServer } from "@/lib/horizon/data";
+import { BOOST_DAYS, BOOST_LEVELS, BOOST_PRICE, BOOST_TIERS, boostLevel, chatUploadBytes, errMsg, limitLabel, uploadImage, useServer, useWallet } from "@/lib/horizon/data";
+import { ServerRolesDialog } from "@/components/horizon/server-roles";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId")({
   component: ServerLayout,
@@ -148,8 +149,9 @@ function ServerLayout() {
 }
 
 function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onOpenChange: (v: boolean) => void; serverId: string }) {
-  const { uid, roles, me } = useHorizon();
+  const { uid, roles } = useHorizon();
   const server = useServer(serverId);
+  const wallet = useWallet(uid);
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const s = server.data?.server;
@@ -160,8 +162,9 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
   const isPrivileged = roles.isOwner || roles.coOwner || s.owner_id === uid;
   const myBoost = (server.data?.boosters ?? new Set()).has(uid);
 
+  const maxBoosts = BOOST_LEVELS[BOOST_LEVELS.length - 1] ?? 0;
   const nextTierIndex = BOOST_LEVELS.findIndex((needed) => count < needed);
-  const nextTarget = nextTierIndex === -1 ? 14 : (BOOST_LEVELS[nextTierIndex] ?? 14);
+  const nextTarget = nextTierIndex === -1 ? maxBoosts : (BOOST_LEVELS[nextTierIndex] ?? maxBoosts);
   const prevTarget = nextTierIndex <= 0 ? 0 : (BOOST_LEVELS[nextTierIndex - 1] ?? 0);
   const progressPercent = nextTierIndex === -1 ? 100 : Math.min(100, Math.round(((count - prevTarget) / Math.max(1, nextTarget - prevTarget)) * 100));
 
@@ -179,11 +182,7 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
     qc.invalidateQueries({ queryKey: ["servers", uid] });
   }
 
-  const perks = [
-    { level: 1, boosts: 2, title: "Level 1", perks: ["+50 Custom Server Emojis", "128 Kbps Audio Quality", "Animated Server Icon"] },
-    { level: 2, boosts: 7, title: "Level 2", perks: ["+100 Custom Server Emojis", "256 Kbps Audio Quality", "Custom Server Banner", "50 MB Upload Limit"] },
-    { level: 3, boosts: 14, title: "Level 3", perks: ["+250 Custom Server Emojis", "384 Kbps Studio Audio", "Custom Vanity Invite URL", "100 MB Upload Limit"] },
-  ];
+  const uploadLimit = limitLabel(chatUploadBytes(false, currentLevel));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -222,17 +221,21 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
               />
             </div>
           </div>
+
+          <p className="mt-3 text-xs text-muted-foreground">
+            Members can attach files up to <b className="text-pink-300">{uploadLimit}</b> in this server.
+          </p>
         </div>
 
         {/* Perks Grid */}
         <div className="space-y-3">
           <div className="text-xs font-bold tracking-wider text-muted-foreground">UNLOCKABLE PERKS</div>
           <div className="grid gap-2.5">
-            {perks.map((p) => {
-              const unlocked = count >= p.boosts;
+            {BOOST_TIERS.map((tier) => {
+              const unlocked = count >= tier.boosts;
               return (
                 <div
-                  key={p.level}
+                  key={tier.level}
                   className={cn(
                     "rounded-2xl border p-3.5 transition",
                     unlocked
@@ -241,11 +244,11 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
                   )}
                 >
                   <div className="flex items-center justify-between font-bold">
-                    <span className={cn(unlocked ? "text-pink-300" : "text-foreground")}>{p.title}</span>
-                    <span className="text-xs text-muted-foreground">{p.boosts} Boosts {unlocked && "✓"}</span>
+                    <span className={cn(unlocked ? "text-pink-300" : "text-foreground")}>Level {tier.level}</span>
+                    <span className="text-xs text-muted-foreground">{tier.boosts} Boosts {unlocked && "✓"}</span>
                   </div>
                   <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-                    {p.perks.map((perk, i) => (
+                    {tier.perks.map((perk, i) => (
                       <li key={i} className="flex items-center gap-1.5">
                         <Sparkles className="h-3 w-3 text-pink-400" />
                         <span>{perk}</span>
@@ -262,9 +265,9 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
         <div className="rounded-2xl bg-sunk p-4">
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-sm font-bold text-foreground">Boost for 30 Days</div>
+              <div className="text-sm font-bold text-foreground">Boost for {BOOST_DAYS} Days</div>
               <div className="text-xs text-muted-foreground">
-                {isPrivileged ? "Free for Owner / Admins" : `Costs ${BOOST_PRICE} Glomes (Balance: ${me?.glomes ?? 0})`}
+                {isPrivileged ? "Free for Owner / Admins" : `Costs ${BOOST_PRICE} Glomes (Balance: ${wallet.data?.glomes ?? 0})`}
               </div>
             </div>
             <Button
@@ -302,6 +305,7 @@ function ServerSettings({
   const [tag, setTag] = useState<string | null>(null);
   const [emoji, setEmoji] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rolesOpen, setRolesOpen] = useState(false);
   if (!s) return null;
   const isOwner = s.owner_id === uid;
   const invite = server.data?.invite;
@@ -362,6 +366,7 @@ function ServerSettings({
   }
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl border-border bg-panel">
         <DialogHeader>
@@ -383,6 +388,11 @@ function ServerSettings({
           >
             <Rocket className="h-4 w-4" /> Server Boosting
           </Button>
+          {isOwner && (
+            <Button size="sm" variant="panel" className="justify-center gap-1.5" onClick={() => setRolesOpen(true)}>
+              <UsersRound className="h-4 w-4" /> Roles
+            </Button>
+          )}
         </div>
 
         {invite && (
@@ -471,5 +481,15 @@ function ServerSettings({
         )}
       </DialogContent>
     </Dialog>
+    {isOwner && s.owner_id && (
+      <ServerRolesDialog
+        open={rolesOpen}
+        onOpenChange={setRolesOpen}
+        serverId={serverId}
+        ownerId={s.owner_id}
+        members={server.data?.members ?? []}
+      />
+    )}
+    </>
   );
 }

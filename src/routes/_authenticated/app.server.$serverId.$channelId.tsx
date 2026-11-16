@@ -3,7 +3,8 @@ import { Hash } from "lucide-react";
 import { MainPanel, TopBar } from "@/components/horizon/shell";
 import { ChatView, MemberList } from "@/components/horizon/chat-view";
 import { useHorizon } from "@/components/horizon/app-context";
-import { useServer } from "@/lib/horizon/data";
+import { boostLevel, useServer } from "@/lib/horizon/data";
+import { useServerRoles } from "@/lib/horizon/server-roles";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId/$channelId")({
   component: ChannelPage,
@@ -22,6 +23,7 @@ function ChannelPage() {
   const server = useServer(serverId);
   const channel = server.data?.channels.find((c) => c.id === channelId);
   const s = server.data?.server;
+  const serverRoles = useServerRoles(s?.owner_id, serverId);
 
   return (
     <>
@@ -39,6 +41,7 @@ function ChannelPage() {
             target={{ kind: "channel", id: channelId }}
             placeholder={`Message #${channel.name}`}
             canModerate={s?.owner_id === uid}
+            serverBoostLevel={boostLevel(s?.boost_count ?? 0)}
             empty={
               <div>
                 <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-sunk">
@@ -53,7 +56,7 @@ function ChannelPage() {
           <div className="m-auto text-muted-foreground">{server.isLoading ? "Loading…" : "Channel not found."}</div>
         )}
       </MainPanel>
-      {server.data && <MemberList members={server.data.members} ownerId={s?.owner_id ?? null} />}
+      {server.data && <MemberList members={server.data.members} ownerId={s?.owner_id ?? null} roles={serverRoles.data} />}
     </>
   );
 }
