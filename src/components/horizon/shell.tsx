@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles } from "lucide-react";
+import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles, Compass } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,6 +34,18 @@ export function ServerRail({ className }: { className?: string }) {
         )}
       >
         <SunLogo className="h-7 w-7" />
+      </Link>
+      <Link
+        to="/app/discover"
+        title="Discover"
+        className={cn(
+          "grid h-12 w-12 place-items-center rounded-2xl border-[1.5px] bg-sunk transition hover:-translate-y-0.5",
+          location.pathname.startsWith("/app/discover")
+            ? "border-primary bg-accent text-primary"
+            : "border-transparent text-muted-foreground hover:border-primary/50 hover:text-foreground",
+        )}
+      >
+        <Compass className="h-5 w-5" />
       </Link>
       <div className="h-px w-8 bg-border" />
       {servers.data?.map((s) => {
