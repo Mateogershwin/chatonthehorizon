@@ -31,7 +31,7 @@ export function ChatView({
   serverRoles?: ServerRole[] | undefined;
   roleAssignments?: RoleAssignment[] | undefined;
 }) {
-  const { uid, openProfile, isMod } = useHorizon();
+  const { uid, openProfile, roles } = useHorizon();
   const messages = useMessages(target);
   const qc = useQueryClient();
   const [text, setText] = useState("");

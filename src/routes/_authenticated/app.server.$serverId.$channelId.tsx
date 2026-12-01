@@ -20,8 +20,9 @@ function ChannelPage() {
   const { serverId, channelId } = Route.useParams();
   const { uid } = useHorizon();
   const server = useServer(serverId);
-  const channel = server.data?.channels.find((c) => c.id === channelId);
-  const s = server.data?.server;
+  const data = server.data;
+  const channel = data?.channels.find((c) => c.id === channelId);
+  const s = data?.server;
 
   return (
     <>
@@ -38,9 +39,9 @@ function ChannelPage() {
             key={channelId}
             target={{ kind: "channel", id: channelId }}
             placeholder={`Message #${channel.name}`}
-            canModerate={server.data ? serverHasPermission(server.data, uid, "manage_messages") : false}
-            serverRoles={server.data.roles}
-            roleAssignments={server.data.assignments}
+            canModerate={data ? serverHasPermission(data, uid, "manage_messages") : false}
+            serverRoles={data?.roles ?? []}
+            roleAssignments={data?.assignments ?? []}
             empty={
               <div>
                 <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-sunk">

@@ -50,7 +50,8 @@ export function ServerRolesManager({ serverId, data }: { serverId: string; data:
     setBusy(true);
     const { error } = await supabase.rpc("save_server_role", {
       _server: serverId,
-      _role: draft.id,
+      // The SQL function deliberately accepts null here to create a new role.
+      _role: draft.id!,
       _name: draft.name,
       _color: draft.color,
       _permissions: draft.permissions,
