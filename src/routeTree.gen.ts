@@ -16,6 +16,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/app'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
 import { Route as AuthenticatedAppAdminRouteImport } from './routes/_authenticated/app.admin'
+import { Route as AuthenticatedAppDiscoverRouteImport } from './routes/_authenticated/app.discover'
 import { Route as AuthenticatedAppEarnRouteImport } from './routes/_authenticated/app.earn'
 import { Route as AuthenticatedAppSettingsRouteImport } from './routes/_authenticated/app.settings'
 import { Route as AuthenticatedAppShopRouteImport } from './routes/_authenticated/app.shop'
@@ -58,6 +59,12 @@ const AuthenticatedAppAdminRoute = AuthenticatedAppAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AuthenticatedAppRoute,
 } as any)
+const AuthenticatedAppDiscoverRoute =
+  AuthenticatedAppDiscoverRouteImport.update({
+    id: '/discover',
+    path: '/discover',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
 const AuthenticatedAppEarnRoute = AuthenticatedAppEarnRouteImport.update({
   id: '/earn',
   path: '/earn',
@@ -105,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/app': typeof AuthenticatedAppRouteWithChildren
   '/app/admin': typeof AuthenticatedAppAdminRoute
+  '/app/discover': typeof AuthenticatedAppDiscoverRoute
   '/app/earn': typeof AuthenticatedAppEarnRoute
   '/app/settings': typeof AuthenticatedAppSettingsRoute
   '/app/shop': typeof AuthenticatedAppShopRoute
@@ -119,6 +127,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/app/admin': typeof AuthenticatedAppAdminRoute
+  '/app/discover': typeof AuthenticatedAppDiscoverRoute
   '/app/earn': typeof AuthenticatedAppEarnRoute
   '/app/settings': typeof AuthenticatedAppSettingsRoute
   '/app/shop': typeof AuthenticatedAppShopRoute
@@ -135,6 +144,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/app': typeof AuthenticatedAppRouteWithChildren
   '/_authenticated/app/admin': typeof AuthenticatedAppAdminRoute
+  '/_authenticated/app/discover': typeof AuthenticatedAppDiscoverRoute
   '/_authenticated/app/earn': typeof AuthenticatedAppEarnRoute
   '/_authenticated/app/settings': typeof AuthenticatedAppSettingsRoute
   '/_authenticated/app/shop': typeof AuthenticatedAppShopRoute
@@ -152,6 +162,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/app'
     | '/app/admin'
+    | '/app/discover'
     | '/app/earn'
     | '/app/settings'
     | '/app/shop'
@@ -166,6 +177,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/app/admin'
+    | '/app/discover'
     | '/app/earn'
     | '/app/settings'
     | '/app/shop'
@@ -181,6 +193,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_authenticated/app'
     | '/_authenticated/app/admin'
+    | '/_authenticated/app/discover'
     | '/_authenticated/app/earn'
     | '/_authenticated/app/settings'
     | '/_authenticated/app/shop'
@@ -247,6 +260,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/app/admin'
       preLoaderRoute: typeof AuthenticatedAppAdminRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
+    '/_authenticated/app/discover': {
+      id: '/_authenticated/app/discover'
+      path: '/discover'
+      fullPath: '/app/discover'
+      preLoaderRoute: typeof AuthenticatedAppDiscoverRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
     '/_authenticated/app/earn': {
@@ -321,6 +341,7 @@ const AuthenticatedAppServerServerIdRouteWithChildren =
 
 interface AuthenticatedAppRouteChildren {
   AuthenticatedAppAdminRoute: typeof AuthenticatedAppAdminRoute
+  AuthenticatedAppDiscoverRoute: typeof AuthenticatedAppDiscoverRoute
   AuthenticatedAppEarnRoute: typeof AuthenticatedAppEarnRoute
   AuthenticatedAppSettingsRoute: typeof AuthenticatedAppSettingsRoute
   AuthenticatedAppShopRoute: typeof AuthenticatedAppShopRoute
@@ -331,6 +352,7 @@ interface AuthenticatedAppRouteChildren {
 
 const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppAdminRoute: AuthenticatedAppAdminRoute,
+  AuthenticatedAppDiscoverRoute: AuthenticatedAppDiscoverRoute,
   AuthenticatedAppEarnRoute: AuthenticatedAppEarnRoute,
   AuthenticatedAppSettingsRoute: AuthenticatedAppSettingsRoute,
   AuthenticatedAppShopRoute: AuthenticatedAppShopRoute,

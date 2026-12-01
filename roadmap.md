@@ -8,3 +8,6 @@
 - [ ] Phoenix decoration: remove SQUAWK box
 - [ ] Horizon Prime decoration: sun rises onto the avatar, not above it
 - [ ] Earn videos show Nova's profile features in action
+- [ ] Blue + Gold Verified badges (Gold = verified HorizonPLUS), shown beside names and grantable in Admin
+- [ ] Custom server roles with colors, assignment, and full server/channel/role/message/bot/member permissions
+- [ ] Server Discovery page, rail shortcut, search/join, and discoverability setting

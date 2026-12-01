@@ -606,6 +606,39 @@ export type Database = {
           },
         ]
       }
+      server_member_roles: {
+        Row: {
+          assigned_at: string
+          role_id: string
+          user_id: string
+        }
+        Insert: {
+          assigned_at?: string
+          role_id: string
+          user_id: string
+        }
+        Update: {
+          assigned_at?: string
+          role_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "server_member_roles_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "server_roles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "server_member_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       server_members: {
         Row: {
           joined_at: string
@@ -635,6 +668,44 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      server_roles: {
+        Row: {
+          color: string
+          created_at: string
+          id: string
+          name: string
+          permissions: string[]
+          position: number
+          server_id: string
+        }
+        Insert: {
+          color?: string
+          created_at?: string
+          id?: string
+          name: string
+          permissions?: string[]
+          position?: number
+          server_id: string
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          id?: string
+          name?: string
+          permissions?: string[]
+          position?: number
+          server_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "server_roles_server_id_fkey"
+            columns: ["server_id"]
+            isOneToOne: false
+            referencedRelation: "servers"
             referencedColumns: ["id"]
           },
         ]
@@ -841,6 +912,15 @@ export type Database = {
         Returns: undefined
       }
       are_friends: { Args: { _a: string; _b: string }; Returns: boolean }
+      assign_server_role: {
+        Args: {
+          _assign: boolean
+          _role: string
+          _server: string
+          _user: string
+        }
+        Returns: undefined
+      }
       boost_server: { Args: { _server: string }; Returns: number }
       buy_item: { Args: { _item: string }; Returns: undefined }
       buy_plus: { Args: never; Returns: undefined }
@@ -858,6 +938,10 @@ export type Database = {
       create_server: {
         Args: { _emoji: string; _name: string }
         Returns: string
+      }
+      delete_server_role: {
+        Args: { _role: string; _server: string }
+        Returns: undefined
       }
       discover_servers: {
         Args: { _q?: string }
@@ -884,6 +968,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      has_server_permission: {
+        Args: { _permission: string; _server: string; _user: string }
+        Returns: boolean
+      }
       is_conversation_member: {
         Args: { _conv: string; _user: string }
         Returns: boolean
@@ -901,6 +989,10 @@ export type Database = {
       is_true_owner: { Args: { _user: string }; Returns: boolean }
       join_public_server: { Args: { _server: string }; Returns: string }
       join_server: { Args: { _code: string }; Returns: string }
+      kick_server_member: {
+        Args: { _server: string; _user: string }
+        Returns: undefined
+      }
       mark_call_active: { Args: { _call: string }; Returns: undefined }
       mod_servers: {
         Args: never
@@ -936,6 +1028,17 @@ export type Database = {
       review_badge_submission: {
         Args: { _approve: boolean; _id: string }
         Returns: undefined
+      }
+      save_server_role: {
+        Args: {
+          _color: string
+          _name: string
+          _permissions: string[]
+          _position?: number
+          _role: string
+          _server: string
+        }
+        Returns: string
       }
       send_friend_request: { Args: { _username: string }; Returns: string }
       send_gift: {

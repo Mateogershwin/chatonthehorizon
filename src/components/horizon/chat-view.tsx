@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
-import { errMsg, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow } from "@/lib/horizon/data";
+import { errMsg, highestRoleFor, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
 import { findNameplate } from "@/lib/cosmetics";
 
 function fmtTime(iso: string) {
@@ -21,13 +21,17 @@ export function ChatView({
   placeholder,
   canModerate,
   empty,
+  serverRoles = [],
+  roleAssignments = [],
 }: {
   target: ChatTarget;
   placeholder: string;
   canModerate?: boolean | undefined;
   empty?: ReactNode | undefined;
+  serverRoles?: ServerRole[] | undefined;
+  roleAssignments?: RoleAssignment[] | undefined;
 }) {
-  const { uid, openProfile, isOwner } = useHorizon();
+  const { uid, openProfile, isMod } = useHorizon();
   const messages = useMessages(target);
   const qc = useQueryClient();
   const [text, setText] = useState("");
@@ -85,6 +89,8 @@ export function ChatView({
           const prev = list[i - 1];
           const grouped =
             prev && prev.author_id === m.author_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
+          const role = highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.author_id);
+          const canDelete = m.author_id === uid || canModerate || (target.kind === "channel" && isMod);
 
           return (
             <div key={m.id} className={cn("group relative flex gap-3 rounded-xl px-2 transition hover:bg-accent/40", grouped ? "py-0.5" : "mt-3 py-1.5")}>
@@ -98,9 +104,10 @@ export function ChatView({
               <div className="min-w-0 flex-1">
                 {!grouped && (
                   <div className="flex flex-wrap items-center">
-                    <button onClick={() => openProfile(m.author.id)} className="font-bold hover:underline">
+                    <button onClick={() => openProfile(m.author.id)} className="font-bold hover:underline" style={role ? { color: role.color } : undefined}>
                       <StyledName style={m.author.name_style}>{m.author.display_name}</StyledName>
                     </button>
+                    {role && <span className="ml-1.5 rounded-md border border-border px-1.5 py-0.5 text-[9px] font-bold" style={{ color: role.color }}>{role.name}</span>}
                     <NameTags user={m.author} />
                     <BadgeIcons user={m.author} />
                     <time className="ml-2 text-[11px] text-muted-foreground">{fmtTime(m.created_at)}</time>
@@ -109,7 +116,7 @@ export function ChatView({
                 <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.content}</div>
                 {m.attachment_url && <Attachment m={m} />}
               </div>
-              {isOwner && (
+              {canDelete && (
                 <button
                   onClick={() => remove(m)}
                   className="absolute right-2 top-1 hidden rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-destructive group-hover:block"
@@ -208,7 +215,7 @@ function Attachment({ m }: { m: MessageRow }) {
   );
 }
 
-export function MemberList({ members, title = "MEMBERS", ownerId }: { members: HUser[]; title?: string; ownerId?: string | null | undefined }) {
+export function MemberList({ members, title = "MEMBERS", ownerId, serverRoles = [], roleAssignments = [] }: { members: HUser[]; title?: string; ownerId?: string | null | undefined; serverRoles?: ServerRole[]; roleAssignments?: RoleAssignment[] }) {
   const { statusOf, openProfile } = useHorizon();
   const withStatus = members.map((m) => ({ m, s: statusOf(m) }));
   const online = withStatus.filter((x) => x.s !== "offline" && x.s !== "invisible");
@@ -221,6 +228,7 @@ export function MemberList({ members, title = "MEMBERS", ownerId }: { members: H
         </div>
         {rows.map(({ m, s }) => {
           const plate = findNameplate(m.nameplate);
+          const role = highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.id);
           return (
             <button
               key={m.id}

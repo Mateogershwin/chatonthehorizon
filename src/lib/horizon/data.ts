@@ -42,13 +42,16 @@ export interface HUser {
 export const PROFILE_SELECT =
   "id, username, display_name, status, bio, avatar_url, banner_url, decoration, effect, nameplate, frame, presence, server_tag_id, card_material, name_style, hidden_badges, created_at, user_badges(badge, expires_at), tag_server:servers!profiles_server_tag_fk(id, name, tag, icon_emoji, icon_url, is_official)";
 
-export const BADGE_ORDER = ["owner", "coowner", "admin", "dev", "staff", "glome_king", "glome_master", "bug", "art", "og", "plus", "devmode"];
+export const BADGE_ORDER = ["owner", "coowner", "admin", "dev", "staff", "verified_gold", "verified_blue", "glome_king", "glome_master", "bug", "art", "og", "plus", "devmode"];
 
 export function activeBadges(u: Pick<HUser, "user_badges">): string[] {
   const now = Date.now();
-  return (u.user_badges ?? [])
+  const badges = (u.user_badges ?? [])
     .filter((b) => !b.expires_at || new Date(b.expires_at).getTime() > now)
-    .map((b) => b.badge)
+    .map((b) => b.badge);
+  // Gold is a verified PLUS status, not a standalone verification tier.
+  return badges
+    .filter((badge) => badge !== "verified_gold" || badges.includes("plus"))
     .sort((a, b) => BADGE_ORDER.indexOf(a) - BADGE_ORDER.indexOf(b));
 }
 
@@ -230,6 +233,57 @@ export interface ChannelRow {
   server_id: string;
 }
 
+export type ServerPermission = "administrator" | "manage_server" | "manage_channels" | "manage_roles" | "manage_messages" | "kick_members" | "manage_bots";
+export const SERVER_PERMISSIONS: { id: ServerPermission; label: string; description: string }[] = [
+  { id: "administrator", label: "Administrator", description: "Every server permission. Only administrators can grant this." },
+  { id: "manage_server", label: "Manage Server", description: "Edit the server name, icon, tag, and Discover listing." },
+  { id: "manage_channels", label: "Manage Channels", description: "Create, edit, and delete channels." },
+  { id: "manage_roles", label: "Manage Roles", description: "Create roles and assign roles with permissions they hold." },
+  { id: "manage_messages", label: "Manage Messages", description: "Remove messages from server channels." },
+  { id: "kick_members", label: "Kick Members", description: "Remove members, except the server owner." },
+  { id: "manage_bots", label: "Manage Bots", description: "Enable or disable bots in this server." },
+];
+
+export interface ServerRole {
+  id: string;
+  server_id: string;
+  name: string;
+  color: string;
+  position: number;
+  permissions: ServerPermission[];
+}
+
+export interface RoleAssignment {
+  role_id: string;
+  user_id: string;
+}
+
+export interface ServerData {
+  server: ServerRow;
+  channels: ChannelRow[];
+  members: HUser[];
+  invite: string | null;
+  boosts: BoostRow[];
+  boosters: Set<string>;
+  bots: string[];
+  roles: ServerRole[];
+  assignments: RoleAssignment[];
+}
+
+export function serverHasPermission(data: Pick<ServerData, "server" | "roles" | "assignments">, uid: string, permission: ServerPermission): boolean {
+  if (data.server.owner_id === uid) return true;
+  return data.assignments.some((a) => {
+    if (a.user_id !== uid) return false;
+    const role = data.roles.find((r) => r.id === a.role_id);
+    return !!role && (role.permissions.includes("administrator") || role.permissions.includes(permission));
+  });
+}
+
+export function highestRoleFor(data: Pick<ServerData, "roles" | "assignments">, uid: string): ServerRole | null {
+  const ids = new Set(data.assignments.filter((a) => a.user_id === uid).map((a) => a.role_id));
+  return data.roles.filter((r) => ids.has(r.id)).sort((a, b) => b.position - a.position)[0] ?? null;
+}
+
 export interface BoostRow {
   user_id: string;
   expires_at: string;
@@ -238,8 +292,8 @@ export interface BoostRow {
 export function useServer(serverId: string) {
   return useQuery({
     queryKey: ["server", serverId],
-    queryFn: async () => {
-      const [s, c, m, inv, b, bots] = await Promise.all([
+    queryFn: async (): Promise<ServerData> => {
+      const [s, c, m, inv, b, bots, roleRows] = await Promise.all([
         supabase
           .from("servers")
           .select("id, name, tag, icon_emoji, icon_url, is_official, owner_id, banner_url, description, discoverable")
@@ -250,11 +304,15 @@ export function useServer(serverId: string) {
         supabase.from("server_invites").select("code").eq("server_id", serverId).maybeSingle(),
         supabase.from("server_boosts").select("user_id, expires_at").eq("server_id", serverId).gt("expires_at", new Date().toISOString()),
         supabase.from("server_bots").select("bot_id").eq("server_id", serverId),
+        supabase.from("server_roles").select("id, server_id, name, color, position, permissions, server_member_roles(user_id)").eq("server_id", serverId).order("position", { ascending: false }),
       ]);
       if (s.error) throw s.error;
       if (c.error) throw c.error;
       if (m.error) throw m.error;
+      if (roleRows.error) throw roleRows.error;
       const boosts = (b.data ?? []) as BoostRow[];
+      const rawRoles = (roleRows.data ?? []) as unknown as (Omit<ServerRole, "permissions"> & { permissions: string[]; server_member_roles: { user_id: string }[] })[];
+      const roles: ServerRole[] = rawRoles.map(({ server_member_roles: _assignments, ...r }) => ({ ...r, permissions: r.permissions as ServerPermission[] }));
       return {
         server: { ...(s.data as ServerRow), boost_count: boosts.length },
         channels: (c.data ?? []) as ChannelRow[],
@@ -263,6 +321,8 @@ export function useServer(serverId: string) {
         boosts,
         boosters: new Set(boosts.map((x) => x.user_id)),
         bots: (bots.data ?? []).map((x) => x.bot_id as string),
+        roles,
+        assignments: rawRoles.flatMap((r) => r.server_member_roles.map((a) => ({ role_id: r.id, user_id: a.user_id }))),
       };
     },
   });

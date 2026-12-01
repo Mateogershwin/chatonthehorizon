@@ -1,7 +1,7 @@
 import { BadgeCheck, Bug, Code2, Coins, Crown, Gem, Palette, ShieldCheck, Sparkles, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
 
-export type BadgeId = "owner" | "coowner" | "devmode" | "bug" | "art" | "og" | "admin" | "dev" | "staff" | "plus" | "glome_master" | "glome_king";
+export type BadgeId = "owner" | "coowner" | "devmode" | "bug" | "art" | "og" | "admin" | "dev" | "staff" | "plus" | "glome_master" | "glome_king" | "verified_blue" | "verified_gold";
 
 export interface BadgeDef {
   id: BadgeId;
@@ -41,11 +41,13 @@ export const BADGES: BadgeDef[] = [
   { id: "glome_king", name: "King of Glomes", description: "Held 3,000 Glomes at once.", colorClass: "text-badge-owner", icon: (c) => <Crown className={c} /> },
   { id: "glome_master", name: "Master of Glomes", description: "Held 1,000 Glomes at once.", colorClass: "text-sun", icon: (c) => <Coins className={c} /> },
   { id: "plus", name: "HorizonPLUS", description: "Premium HorizonPLUS member.", colorClass: "text-badge-plus", icon: (c) => <Sparkles className={c} /> },
+  { id: "verified_blue", name: "Blue Verified", description: "Horizon has verified this account's identity.", colorClass: "text-badge-verified-blue", icon: (c) => <BadgeCheck className={c} fill="currentColor" stroke="var(--panel)" /> },
+  { id: "verified_gold", name: "Gold Verified", description: "Verified HorizonPLUS member.", colorClass: "text-badge-verified-gold", icon: (c) => <BadgeCheck className={c} fill="currentColor" stroke="var(--panel)" /> },
   { id: "devmode", name: "Dev Mode", description: "Dev mode access: full owner powers.", colorClass: "text-badge-devmode", icon: (c) => <Terminal className={c} />, hidden: true },
 ];
 
 export const findBadge = (id: string) => BADGES.find((b) => b.id === id);
 /** Badges any admin can give or take away. */
-export const GRANTABLE_BADGES: BadgeId[] = ["dev", "staff", "bug", "art", "og", "plus"];
+export const GRANTABLE_BADGES: BadgeId[] = ["dev", "staff", "bug", "art", "og", "plus", "verified_blue", "verified_gold"];
 /** Powers only the owner, co-owners and dev mode users can hand out. */
 export const POWER_BADGES: BadgeId[] = ["admin", "coowner", "devmode"];

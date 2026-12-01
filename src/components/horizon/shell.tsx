@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles } from "lucide-react";
+import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles, Compass } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -60,6 +60,16 @@ export function ServerRail({ className }: { className?: string }) {
       >
         <Plus className="h-5 w-5" />
       </button>
+      <Link
+        to="/app/discover"
+        title="Discover servers"
+        className={cn(
+          "grid h-12 w-12 place-items-center rounded-2xl border-[1.5px] bg-sunk text-sun transition hover:-translate-y-0.5 hover:border-sun",
+          location.pathname === "/app/discover" ? "border-sun shadow-sun" : "border-transparent",
+        )}
+      >
+        <Compass className="h-5 w-5" />
+      </Link>
       <ServerDialog open={open} onOpenChange={setOpen} />
     </nav>
   );
@@ -212,7 +222,7 @@ function UserBar() {
 }
 
 // ---------- Home sidebar ----------
-function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/earn" | "/app/admin"; icon: ReactNode; label: string; extra?: ReactNode }) {
+function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/earn" | "/app/admin" | "/app/discover"; icon: ReactNode; label: string; extra?: ReactNode }) {
   const location = useLocation();
   const active = location.pathname === to;
   return (
@@ -267,6 +277,7 @@ export function HomeSidebar() {
           }
         />
         <NavItem to="/app/earn" icon={<Coins className="h-4 w-4" />} label="Earn Glomes" />
+        <NavItem to="/app/discover" icon={<Compass className="h-4 w-4 text-sun" />} label="Discover" />
         <button
           onClick={() => setUpdateLogOpen(true)}
           className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground"

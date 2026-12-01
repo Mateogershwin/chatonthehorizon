@@ -513,6 +513,15 @@ export function NameTags({ user }: { user: HUser }) {
   return (
     <>
       {badges.includes("plus") && <PlusTag />}
+      {(["verified_gold", "verified_blue"] as const).map((id) => {
+        if (!badges.includes(id)) return null;
+        const badge = findBadge(id)!;
+        return (
+          <span key={id} title={badge.description} className={cn("ml-1 inline-flex align-[-3px]", badge.colorClass)}>
+            {badge.icon("h-[18px] w-[18px]")}
+          </span>
+        );
+      })}
       <ServerTagChip server={user.tag_server} />
     </>
   );
@@ -527,7 +536,7 @@ export function BadgeIcons({ user, className }: { user: HUser; className?: strin
     <span className={cn("ml-1.5 inline-flex items-center gap-0.5 align-[-3px]", className)}>
       {badges.map((id) => {
         const b = findBadge(id);
-        if (!b || b.hidden) return null;
+        if (!b || b.hidden || id === "verified_blue" || id === "verified_gold") return null;
         return (
           <span key={id} title={b.name} className={b.colorClass}>
             {b.icon("h-4 w-4")}

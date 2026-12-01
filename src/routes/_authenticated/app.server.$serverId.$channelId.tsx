@@ -3,7 +3,7 @@ import { Hash } from "lucide-react";
 import { MainPanel, TopBar } from "@/components/horizon/shell";
 import { ChatView, MemberList } from "@/components/horizon/chat-view";
 import { useHorizon } from "@/components/horizon/app-context";
-import { useServer } from "@/lib/horizon/data";
+import { serverHasPermission, useServer } from "@/lib/horizon/data";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId/$channelId")({
   component: ChannelPage,
@@ -38,7 +38,9 @@ function ChannelPage() {
             key={channelId}
             target={{ kind: "channel", id: channelId }}
             placeholder={`Message #${channel.name}`}
-            canModerate={s?.owner_id === uid}
+            canModerate={server.data ? serverHasPermission(server.data, uid, "manage_messages") : false}
+            serverRoles={server.data.roles}
+            roleAssignments={server.data.assignments}
             empty={
               <div>
                 <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-sunk">
@@ -53,7 +55,7 @@ function ChannelPage() {
           <div className="m-auto text-muted-foreground">{server.isLoading ? "Loading…" : "Channel not found."}</div>
         )}
       </MainPanel>
-      {server.data && <MemberList members={server.data.members} ownerId={s?.owner_id ?? null} />}
+      {server.data && <MemberList members={server.data.members} ownerId={s?.owner_id ?? null} serverRoles={server.data.roles} roleAssignments={server.data.assignments} />}
     </>
   );
 }

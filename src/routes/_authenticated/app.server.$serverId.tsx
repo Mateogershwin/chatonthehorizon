@@ -12,7 +12,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { MainPanel, SideColumn, TopBar } from "@/components/horizon/shell";
 import { ServerIcon } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
-import { BOOST_LEVELS, BOOST_PRICE, boostLevel, errMsg, uploadImage, useServer } from "@/lib/horizon/data";
+import { BOOST_LEVELS, BOOST_PRICE, activeBadges, boostLevel, errMsg, serverHasPermission, uploadImage, useServer, useWallet } from "@/lib/horizon/data";
+import { ServerRolesManager } from "@/components/horizon/server-roles";
+import { Switch } from "@/components/ui/switch";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId")({
   component: ServerLayout,
@@ -50,6 +52,7 @@ function ServerLayout() {
 
   const { server: s, channels } = server.data;
   const isOwner = s.owner_id === uid;
+  const canManageChannels = serverHasPermission(server.data, uid, "manage_channels");
   const count = s.boost_count ?? 0;
   const lvl = boostLevel(count);
 
@@ -96,7 +99,7 @@ function ServerLayout() {
       >
         <div className="flex items-center justify-between px-3 pb-1 pt-2 text-[11px] font-bold tracking-wider text-muted-foreground">
           TEXT CHANNELS
-          {isOwner && (
+          {canManageChannels && (
             <button onClick={() => setNewChannel("")} title="Create channel" className="rounded p-0.5 hover:bg-accent hover:text-foreground">
               <Plus className="h-4 w-4" />
             </button>
@@ -148,8 +151,9 @@ function ServerLayout() {
 }
 
 function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onOpenChange: (v: boolean) => void; serverId: string }) {
-  const { uid, roles, me } = useHorizon();
+  const { uid, roles } = useHorizon();
   const server = useServer(serverId);
+  const wallet = useWallet(uid);
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const s = server.data?.server;
@@ -264,7 +268,7 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
             <div>
               <div className="text-sm font-bold text-foreground">Boost for 30 Days</div>
               <div className="text-xs text-muted-foreground">
-                {isPrivileged ? "Free for Owner / Admins" : `Costs ${BOOST_PRICE} Glomes (Balance: ${me?.glomes ?? 0})`}
+                {isPrivileged ? "Free with owner powers" : `Costs ${BOOST_PRICE} Glomes (Balance: ${wallet.data?.glomes ?? 0})`}
               </div>
             </div>
             <Button
@@ -301,10 +305,14 @@ function ServerSettings({
   const [name, setName] = useState<string | null>(null);
   const [tag, setTag] = useState<string | null>(null);
   const [emoji, setEmoji] = useState<string | null>(null);
+  const [discoverable, setDiscoverable] = useState<boolean | null>(null);
+  const [section, setSection] = useState<"overview" | "roles" | "bots">("overview");
   const [busy, setBusy] = useState(false);
-  if (!s) return null;
+  if (!s || !server.data) return null;
   const isOwner = s.owner_id === uid;
-  const invite = server.data?.invite;
+  const canManageServer = serverHasPermission(server.data, uid, "manage_server");
+  const canManageChannels = serverHasPermission(server.data, uid, "manage_channels");
+  const invite = server.data.invite;
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["server", serverId] });
