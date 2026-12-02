@@ -277,7 +277,6 @@ export function HomeSidebar() {
           }
         />
         <NavItem to="/app/earn" icon={<Coins className="h-4 w-4" />} label="Earn Glomes" />
-        <NavItem to="/app/discover" icon={<Compass className="h-4 w-4 text-sun" />} label="Discover" />
         <button
           onClick={() => setUpdateLogOpen(true)}
           className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground"

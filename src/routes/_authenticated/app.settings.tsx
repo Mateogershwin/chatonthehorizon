@@ -18,6 +18,14 @@ import { canUseItem, catalog, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 
 export const Route = createFileRoute("/_authenticated/app/settings")({
+  head: () => ({ meta: [
+    { title: "Profile Settings · Horizon" },
+    { name: "description", content: "Personalize your Horizon profile, cosmetics, and account." },
+    { property: "og:title", content: "Profile Settings · Horizon" },
+    { property: "og:description", content: "Personalize your Horizon profile, cosmetics, and account." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: SettingsPage,
 });
 

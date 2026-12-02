@@ -12,11 +12,23 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { MainPanel, SideColumn, TopBar } from "@/components/horizon/shell";
 import { ServerIcon } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
-import { BOOST_LEVELS, BOOST_PRICE, activeBadges, boostLevel, errMsg, serverHasPermission, uploadImage, useServer, useWallet } from "@/lib/horizon/data";
+import { BOOST_LEVELS, BOOST_PRICE, boostLevel, errMsg, serverHasPermission, uploadImage, useServer, useWallet } from "@/lib/horizon/data";
 import { ServerRolesManager } from "@/components/horizon/server-roles";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ServerBotsManager } from "@/components/horizon/server-bots";
+import { SERVER_EMOJIS } from "@/lib/server-settings";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId")({
+  head: () => ({ meta: [
+    { title: "Server Settings · Horizon" },
+    { name: "description", content: "Your Horizon server channels, roles, bots, and community settings." },
+    { property: "og:title", content: "Server Settings · Horizon" },
+    { property: "og:description", content: "Your Horizon server channels, roles, bots, and community settings." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: ServerLayout,
 });
 
@@ -51,7 +63,6 @@ function ServerLayout() {
   }
 
   const { server: s, channels } = server.data;
-  const isOwner = s.owner_id === uid;
   const canManageChannels = serverHasPermission(server.data, uid, "manage_channels");
   const count = s.boost_count ?? 0;
   const lvl = boostLevel(count);
@@ -144,7 +155,7 @@ function ServerLayout() {
         </div>
       </SideColumn>
       <Outlet />
-      <ServerSettings open={settingsOpen} onOpenChange={setSettingsOpen} onOpenBoost={() => setBoostOpen(true)} serverId={serverId} />
+      <ServerSettings key={`${serverId}-${settingsOpen}`} open={settingsOpen} onOpenChange={setSettingsOpen} onOpenBoost={() => setBoostOpen(true)} serverId={serverId} />
       <ServerBoostModal open={boostOpen} onOpenChange={setBoostOpen} serverId={serverId} />
     </>
   );
@@ -286,197 +297,136 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
   );
 }
 
-function ServerSettings({
-  open,
-  onOpenChange,
-  onOpenBoost,
-  serverId,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  onOpenBoost: () => void;
-  serverId: string;
+function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
+  open: boolean; onOpenChange: (v: boolean) => void; onOpenBoost: () => void; serverId: string;
 }) {
   const { uid } = useHorizon();
   const server = useServer(serverId);
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const s = server.data?.server;
-  const [name, setName] = useState<string | null>(null);
-  const [tag, setTag] = useState<string | null>(null);
-  const [emoji, setEmoji] = useState<string | null>(null);
-  const [discoverable, setDiscoverable] = useState<boolean | null>(null);
-  const [section, setSection] = useState<"overview" | "roles" | "bots">("overview");
+  const data = server.data;
+  const s = data?.server;
+  const [name, setName] = useState(s?.name ?? "");
+  const [tag, setTag] = useState(s?.tag ?? "");
+  const [emoji, setEmoji] = useState(s?.icon_emoji ?? "🚀");
+  const [description, setDescription] = useState(s?.description ?? "");
+  const [discoverable, setDiscoverable] = useState(s?.discoverable ?? false);
   const [busy, setBusy] = useState(false);
-  if (!s || !server.data) return null;
+  if (!s || !data) return null;
   const isOwner = s.owner_id === uid;
-  const canManageServer = serverHasPermission(server.data, uid, "manage_server");
-  const canManageChannels = serverHasPermission(server.data, uid, "manage_channels");
-  const invite = server.data.invite;
+  const canManageServer = serverHasPermission(data, uid, "manage_server");
+  const canManageChannels = serverHasPermission(data, uid, "manage_channels");
 
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["server", serverId] });
-    qc.invalidateQueries({ queryKey: ["servers", uid] });
-    qc.invalidateQueries({ queryKey: ["profile", uid] });
-  };
+  async function refresh() {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["server", serverId] }),
+      qc.invalidateQueries({ queryKey: ["servers", uid] }),
+      qc.invalidateQueries({ queryKey: ["discover-servers"] }),
+    ]);
+  }
 
   async function save() {
+    if (!name.trim() || busy) return;
     setBusy(true);
-    const patch: { name?: string; tag?: string | null; icon_emoji?: string | null } = {};
-    if (name !== null && name.trim()) patch.name = name.trim();
-    if (tag !== null) patch.tag = tag.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) || null;
-    if (emoji !== null) patch.icon_emoji = emoji.trim() || null;
-    const { error } = await supabase.from("servers").update(patch).eq("id", serverId);
-    setBusy(false);
-    if (error) { toast.error(errMsg(error)); return; }
-    toast.success("Server saved");
-    refresh();
+    try {
+      const { error } = await supabase.from("servers").update({
+        name: name.trim(), tag: tag.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) || null,
+        icon_emoji: emoji.trim() || null, description: description.trim(), discoverable,
+      }).eq("id", serverId);
+      if (error) throw error;
+      await refresh();
+      toast.success("Server saved");
+    } catch (error) { toast.error(errMsg(error)); }
+    finally { setBusy(false); }
   }
+
   async function uploadIcon(file?: File) {
-    if (!file) return;
+    if (!file || busy) return;
+    setBusy(true);
     try {
       const url = await uploadImage(uid, file, "server", 256);
       const { error } = await supabase.from("servers").update({ icon_url: url }).eq("id", serverId);
       if (error) throw error;
-      refresh();
-    } catch (e) {
-      toast.error(errMsg(e));
-    }
+      await refresh();
+    } catch (error) { toast.error(errMsg(error)); }
+    finally { setBusy(false); }
   }
+
   async function removeIcon() {
-    await supabase.from("servers").update({ icon_url: null }).eq("id", serverId);
-    refresh();
+    const { error } = await supabase.from("servers").update({ icon_url: null }).eq("id", serverId);
+    if (error) { toast.error(errMsg(error)); return; }
+    await refresh();
   }
+
   async function leave() {
     const { error } = await supabase.from("server_members").delete().eq("server_id", serverId).eq("user_id", uid);
     if (error) { toast.error(errMsg(error)); return; }
-    await qc.invalidateQueries({ queryKey: ["servers", uid] });
     onOpenChange(false);
     navigate({ to: "/app" });
+    qc.invalidateQueries({ queryKey: ["servers", uid] });
+    qc.invalidateQueries({ queryKey: ["discover-servers"] });
   }
+
   async function del() {
-    if (!confirm(`Delete ${s!.name}? This removes every channel and message.`)) return;
+    if (!s || !confirm(`Delete ${s.name}? This removes every channel and message.`)) return;
     const { error } = await supabase.from("servers").delete().eq("id", serverId);
     if (error) { toast.error(errMsg(error)); return; }
-    await qc.invalidateQueries({ queryKey: ["servers", uid] });
     onOpenChange(false);
     navigate({ to: "/app" });
+    qc.invalidateQueries({ queryKey: ["servers", uid] });
+    qc.invalidateQueries({ queryKey: ["discover-servers"] });
   }
+
   async function deleteChannel(id: string) {
-    if ((server.data?.channels.length ?? 0) <= 1) { toast.error("A server needs at least one channel"); return; }
+    if ((data?.channels.length ?? 0) <= 1) { toast.error("A server needs at least one channel"); return; }
     const { error } = await supabase.from("channels").delete().eq("id", id);
     if (error) { toast.error(errMsg(error)); return; }
-    refresh();
+    await refresh();
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl border-border bg-panel">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Settings className="h-5 w-5" /> {s.name}
-          </DialogTitle>
-        </DialogHeader>
-
-        {/* Quick Actions */}
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="panel"
-            className="flex-1 justify-center gap-1.5 text-pink-400 hover:text-pink-300"
-            onClick={() => {
-              onOpenChange(false);
-              onOpenBoost();
-            }}
-          >
-            <Rocket className="h-4 w-4" /> Server Boosting
-          </Button>
-        </div>
-
-        {invite && (
-          <div className="rounded-2xl bg-sunk p-4">
-            <div className="text-xs font-bold tracking-wider text-muted-foreground">INVITE CODE</div>
-            <div className="mt-1 flex items-center gap-2">
-              <code className="flex-1 font-mono text-lg font-bold text-sun">{invite}</code>
-              <Button
-                size="sm"
-                variant="panel"
-                onClick={() => {
-                  navigator.clipboard.writeText(invite);
-                  toast.success("Invite code copied");
-                }}
-              >
-                <Copy /> Copy
-              </Button>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">Friends join from the + button on the left using this code.</p>
-          </div>
-        )}
-
-        {isOwner ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-4">
-              <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-2xl bg-sunk [&_span]:text-3xl [&_svg]:h-10 [&_svg]:w-10">
-                <ServerIcon server={s} />
+      <DialogContent className="max-h-[90dvh] overflow-y-auto border-border bg-panel sm:max-w-2xl">
+        <DialogHeader><DialogTitle className="flex items-center gap-2"><Settings className="h-5 w-5" /> {s.name} settings</DialogTitle></DialogHeader>
+        <Tabs defaultValue="overview">
+          <TabsList className="grid h-auto w-full grid-cols-4">
+            <TabsTrigger value="overview" className="px-2">Overview</TabsTrigger>
+            <TabsTrigger value="emojis" className="px-2">Emojis</TabsTrigger>
+            <TabsTrigger value="roles" className="px-2">Roles</TabsTrigger>
+            <TabsTrigger value="bots" className="px-2">Bots</TabsTrigger>
+          </TabsList>
+          <TabsContent value="overview" className="space-y-5 pt-3">
+            {canManageServer ? <>
+              <div className="flex items-center gap-4">
+                <div className="grid h-16 w-16 flex-none place-items-center overflow-hidden rounded-lg bg-sunk [&_span]:text-3xl [&_svg]:h-10 [&_svg]:w-10"><ServerIcon server={{ ...s, icon_emoji: emoji }} /></div>
+                <Button size="sm" variant="panel" asChild disabled={busy}><label className="cursor-pointer">Upload icon<input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => uploadIcon(e.target.files?.[0])} /></label></Button>
+                {s.icon_url && <Button size="sm" variant="ghost" onClick={removeIcon} disabled={busy}>Remove icon</Button>}
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="panel" asChild>
-                  <label className="cursor-pointer">
-                    Upload icon
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => uploadIcon(e.target.files?.[0])} />
-                  </label>
-                </Button>
-                {s.icon_url && (
-                  <Button size="sm" variant="ghost" onClick={removeIcon}>
-                    Remove
-                  </Button>
-                )}
+              <div className="grid grid-cols-[minmax(0,1fr)_90px] gap-3">
+                <div className="space-y-1.5"><Label htmlFor="server-name">Name</Label><Input id="server-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={50} /></div>
+                <div className="space-y-1.5"><Label htmlFor="server-tag">Tag</Label><Input id="server-tag" value={tag} onChange={(e) => setTag(e.target.value)} maxLength={4} className="uppercase" /></div>
               </div>
-            </div>
-            <div className="grid grid-cols-[1fr_90px_90px] gap-2">
-              <div className="space-y-1.5">
-                <Label>Name</Label>
-                <Input defaultValue={s.name} onChange={(e) => setName(e.target.value)} maxLength={50} />
+              <div className="space-y-1.5"><Label htmlFor="server-description">Description</Label><Textarea id="server-description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} /></div>
+              <div className="flex items-center justify-between gap-4 border-y border-border py-4">
+                <Label htmlFor="server-public" className="text-sm font-bold">Public server <span className="mt-1 block text-xs font-normal text-muted-foreground">{discoverable ? "Listed in Discovery" : "Invite only"}</span></Label>
+                <Switch id="server-public" checked={discoverable} onCheckedChange={setDiscoverable} />
               </div>
-              <div className="space-y-1.5">
-                <Label>Tag</Label>
-                <Input defaultValue={s.tag ?? ""} onChange={(e) => setTag(e.target.value)} maxLength={4} placeholder="TAG" className="uppercase" />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Emoji</Label>
-                <Input defaultValue={s.icon_emoji ?? ""} onChange={(e) => setEmoji(e.target.value)} maxLength={4} />
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">Server tags (up to 4 letters) can be worn next to members' names.</p>
-            <Button onClick={save} disabled={busy}>
-              Save changes
-            </Button>
-
-            <div>
-              <div className="mb-2 text-xs font-bold tracking-wider text-muted-foreground">CHANNELS</div>
-              {server.data?.channels.map((c) => (
-                <div key={c.id} className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-accent">
-                  <Hash className="h-4 w-4 text-muted-foreground" />
-                  <span className="flex-1 text-sm">{c.name}</span>
-                  <button onClick={() => deleteChannel(c.id)} className="text-muted-foreground hover:text-destructive" title="Delete channel">
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-            {!s.is_official && (
-              <Button variant="destructive" onClick={del}>
-                <Trash2 /> Delete server
-              </Button>
-            )}
-          </div>
-        ) : (
-          !s.is_official && (
-            <Button variant="destructive" onClick={leave}>
-              <LogOut /> Leave server
-            </Button>
-          )
-        )}
+              <Button onClick={save} disabled={busy || !name.trim()}>{busy ? "Saving…" : "Save changes"}</Button>
+            </> : <div><h3 className="font-bold">{s.name}</h3><p className="mt-2 text-sm text-muted-foreground">{s.description || "No description"}</p><p className="mt-2 text-xs text-muted-foreground">{s.discoverable ? "Public server" : "Invite only"}</p></div>}
+            {data.invite && <div className="flex items-center gap-3 border-t border-border pt-4"><div className="min-w-0 flex-1"><Label>Invite code</Label><code className="mt-1 block break-all text-lg font-bold text-sun">{data.invite}</code></div><Button size="sm" variant="panel" onClick={() => { navigator.clipboard.writeText(data.invite ?? ""); toast.success("Invite code copied"); }}><Copy /> Copy</Button></div>}
+            <Button variant="panel" onClick={() => { onOpenChange(false); onOpenBoost(); }}><Rocket /> Server Boosting</Button>
+            {canManageChannels && <section className="border-t border-border pt-4"><h3 className="mb-2 text-sm font-bold">Channels</h3>{data.channels.map((channel) => <div key={channel.id} className="flex items-center gap-2 py-1"><Hash className="h-4 w-4 text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm">{channel.name}</span><Button size="icon" variant="ghost" aria-label={`Delete ${channel.name}`} onClick={() => deleteChannel(channel.id)}><Trash2 className="h-4 w-4" /></Button></div>)}</section>}
+            {!s.is_official && <div className="border-t border-border pt-4">{isOwner ? <Button variant="destructive" onClick={del}><Trash2 /> Delete server</Button> : <Button variant="destructive" onClick={leave}><LogOut /> Leave server</Button>}</div>}
+          </TabsContent>
+          <TabsContent value="emojis" className="space-y-4 pt-3">
+            <div className="flex items-center gap-3"><span className="grid h-14 w-14 place-items-center rounded-lg bg-sunk text-3xl">{emoji}</span><div><h3 className="font-bold">Server emoji</h3><span className="text-xs text-muted-foreground">{SERVER_EMOJIS.length} emojis</span></div></div>
+            <div className="grid max-h-64 grid-cols-6 gap-1 overflow-y-auto sm:grid-cols-12">{SERVER_EMOJIS.map((choice) => <Button key={choice} variant={emoji === choice ? "default" : "ghost"} className="h-10 w-full p-0 text-2xl" aria-label={`Server emoji ${choice}`} aria-pressed={emoji === choice} disabled={!canManageServer} onClick={() => setEmoji(choice)}>{choice}</Button>)}</div>
+            <div className="space-y-1.5"><Label htmlFor="server-emoji">Custom emoji</Label><Input id="server-emoji" value={emoji} disabled={!canManageServer} maxLength={16} onChange={(e) => setEmoji(e.target.value)} /></div>
+            {canManageServer && <Button onClick={save} disabled={busy || !name.trim()}>{busy ? "Saving…" : "Save changes"}</Button>}
+          </TabsContent>
+          <TabsContent value="roles" className="pt-3"><ServerRolesManager serverId={serverId} data={data} /></TabsContent>
+          <TabsContent value="bots" className="pt-3"><ServerBotsManager serverId={serverId} data={data} /></TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );

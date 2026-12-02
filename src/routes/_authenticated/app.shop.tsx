@@ -16,6 +16,14 @@ import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/li
 import { catalog, itemInfo, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 
 export const Route = createFileRoute("/_authenticated/app/shop")({
+  head: () => ({ meta: [
+    { title: "Glome Shop · Horizon" },
+    { name: "description", content: "Explore Horizon decorations, profile effects, materials, and name styles." },
+    { property: "og:title", content: "Glome Shop · Horizon" },
+    { property: "og:description", content: "Explore Horizon decorations, profile effects, materials, and name styles." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: ShopPage,
 });
 

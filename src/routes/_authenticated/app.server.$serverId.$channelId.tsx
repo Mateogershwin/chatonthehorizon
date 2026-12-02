@@ -6,6 +6,14 @@ import { useHorizon } from "@/components/horizon/app-context";
 import { serverHasPermission, useServer } from "@/lib/horizon/data";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId/$channelId")({
+  head: () => ({ meta: [
+    { title: "Server Channel · Horizon" },
+    { name: "description", content: "Chat with your Horizon server community." },
+    { property: "og:title", content: "Server Channel · Horizon" },
+    { property: "og:description", content: "Chat with your Horizon server community." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: ChannelPage,
 });
 

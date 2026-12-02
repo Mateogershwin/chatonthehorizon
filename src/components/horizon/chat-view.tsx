@@ -90,7 +90,7 @@ export function ChatView({
           const grouped =
             prev && prev.author_id === m.author_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
           const role = highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.author_id);
-          const canDelete = m.author_id === uid || canModerate || (target.kind === "channel" && isMod);
+          const canDelete = m.author_id === uid || canModerate || (target.kind === "channel" && roles.isMod);
 
           return (
             <div key={m.id} className={cn("group relative flex gap-3 rounded-xl px-2 transition hover:bg-accent/40", grouped ? "py-0.5" : "mt-3 py-1.5")}>

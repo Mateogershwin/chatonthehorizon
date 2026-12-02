@@ -15,6 +15,14 @@ import { findBadge, GRANTABLE_BADGES, POWER_BADGES } from "@/lib/badges";
 import { ReviewQueue } from "@/components/horizon/badge-submissions";
 
 export const Route = createFileRoute("/_authenticated/app/admin")({
+  head: () => ({ meta: [
+    { title: "Admin · Horizon" },
+    { name: "description", content: "Manage Horizon members, badges, and rewards." },
+    { property: "og:title", content: "Admin · Horizon" },
+    { property: "og:description", content: "Manage Horizon members, badges, and rewards." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: AdminPage,
 });
 

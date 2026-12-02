@@ -13,6 +13,14 @@ import { useHorizon } from "@/components/horizon/app-context";
 import { errMsg, useFriends, type FriendRow } from "@/lib/horizon/data";
 
 export const Route = createFileRoute("/_authenticated/app/")({
+  head: () => ({ meta: [
+    { title: "Friends · Horizon" },
+    { name: "description", content: "Your Horizon friends, conversations, and friend requests." },
+    { property: "og:title", content: "Friends · Horizon" },
+    { property: "og:description", content: "Your Horizon friends, conversations, and friend requests." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: FriendsPage,
 });
 

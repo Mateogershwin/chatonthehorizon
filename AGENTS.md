@@ -35,3 +35,4 @@ use the editor.
 - The profile update trigger rejects equipping premium cosmetics the user doesn't own (owner role bypasses) — keep that check when adding cosmetic columns.
 - Uploaded images go to the private `media` bucket under `<uid>/…` and are referenced by long-lived signed URLs, because public buckets are blocked in this workspace.
 - App screens live under `src/routes/_authenticated/app*` and share the `HorizonProvider` context (current user, roles, live presence, profile dialog).
+- Server settings reuse shared role and bot managers; bot toggles call the existing permission-checked RPC, and public listings use the server's discoverable field so Discovery reads persisted visibility.

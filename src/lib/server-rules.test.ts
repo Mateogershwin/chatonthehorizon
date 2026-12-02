@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activeBadges, serverHasPermission, type HUser, type ServerData } from "./horizon/data";
+import { canManageServerBots } from "./server-settings";
 
 const user = (badges: string[]): Pick<HUser, "user_badges"> => ({
   user_badges: badges.map((badge) => ({ badge, expires_at: null })),
@@ -41,5 +42,18 @@ describe("server permissions", () => {
   it("makes Administrator cover every server permission", () => {
     expect(serverHasPermission(base, "admin-user", "manage_bots")).toBe(true);
     expect(serverHasPermission(base, "member", "manage_messages")).toBe(false);
+  });
+
+  it("allows server owners and assigned administrators to manage bots, but not ordinary members", () => {
+    const data = { ...base, members: [{ id: "member" }] } as ServerData;
+    expect(canManageServerBots(data, "owner", user([]), false)).toBe(true);
+    expect(canManageServerBots(data, "admin-user", user([]), false)).toBe(true);
+    expect(canManageServerBots(data, "member", user([]), false)).toBe(false);
+  });
+
+  it("allows Current Developers to manage bots only inside servers they belong to", () => {
+    const data = { ...base, members: [{ id: "developer" }] } as ServerData;
+    expect(canManageServerBots(data, "developer", user(["dev"]), false)).toBe(true);
+    expect(canManageServerBots(data, "outsider", user(["dev"]), false)).toBe(false);
   });
 });

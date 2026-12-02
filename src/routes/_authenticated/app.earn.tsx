@@ -17,6 +17,14 @@ import { errMsg, useClaims, useWallet } from "@/lib/horizon/data";
 import { DAILY_REWARD } from "@/lib/cosmetics";
 
 export const Route = createFileRoute("/_authenticated/app/earn")({
+  head: () => ({ meta: [
+    { title: "Earn Glomes · Horizon" },
+    { name: "description", content: "Collect rewards and earned badges on Horizon." },
+    { property: "og:title", content: "Earn Glomes · Horizon" },
+    { property: "og:description", content: "Collect rewards and earned badges on Horizon." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: EarnPage,
 });
 

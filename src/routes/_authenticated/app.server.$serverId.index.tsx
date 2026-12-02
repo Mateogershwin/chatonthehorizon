@@ -4,6 +4,14 @@ import { MainPanel, TopBar } from "@/components/horizon/shell";
 import { useServer } from "@/lib/horizon/data";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId/")({
+  head: () => ({ meta: [
+    { title: "Server · Horizon" },
+    { name: "description", content: "Open your community channels on Horizon." },
+    { property: "og:title", content: "Server · Horizon" },
+    { property: "og:description", content: "Open your community channels on Horizon." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: ServerIndex,
 });
 

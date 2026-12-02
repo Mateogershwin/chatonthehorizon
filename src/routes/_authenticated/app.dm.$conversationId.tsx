@@ -14,6 +14,14 @@ import { conversationTitle, errMsg, useConversations } from "@/lib/horizon/data"
 import { useCalls, useActiveCall } from "@/components/horizon/calls";
 
 export const Route = createFileRoute("/_authenticated/app/dm/$conversationId")({
+  head: () => ({ meta: [
+    { title: "Direct Messages · Horizon" },
+    { name: "description", content: "Chat and call privately with friends on Horizon." },
+    { property: "og:title", content: "Direct Messages · Horizon" },
+    { property: "og:description", content: "Chat and call privately with friends on Horizon." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: DmPage,
 });
 
