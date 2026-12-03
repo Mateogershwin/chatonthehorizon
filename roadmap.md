@@ -1,5 +1,7 @@
 # Horizon roadmap
 
+- [ ] Fix calling, microphone, camera, and verify media controls
+
 - [ ] Dev mode + co-owner = owner powers; admins can give anything (all badges, Glomes, cosmetics); owner-powered can give co-owner/dev mode/admin
 - [ ] Moderators (Staff badge) can monitor servers and investigate users
 - [ ] Server boosting (Glomes, levels + perks)

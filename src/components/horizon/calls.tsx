@@ -9,6 +9,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { conversationTitle, errMsg, useConversations, type ConversationRow, type HUser } from "@/lib/horizon/data";
 import { PeerLink, startRingtone, type SignalPayload } from "@/lib/horizon/rtc";
+import { CAMERA, getCallMedia, mediaError } from "@/lib/horizon/call-media";
+import { Button } from "@/components/ui/button";
 import { useHorizon } from "./app-context";
 import { Avatar } from "./cosmetics";
 
@@ -92,6 +94,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const screenRef = useRef<MediaStreamTrack | null>(null);
   const metaRef = useRef<PeerMeta>({ muted: false, cam: false, sharing: false });
   const activatedRef = useRef(false);
+  const joiningRef = useRef(false);
+  const cameraBusyRef = useRef(false);
+  const muteBeforeDeafen = useRef(false);
 
   currentRef.current = current;
   incomingRef.current = incoming;
@@ -103,11 +108,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
   );
 
   const cleanup = useCallback(() => {
+    currentRef.current = null;
     for (const p of peersRef.current.values()) p.close();
     peersRef.current.clear();
     if (channelRef.current) void supabase.removeChannel(channelRef.current);
     channelRef.current = null;
     localRef.current?.getTracks().forEach((t) => t.stop());
+    camRef.current?.stop();
     screenRef.current?.stop();
     localRef.current = null;
     camRef.current = null;
@@ -148,7 +155,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
           s.onremovetrack = () => setTick((t) => t + 1);
           setTick((t) => t + 1);
         },
-        () => setTick((t) => t + 1),
+        (state) => {
+          setTick((t) => t + 1);
+          if (state === "connected") setConnectedAt((since) => since ?? Date.now());
+          if (state === "failed") toast.error("Audio and video couldn't connect on this network. Try another Wi-Fi or mobile data connection.");
+        },
       );
       peersRef.current.set(peerId, p);
       if (screenRef.current) void p.setVideo(screenRef.current, local);
@@ -157,40 +168,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [uid],
   );
 
-  const joinCall = useCallback(
-    async (call: CallInfo, kind?: CallKind) => {
+  const connectCall = useCallback(
+    async (call: CallInfo, stream: MediaStream) => {
       if (currentRef.current?.id === call.id) return;
       if (currentRef.current) cleanup();
-      const wantVideo = (kind ?? call.kind) === "video";
-      if (!navigator.mediaDevices?.getUserMedia) {
-        toast.error("Your browser doesn't support calls");
-        return;
-      }
-      let stream: MediaStream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          video: wantVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false,
-        });
-      } catch {
-        if (wantVideo) {
-          try {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            toast("Camera not available — joined with voice only");
-          } catch {
-            toast.error("Horizon needs microphone access to join calls. Allow it in your browser and try again.");
-            return;
-          }
-        } else {
-          toast.error("Horizon needs microphone access to join calls. Allow it in your browser and try again.");
-          return;
-        }
-      }
       localRef.current = stream;
       camRef.current = stream.getVideoTracks()[0] ?? null;
       metaRef.current = { muted: false, cam: !!camRef.current, sharing: false };
       setCamOn(!!camRef.current);
       setIncoming(null);
+      currentRef.current = call;
       setCurrent(call);
 
       const ch = supabase.channel(`call:${call.id}`, { config: { presence: { key: uid }, broadcast: { self: false } } });
@@ -224,19 +211,44 @@ export function CallProvider({ children }: { children: ReactNode }) {
         }
         if (ids.length && !activatedRef.current) {
           activatedRef.current = true;
-          setConnectedAt(Date.now());
           void supabase.rpc("mark_call_active", { _call: call.id });
         }
       });
       ch.subscribe(async (status) => {
         if (status === "SUBSCRIBED") await ch.track(metaRef.current);
+        if ((status === "CHANNEL_ERROR" || status === "TIMED_OUT") && channelRef.current === ch) {
+          toast.error("Couldn't connect the call. Check your connection and try again.");
+          cleanup();
+          if (call.started_by === uid) void supabase.rpc("end_call", { _call: call.id });
+        }
       });
     },
     [uid, cleanup, ensurePeer],
   );
 
+  const joinCall = useCallback(async (call: CallInfo, kind?: CallKind) => {
+    if (joiningRef.current || currentRef.current) return;
+    joiningRef.current = true;
+    try {
+      const { stream, cameraError } = await getCallMedia((kind ?? call.kind) === "video");
+      if (cameraError) toast(`Joined with voice only. ${mediaError(cameraError, "camera")}`);
+      await connectCall(call, stream);
+    } catch (error) {
+      toast.error(mediaError(error, "microphone"));
+    } finally {
+      joiningRef.current = false;
+    }
+  }, [connectCall]);
+
   const startCall = useCallback(
     async (conversationId: string, kind: CallKind) => {
+      if (joiningRef.current || currentRef.current) return;
+      joiningRef.current = true;
+      let stream: MediaStream | null = null;
+      try {
+      const media = await getCallMedia(kind === "video");
+      stream = media.stream;
+      if (media.cameraError) toast(`Calling with voice only. ${mediaError(media.cameraError, "camera")}`);
       const { data: id, error } = await supabase.rpc("start_call", { _conv: conversationId, _kind: kind });
       if (error || !id) {
         toast.error(errMsg(error));
@@ -251,10 +263,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
         toast.error(errMsg(e2));
         return;
       }
-      await joinCall(row as CallInfo, kind);
+      await connectCall(row as CallInfo, stream);
+      stream = null;
       qc.invalidateQueries({ queryKey: ["active-call", conversationId] });
+      } catch (error) {
+        toast.error(mediaError(error, "microphone"));
+      } finally {
+        stream?.getTracks().forEach((track) => track.stop());
+        joiningRef.current = false;
+      }
     },
-    [joinCall, qc],
+    [connectCall, qc],
   );
 
   const hangUp = useCallback(async () => {
@@ -333,6 +352,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   // ----- controls -----
   const toggleMute = () => {
+    if (deafened) return;
     const next = !muted;
     localRef.current?.getAudioTracks().forEach((t) => (t.enabled = !next));
     setMuted(next);
@@ -341,11 +361,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const toggleDeafen = () => {
     const next = !deafened;
     setDeafened(next);
-    if (next && !muted) toggleMute();
+    if (next) muteBeforeDeafen.current = muted;
+    const nextMuted = next || muteBeforeDeafen.current;
+    localRef.current?.getAudioTracks().forEach((track) => { track.enabled = !nextMuted; });
+    setMuted(nextMuted);
+    pushMeta({ muted: nextMuted });
   };
   const toggleCam = async () => {
     const local = localRef.current;
-    if (!local) return;
+    if (!local || cameraBusyRef.current) return;
+    cameraBusyRef.current = true;
+    try {
     if (camRef.current) {
       const t = camRef.current;
       if (!screenRef.current) for (const p of peersRef.current.values()) await p.setVideo(null, local);
@@ -356,7 +382,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       pushMeta({ cam: false });
     } else {
       try {
-        const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+        const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: CAMERA });
+        if (localRef.current !== local) { s.getTracks().forEach((track) => track.stop()); return; }
         const t = s.getVideoTracks()[0];
         if (!t) throw new Error("no camera");
         local.addTrack(t);
@@ -364,11 +391,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (!screenRef.current) for (const p of peersRef.current.values()) await p.setVideo(t, local);
         setCamOn(true);
         pushMeta({ cam: true });
-      } catch {
-        toast.error("Couldn't turn on your camera. Check your browser permissions.");
+      } catch (error) {
+        toast.error(mediaError(error, "camera"));
       }
     }
     setTick((x) => x + 1);
+    } catch {
+      toast.error("Couldn't update the camera connection. Try again.");
+    } finally {
+      cameraBusyRef.current = false;
+    }
   };
   const stopShare = useCallback(async () => {
     const local = localRef.current;
@@ -386,6 +418,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (screenRef.current) return stopShare();
     try {
       const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      if (localRef.current !== local) { s.getTracks().forEach((track) => track.stop()); return; }
       const t = s.getVideoTracks()[0];
       if (!t) return;
       screenRef.current = t;
@@ -488,16 +521,20 @@ function IncomingCall({
 }
 
 function RoundBtn({
-  children, label, onClick, tone = "plain", active,
+  children, label, onClick, tone = "plain", active, disabled,
 }: {
   children: ReactNode;
   label: string;
   onClick: () => void;
   tone?: "plain" | "good" | "danger";
   active?: boolean;
+  disabled?: boolean;
 }) {
   return (
-    <button
+    <Button
+      variant="ghost"
+      size="icon"
+      disabled={disabled}
       onClick={onClick}
       title={label}
       aria-label={label}
@@ -509,7 +546,7 @@ function RoundBtn({
       )}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -590,13 +627,13 @@ function CallPanel(props: {
   const userOf = (id: string): Pick<HUser, "display_name" | "avatar_url" | "decoration"> =>
     conv?.members.find((m) => m.id === id) ?? { display_name: "Someone", avatar_url: null, decoration: null };
   const canShare = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
-  const status = elapsed ?? (call.started_by === uid ? "Ringing…" : "Connecting…");
+  const status = elapsed ?? (call.started_by === uid && peopleIds.length === 0 ? "Ringing…" : "Connecting…");
 
   const selfVideo = props.screen ?? (props.camOn ? props.local?.getVideoTracks()[0] ?? null : null);
 
   const controls = (
     <div className="flex flex-wrap items-center justify-center gap-2">
-      <RoundBtn label={props.muted ? "Unmute" : "Mute"} onClick={props.onMute} active={props.muted}>
+      <RoundBtn label={props.muted ? "Unmute" : "Mute"} onClick={props.onMute} active={props.muted} disabled={props.deafened}>
         {props.muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
       </RoundBtn>
       <RoundBtn label={props.deafened ? "Undeafen" : "Deafen"} onClick={props.onDeafen} active={props.deafened}>
@@ -620,7 +657,7 @@ function CallPanel(props: {
     <>
       {/* Remote audio always plays, even when the panel is minimised */}
       {peopleIds.map((id) => (
-        <RemoteAudio key={id} stream={remote[id] ?? null} muted={props.deafened} />
+        <RemoteAudio key={id} stream={remote[id] ?? null} muted={props.deafened} tick={props.tick} />
       ))}
       {minimized ? (
         <div className="fixed bottom-3 right-3 z-50 flex items-center gap-2 rounded-2xl border border-online/50 bg-panel p-2 pl-3 shadow-sun">
@@ -671,7 +708,7 @@ function CallPanel(props: {
             {peopleIds.map((id) => {
               const meta = present[id] ?? { muted: false, cam: false, sharing: false };
               const s = remote[id] ?? null;
-              const v = s?.getVideoTracks().find((t) => t.readyState === "live") ?? null;
+              const v = s?.getVideoTracks().find((t) => t.readyState === "live" && !t.muted) ?? null;
               return (
                 <Tile
                   key={id}
@@ -697,15 +734,21 @@ function CallPanel(props: {
   );
 }
 
-function RemoteAudio({ stream, muted }: { stream: MediaStream | null; muted: boolean }) {
+function RemoteAudio({ stream, muted, tick }: { stream: MediaStream | null; muted: boolean; tick: number }) {
   const ref = useRef<HTMLAudioElement>(null);
+  const [blocked, setBlocked] = useState(false);
+  const play = useCallback(() => {
+    const el = ref.current;
+    if (el && stream && !muted) void el.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
+  }, [stream, muted]);
   useEffect(() => {
-    if (ref.current && stream && ref.current.srcObject !== stream) {
-      ref.current.srcObject = stream;
-      void ref.current.play().catch(() => {});
-    }
-  }, [stream]);
-  return <audio ref={ref} autoPlay muted={muted} className="hidden" />;
+    if (ref.current) ref.current.srcObject = stream;
+    play();
+  }, [stream, play, tick]);
+  return <>
+    <audio ref={ref} autoPlay muted={muted} className="hidden" />
+    {blocked && !muted && <Button className="fixed bottom-20 right-5 z-[60]" onClick={play}><Volume2 /> Enable call audio</Button>}
+  </>;
 }
 
 function Tile({

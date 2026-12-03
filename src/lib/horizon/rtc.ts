@@ -20,33 +20,49 @@ export class PeerLink {
   pc: RTCPeerConnection;
   private makingOffer = false;
   private ignoreOffer = false;
+  private settingRemoteAnswer = false;
   private pending: RTCIceCandidateInit[] = [];
   private readonly polite: boolean;
   private videoSender: RTCRtpSender | null = null;
+  private attachedLocal = false;
+  private videoTrack: MediaStreamTrack | null;
 
   constructor(
     private readonly me: string,
     readonly peer: string,
     private readonly channel: RealtimeChannel,
-    local: MediaStream,
+    private readonly local: MediaStream,
     onStream: (s: MediaStream) => void,
     onState: (s: RTCPeerConnectionState) => void,
   ) {
     this.polite = me > peer;
+    this.videoTrack = local.getVideoTracks()[0] ?? null;
     this.pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    for (const t of local.getTracks()) {
-      const sender = this.pc.addTrack(t, local);
-      if (t.kind === "video") this.videoSender = sender;
+    // Only the initiator allocates tracks before the offer. The answerer reuses
+    // its offered transceivers instead of creating duplicate, silent tracks.
+    if (!this.polite) {
+      for (const t of local.getAudioTracks()) this.pc.addTrack(t, local);
+      const video = local.getVideoTracks()[0];
+      this.videoSender = this.pc.addTransceiver(video ?? "video", { direction: "sendrecv", streams: [local] }).sender;
+      this.attachedLocal = true;
     }
+    const received = new MediaStream();
     this.pc.ontrack = (e) => {
-      const s = e.streams[0] ?? new MediaStream([e.track]);
-      onStream(s);
+      if (!received.getTracks().some((track) => track.id === e.track.id)) received.addTrack(e.track);
+      onStream(received);
+      e.track.onunmute = () => onStream(received);
+      e.track.onmute = () => onStream(received);
+      e.track.onended = () => { received.removeTrack(e.track); onStream(received); };
     };
     this.pc.onicecandidate = (e) => {
       if (e.candidate) this.send({ candidate: e.candidate.toJSON() });
     };
-    this.pc.onconnectionstatechange = () => onState(this.pc.connectionState);
+    this.pc.onconnectionstatechange = () => {
+      onState(this.pc.connectionState);
+      if (this.pc.connectionState === "failed") this.pc.restartIce();
+    };
     this.pc.onnegotiationneeded = async () => {
+      if (this.polite && !this.pc.remoteDescription) return;
       try {
         this.makingOffer = true;
         await this.pc.setLocalDescription();
@@ -67,10 +83,24 @@ export class PeerLink {
     try {
       if (p.description) {
         const d = p.description;
-        const collision = d.type === "offer" && (this.makingOffer || this.pc.signalingState !== "stable");
+        const ready = !this.makingOffer && (this.pc.signalingState === "stable" || this.settingRemoteAnswer);
+        const collision = d.type === "offer" && !ready;
         this.ignoreOffer = !this.polite && collision;
         if (this.ignoreOffer) return;
+        this.settingRemoteAnswer = d.type === "answer";
         await this.pc.setRemoteDescription(d);
+        this.settingRemoteAnswer = false;
+        if (!this.attachedLocal) {
+          for (const track of this.local.getAudioTracks()) this.pc.addTrack(track, this.local);
+          const video = this.pc.getTransceivers().find((t) => t.receiver.track.kind === "video");
+          if (video) {
+            video.direction = "sendrecv";
+            this.videoSender = video.sender;
+            this.videoSender.setStreams(this.local);
+            await this.videoSender.replaceTrack(this.videoTrack);
+          }
+          this.attachedLocal = true;
+        }
         for (const c of this.pending.splice(0)) await this.pc.addIceCandidate(c).catch(() => {});
         if (d.type === "offer") {
           await this.pc.setLocalDescription();
@@ -87,13 +117,17 @@ export class PeerLink {
       }
     } catch (e) {
       console.warn("signal error", e);
+    } finally {
+      this.settingRemoteAnswer = false;
     }
   }
 
   /** Swap (or add) the outgoing video track — used for camera and screen share. */
   async setVideo(track: MediaStreamTrack | null, stream: MediaStream) {
-    if (this.videoSender) await this.videoSender.replaceTrack(track);
-    else if (track) this.videoSender = this.pc.addTrack(track, stream);
+    this.videoTrack = track;
+    if (!this.videoSender) return;
+    this.videoSender.setStreams(stream);
+    await this.videoSender.replaceTrack(track);
   }
 
   close() {
