@@ -8,6 +8,7 @@ import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
 import { errMsg, highestRoleFor, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
 import { findNameplate } from "@/lib/cosmetics";
+import { SERVER_BOTS } from "@/lib/server-settings";
 
 function fmtTime(iso: string) {
   const d = new Date(iso);
@@ -87,29 +88,43 @@ export function ChatView({
         )}
         {list.map((m, i) => {
           const prev = list[i - 1];
+          const bot = m.bot_id ? SERVER_BOTS.find((candidate) => candidate.id === m.bot_id) : undefined;
           const grouped =
-            prev && prev.author_id === m.author_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
-          const role = highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.author_id);
-          const canDelete = m.author_id === uid || canModerate || (target.kind === "channel" && roles.isMod);
+            prev && prev.author_id === m.author_id && prev.bot_id === m.bot_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
+          const role = bot ? null : highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.author_id);
+          const canDelete = (!m.bot_id && m.author_id === uid) || canModerate || (target.kind === "channel" && roles.isMod);
 
           return (
             <div key={m.id} className={cn("group relative flex gap-3 rounded-xl px-2 transition hover:bg-accent/40", grouped ? "py-0.5" : "mt-3 py-1.5")}>
               <div className="w-10 flex-none">
-                {!grouped && (
+                {!grouped && (bot ? (
+                  <span className="grid h-10 w-10 place-items-center rounded-full border border-border bg-sunk text-xl" aria-label={`${bot.name} bot`}>
+                    {bot.emoji}
+                  </span>
+                ) : (
                   <button onClick={() => openProfile(m.author.id)}>
                     <Avatar user={m.author} size={40} />
                   </button>
-                )}
+                ))}
               </div>
               <div className="min-w-0 flex-1">
                 {!grouped && (
                   <div className="flex flex-wrap items-center">
-                    <button onClick={() => openProfile(m.author.id)} className="font-bold hover:underline" style={role ? { color: role.color } : undefined}>
-                      <StyledName style={m.author.name_style}>{m.author.display_name}</StyledName>
-                    </button>
-                    {role && <span className="ml-1.5 rounded-md border border-border px-1.5 py-0.5 text-[9px] font-bold" style={{ color: role.color }}>{role.name}</span>}
-                    <NameTags user={m.author} />
-                    <BadgeIcons user={m.author} />
+                    {bot ? (
+                      <>
+                        <span className="font-bold text-sun">{bot.name}</span>
+                        <span className="ml-1.5 rounded-md bg-primary px-1.5 py-0.5 text-[9px] font-bold text-primary-foreground">BOT</span>
+                      </>
+                    ) : (
+                      <>
+                        <button onClick={() => openProfile(m.author.id)} className="font-bold hover:underline" style={role ? { color: role.color } : undefined}>
+                          <StyledName style={m.author.name_style}>{m.author.display_name}</StyledName>
+                        </button>
+                        {role && <span className="ml-1.5 rounded-md border border-border px-1.5 py-0.5 text-[9px] font-bold" style={{ color: role.color }}>{role.name}</span>}
+                        <NameTags user={m.author} />
+                        <BadgeIcons user={m.author} />
+                      </>
+                    )}
                     <time className="ml-2 text-[11px] text-muted-foreground">{fmtTime(m.created_at)}</time>
                   </div>
                 )}
