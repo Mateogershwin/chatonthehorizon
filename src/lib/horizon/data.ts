@@ -35,14 +35,14 @@ export interface HUser {
   name_style?: string | null;
   hidden_badges?: string[] | null;
   created_at: string;
-  user_badges: { badge: string; expires_at: string | null }[];
+  user_badges: { badge: string; expires_at: string | null; granted_at?: string | null }[];
   tag_server: TagServer | null;
 }
 
 export const PROFILE_SELECT =
-  "id, username, display_name, status, bio, avatar_url, banner_url, decoration, effect, nameplate, frame, presence, server_tag_id, card_material, name_style, hidden_badges, created_at, user_badges(badge, expires_at), tag_server:servers!profiles_server_tag_fk(id, name, tag, icon_emoji, icon_url, is_official)";
+  "id, username, display_name, status, bio, avatar_url, banner_url, decoration, effect, nameplate, frame, presence, server_tag_id, card_material, name_style, hidden_badges, created_at, user_badges(badge, expires_at, granted_at), tag_server:servers!profiles_server_tag_fk(id, name, tag, icon_emoji, icon_url, is_official)";
 
-export const BADGE_ORDER = ["owner", "coowner", "admin", "dev", "staff", "verified_gold", "verified_blue", "glome_king", "glome_master", "bug", "art", "og", "plus", "devmode"];
+export const BADGE_ORDER = ["owner", "coowner", "admin", "dev", "staff", "verified_gold", "verified_blue", "glome_king", "glome_master", "bug", "art", "og", "plus_admin", "plus", "devmode"];
 
 export function activeBadges(u: Pick<HUser, "user_badges">): string[] {
   const now = Date.now();
@@ -52,6 +52,7 @@ export function activeBadges(u: Pick<HUser, "user_badges">): string[] {
   // Gold is a verified PLUS status, not a standalone verification tier.
   return badges
     .filter((badge) => badge !== "verified_gold" || badges.includes("plus"))
+    .filter((badge) => badge !== "plus_admin" || (badges.includes("plus") && badges.includes("admin")))
     .sort((a, b) => BADGE_ORDER.indexOf(a) - BADGE_ORDER.indexOf(b));
 }
 

@@ -50,6 +50,20 @@
       "when": 1796111129589,
       "tag": "0006_verified_badges_and_server_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796410457732,
+      "tag": "0007_add_admin_plus_badge_equip",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796410469700,
+      "tag": "0008_allow_admin_plus_badge",
+      "breakpoints": true
     }
   ]
 }

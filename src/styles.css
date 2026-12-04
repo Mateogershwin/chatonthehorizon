@@ -74,6 +74,7 @@
   --color-badge-dev: var(--badge-dev);
   --color-badge-staff: var(--badge-staff);
   --color-badge-plus: var(--badge-plus);
+  --color-badge-plus-admin: var(--badge-plus-admin);
   --color-badge-coowner: var(--badge-coowner);
   --color-badge-devmode: var(--badge-devmode);
   --color-badge-verified-blue: var(--badge-verified-blue);
@@ -146,6 +147,7 @@
   --badge-dev: oklch(0.78 0.12 230);
   --badge-staff: oklch(0.72 0.13 265);
   --badge-plus: oklch(0.72 0.27 332);
+  --badge-plus-admin: oklch(0.86 0.17 85);
   --badge-coowner: oklch(0.8 0.15 55);
   --badge-devmode: oklch(0.82 0.18 145);
   --badge-verified-blue: oklch(0.7 0.19 240);
@@ -275,6 +277,84 @@
       0 0 14px oklch(0.86 0.15 205 / 0.65),
       inset 0 0 10px oklch(0.7 0.29 332 / 0.4);
   }
+}
+
+/* Faceted HorizonPLUS tenure gems. */
+.plus-badge-emblem {
+  --plus-tier: oklch(0.72 0.27 332);
+  --plus-tier-hi: oklch(0.86 0.15 205);
+  --plus-tier-dark: oklch(0.3 0.12 320);
+  --plus-tier-shine: oklch(0.98 0.02 200);
+  --plus-tier-ink: oklch(0.12 0.02 280);
+  overflow: visible;
+  filter: drop-shadow(0 0 3px var(--plus-tier));
+}
+.plus-tier-bronze {
+  --plus-tier: oklch(0.67 0.12 55);
+  --plus-tier-hi: oklch(0.82 0.15 75);
+  --plus-tier-dark: oklch(0.36 0.08 45);
+  --plus-tier-shine: oklch(0.94 0.08 90);
+  --plus-tier-ink: oklch(0.15 0.03 45);
+}
+.plus-tier-silver {
+  --plus-tier: oklch(0.82 0.03 250);
+  --plus-tier-hi: oklch(0.96 0.01 250);
+  --plus-tier-dark: oklch(0.45 0.03 250);
+  --plus-tier-shine: oklch(0.99 0 0);
+  --plus-tier-ink: oklch(0.18 0.02 250);
+}
+.plus-tier-gold {
+  --plus-tier: oklch(0.84 0.17 85);
+  --plus-tier-hi: oklch(0.95 0.17 105);
+  --plus-tier-dark: oklch(0.48 0.13 60);
+  --plus-tier-shine: oklch(0.99 0.08 110);
+  --plus-tier-ink: oklch(0.2 0.04 60);
+}
+.plus-tier-platinum {
+  --plus-tier: oklch(0.82 0.08 190);
+  --plus-tier-hi: oklch(0.96 0.05 190);
+  --plus-tier-dark: oklch(0.42 0.08 220);
+  --plus-tier-shine: oklch(0.99 0.02 190);
+  --plus-tier-ink: oklch(0.16 0.04 220);
+}
+.plus-tier-diamond {
+  --plus-tier: oklch(0.8 0.12 220);
+  --plus-tier-hi: oklch(0.96 0.06 200);
+  --plus-tier-dark: oklch(0.38 0.13 250);
+  --plus-tier-shine: oklch(0.99 0.02 200);
+  --plus-tier-ink: oklch(0.15 0.05 250);
+}
+.plus-tier-emerald {
+  --plus-tier: oklch(0.72 0.17 155);
+  --plus-tier-hi: oklch(0.88 0.16 165);
+  --plus-tier-dark: oklch(0.3 0.1 160);
+  --plus-tier-shine: oklch(0.96 0.06 155);
+  --plus-tier-ink: oklch(0.12 0.04 160);
+}
+.plus-tier-ruby {
+  --plus-tier: oklch(0.68 0.22 25);
+  --plus-tier-hi: oklch(0.84 0.18 15);
+  --plus-tier-dark: oklch(0.32 0.13 20);
+  --plus-tier-shine: oklch(0.96 0.06 15);
+  --plus-tier-ink: oklch(0.14 0.04 20);
+}
+.plus-tier-opal {
+  --plus-tier: oklch(0.82 0.1 300);
+  --plus-tier-hi: oklch(0.94 0.08 180);
+  --plus-tier-dark: oklch(0.44 0.12 290);
+  --plus-tier-shine: oklch(0.96 0.06 100);
+  --plus-tier-ink: oklch(0.16 0.05 290);
+}
+.plus-tier-admin {
+  --plus-tier: oklch(0.84 0.17 85);
+  --plus-tier-hi: oklch(0.95 0.2 110);
+  --plus-tier-dark: oklch(0.4 0.16 320);
+  --plus-tier-shine: oklch(0.9 0.15 205);
+  --plus-tier-ink: oklch(0.13 0.04 280);
+  animation: hz-plus-admin-gem 2.4s ease-in-out infinite alternate;
+}
+@keyframes hz-plus-admin-gem {
+  to { filter: drop-shadow(0 0 4px var(--plus-tier-hi)) drop-shadow(0 0 8px var(--plus-tier)); }
 }
 
 /* ---------- Avatar decorations ---------- */
