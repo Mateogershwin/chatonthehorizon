@@ -14,6 +14,8 @@ import { ItemPreview, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
 import { catalog, itemInfo, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
+import { PlusBadgeIcon, plusTierFor } from "@/lib/badges";
+import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 
 export const Route = createFileRoute("/_authenticated/app/shop")({
   head: () => ({ meta: [
@@ -174,10 +176,11 @@ function PlusTab({ onGift }: { onGift: () => void }) {
   }
 
   return (
-    <div className="max-w-xl rounded-3xl border border-plus-pink bg-sunk p-6 shadow-plus">
+    <div className="max-w-3xl space-y-6">
+    <section className="border-b border-border pb-6">
       <div className="flex items-center gap-4">
         <div className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-plus">
-          <Sparkles className="h-8 w-8 text-background" />
+          <PlusBadgeIcon className="h-10 w-10" tier={plusTierFor(plus?.granted_at)} />
         </div>
         <div>
           <h2 className="flex items-center text-2xl font-extrabold">
@@ -213,6 +216,8 @@ function PlusTab({ onGift }: { onGift: () => void }) {
       {active && plus?.expires_at && !isOwner && (
         <p className="mt-3 text-sm text-muted-foreground">Active until {new Date(plus.expires_at).toLocaleDateString()}</p>
       )}
+    </section>
+    <PlusMembershipBadges />
     </div>
   );
 }

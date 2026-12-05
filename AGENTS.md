@@ -37,3 +37,4 @@ use the editor.
 - App screens live under `src/routes/_authenticated/app*` and share the `HorizonProvider` context (current user, roles, live presence, profile dialog).
 - Server settings reuse shared role and bot managers; bot toggles call the existing permission-checked RPC, and public listings use the server's discoverable field so Discovery reads persisted visibility.
 - Call media requests microphone and camera separately and reserves a video transceiver in voice calls, so camera denial cannot block voice and later camera toggles reuse the connection.
+- Resolve membership badge artwork through badgeForUser and share the PLUS tier/equip panel across shop and settings; Admin PLUS equipping must use the permission-checked RPC so browser edits cannot grant it.

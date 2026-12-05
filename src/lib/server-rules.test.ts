@@ -7,6 +7,16 @@ const user = (badges: string[]): Pick<HUser, "user_badges"> => ({
 });
 
 describe("verified badges", () => {
+  it("only displays Admin PLUS for admins with active HorizonPLUS", () => {
+    expect(activeBadges(user(["plus_admin", "plus"]))).not.toContain("plus_admin");
+    expect(activeBadges(user(["plus_admin", "admin"]))).not.toContain("plus_admin");
+    expect(activeBadges(user(["plus_admin", "admin", "plus"]))).toContain("plus_admin");
+    expect(activeBadges({ user_badges: [
+      { badge: "plus_admin", expires_at: null },
+      { badge: "admin", expires_at: null },
+      { badge: "plus", expires_at: "2020-01-01T00:00:00.000Z" },
+    ] })).not.toContain("plus_admin");
+  });
   it("shows Blue Verified as an independent identity badge", () => {
     expect(activeBadges(user(["verified_blue"]))).toContain("verified_blue");
   });

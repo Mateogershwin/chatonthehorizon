@@ -10,7 +10,7 @@ import {
   seeded,
   type Decoration,
 } from "@/lib/cosmetics";
-import { findBadge } from "@/lib/badges";
+import { badgeForUser, findBadge } from "@/lib/badges";
 import { activeBadges, type HUser, type Presence, type TagServer } from "@/lib/horizon/data";
 
 // ---------- Brand ----------
@@ -515,7 +515,8 @@ export function NameTags({ user }: { user: HUser }) {
       {badges.includes("plus") && <PlusTag />}
       {(["verified_gold", "verified_blue"] as const).map((id) => {
         if (!badges.includes(id)) return null;
-        const badge = findBadge(id)!;
+        const badge = findBadge(id);
+        if (!badge) return null;
         return (
           <span key={id} title={badge.description} className={cn("ml-1 inline-flex align-[-3px]", badge.colorClass)}>
             {badge.icon("h-[18px] w-[18px]")}
@@ -527,7 +528,10 @@ export function NameTags({ user }: { user: HUser }) {
   );
 }
 
-const shownBadges = (user: HUser) => activeBadges(user).filter((b) => !user.hidden_badges?.includes(b));
+const shownBadges = (user: HUser) => {
+  const badges = activeBadges(user).filter((b) => !user.hidden_badges?.includes(b));
+  return badges.filter((b) => b !== "plus" || !badges.includes("plus_admin"));
+};
 
 export function BadgeIcons({ user, className }: { user: HUser; className?: string }) {
   const badges = shownBadges(user);
@@ -535,7 +539,7 @@ export function BadgeIcons({ user, className }: { user: HUser; className?: strin
   return (
     <span className={cn("ml-1.5 inline-flex items-center gap-0.5 align-[-3px]", className)}>
       {badges.map((id) => {
-        const b = findBadge(id);
+        const b = badgeForUser(id, user);
         if (!b || b.hidden || id === "verified_blue" || id === "verified_gold") return null;
         return (
           <span key={id} title={b.name} className={b.colorClass}>
@@ -553,7 +557,7 @@ export function BadgeList({ user }: { user: HUser }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {badges.map((id) => {
-        const b = findBadge(id);
+        const b = badgeForUser(id, user);
         if (!b || b.hidden) return null;
         return (
           <span

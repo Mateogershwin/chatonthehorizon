@@ -898,6 +898,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .plus-tier-admin,
   .hz-name-sunsetgold,
   .hz-name-darkmatter,
   .hz-name-iridescent {

@@ -16,6 +16,7 @@ import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HUser } from "@/lib/horizon/data";
 import { canUseItem, catalog, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
+import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 
 export const Route = createFileRoute("/_authenticated/app/settings")({
   head: () => ({ meta: [
@@ -120,8 +121,10 @@ function SettingsPage() {
               </>
             )}
             {tab === "badges" && (
+              <div className="space-y-6">
+              <PlusMembershipBadges />
               <div className="grid gap-2 sm:grid-cols-2">
-                {BADGES.map((b) => {
+                {BADGES.filter((b) => b.id !== "plus" && b.id !== "plus_admin").map((b) => {
                   const has = activeBadges(me).includes(b.id);
                   return (
                     <div key={b.id} className={cn("flex items-start gap-3 rounded-2xl bg-sunk p-4", !has && "opacity-50")}>
@@ -133,6 +136,7 @@ function SettingsPage() {
                     </div>
                   );
                 })}
+              </div>
               </div>
             )}
             {tab === "account" && <AccountTab />}
