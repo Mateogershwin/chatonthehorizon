@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plusTierFor } from "./badges";
+import { badgeForUser, equippedPlusTier, PLUS_BASE_TIER, PLUS_TIERS, plusTierFor } from "./badges";
 
 const granted = "2026-01-15T12:00:00.000Z";
 const at = (date: string) => new Date(`${date}T12:00:00.000Z`);
@@ -31,5 +31,16 @@ describe("HorizonPLUS tenure badges", () => {
   });
   it("unlocks Opal at five years", () => {
     expect(plusTierFor(granted, at("2031-01-15")).id).toBe("opal");
+  });
+});
+
+describe("owner PLUS selection", () => {
+  it.each([PLUS_BASE_TIER, ...PLUS_TIERS])("equips $name without waiting for tenure", (tier) => {
+    const user = { user_badges: [{ badge: "plus", expires_at: null, granted_at: granted, plus_tier: tier.id }] };
+    expect(equippedPlusTier(user, at("2026-01-16")).id).toBe(tier.id);
+    expect(badgeForUser("plus", user)?.name).toBe(tier.months ? `HorizonPLUS ${tier.name}` : "HorizonPLUS");
+  });
+  it("keeps automatic milestones when no selection is saved", () => {
+    expect(equippedPlusTier({ user_badges: [{ badge: "plus", expires_at: null, granted_at: granted }] }, at("2026-04-15")).id).toBe("silver");
   });
 });

@@ -56,6 +56,11 @@ export function nextPlusTier(grantedAt: string | null | undefined, now = new Dat
   return PLUS_TIERS.find((tier) => tier.months > current.months) ?? null;
 }
 
+export function equippedPlusTier(user: Pick<HUser, "user_badges">, now = new Date()): PlusTier {
+  const plus = user.user_badges.find((badge) => badge.badge === "plus");
+  return [PLUS_BASE_TIER, ...PLUS_TIERS].find((tier) => tier.id === plus?.plus_tier) ?? plusTierFor(plus?.granted_at, now);
+}
+
 /** A faceted Horizon gem, rather than the old generic sparkle/star icon. */
 export function PlusBadgeIcon({ className, tier = PLUS_BASE_TIER, admin = false }: { className?: string | undefined; tier?: PlusTier | undefined; admin?: boolean | undefined }) {
   return (
@@ -111,7 +116,7 @@ export function badgeForUser(id: string, user: Pick<HUser, "user_badges">): Badg
   const badge = findBadge(id);
   if (!badge || (id !== "plus" && id !== "plus_admin")) return badge;
   const admin = id === "plus_admin";
-  const tier = plusTierFor(user.user_badges.find((b) => b.badge === "plus")?.granted_at);
+  const tier = equippedPlusTier(user);
   return {
     ...badge,
     name: admin ? "Admin HorizonPLUS" : tier.months ? `HorizonPLUS ${tier.name}` : "HorizonPLUS",

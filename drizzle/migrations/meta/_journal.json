@@ -64,6 +64,20 @@
       "when": 1796410469700,
       "tag": "0008_allow_admin_plus_badge",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796544800590,
+      "tag": "0009_owner_plus_selection_and_badge_protection",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796544861555,
+      "tag": "0010_owner_plus_automatic_selection",
+      "breakpoints": true
     }
   ]
 }

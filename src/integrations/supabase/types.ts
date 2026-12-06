@@ -809,6 +809,7 @@ export type Database = {
           badge: string
           expires_at: string | null
           granted_at: string
+          plus_tier: string | null
           user_id: string
         }
         ComputedFields: never
@@ -816,12 +817,14 @@ export type Database = {
           badge: string
           expires_at?: string | null
           granted_at?: string
+          plus_tier?: string | null
           user_id: string
         }
         Update: {
           badge?: string
           expires_at?: string | null
           granted_at?: string
+          plus_tier?: string | null
           user_id?: string
         }
         Relationships: [
@@ -1072,6 +1075,7 @@ export type Database = {
       server_boost_count: { Args: { _server: string }; Returns: number }
       server_boost_level: { Args: { _server: string }; Returns: number }
       set_admin_plus_badge: { Args: { _on: boolean }; Returns: undefined }
+      set_owner_plus_tier: { Args: { _tier: string }; Returns: undefined }
       set_server_bot: {
         Args: { _bot: string; _on: boolean; _server: string }
         Returns: undefined

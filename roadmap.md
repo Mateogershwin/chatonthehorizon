@@ -1,5 +1,7 @@
 # Horizon roadmap
 
+- [ ] Owner can equip every PLUS tier and only remove their own protected badges
+
 - [ ] Fix calling, microphone, camera, and verify media controls
 
 - [ ] Dev mode + co-owner = owner powers; admins can give anything (all badges, Glomes, cosmetics); owner-powered can give co-owner/dev mode/admin

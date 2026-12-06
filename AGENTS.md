@@ -38,3 +38,4 @@ use the editor.
 - Server settings reuse shared role and bot managers; bot toggles call the existing permission-checked RPC, and public listings use the server's discoverable field so Discovery reads persisted visibility.
 - Call media requests microphone and camera separately and reserves a video transceiver in voice calls, so camera denial cannot block voice and later camera toggles reuse the connection.
 - Resolve membership badge artwork through badgeForUser and share the PLUS tier/equip panel across shop and settings; Admin PLUS equipping must use the permission-checked RPC so browser edits cannot grant it.
+- Store owner PLUS artwork selection on the PLUS badge through an owner-only RPC, and enforce owner badge removal protection with a table trigger as well as admin RPC checks; all badge writers must respect the same boundary.

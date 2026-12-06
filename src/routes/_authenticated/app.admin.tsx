@@ -13,6 +13,7 @@ import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, PROFILE_SELECT, type HUser } from "@/lib/horizon/data";
 import { findBadge, GRANTABLE_BADGES, POWER_BADGES } from "@/lib/badges";
 import { ReviewQueue } from "@/components/horizon/badge-submissions";
+import { canChangeMemberBadge } from "@/lib/badge-permissions";
 
 export const Route = createFileRoute("/_authenticated/app/admin")({
   head: () => ({ meta: [
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/app/admin")({
 });
 
 function AdminPage() {
-  const { isAdmin, isOwner, openProfile } = useHorizon();
+  const { uid, isAdmin, isOwner, roles, openProfile } = useHorizon();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [gUser, setGUser] = useState("");
@@ -64,6 +65,9 @@ function AdminPage() {
     qc.invalidateQueries({ queryKey: ["admin-users"] });
     qc.invalidateQueries({ queryKey: ["user", u.id] });
     qc.invalidateQueries({ queryKey: ["profile", u.id] });
+    qc.invalidateQueries({ queryKey: ["roles", u.id] });
+    qc.invalidateQueries({ queryKey: ["messages"] });
+    qc.invalidateQueries({ queryKey: ["server"] });
   }
 
   async function give() {
@@ -117,17 +121,23 @@ function AdminPage() {
                       </div>
                     </button>
                     <div className="flex flex-1 flex-wrap gap-1.5">
-                      {has.includes("owner") && (
+                      {has.includes("owner") && !(roles.isTrueOwner && u.id === uid) && (
                         <span className="inline-flex items-center gap-1 rounded-lg border border-badge-owner/50 px-2 py-1 text-xs font-semibold">
-                          <span className="text-badge-owner">{findBadge("owner")!.icon("h-3.5 w-3.5")}</span> OWNER
+                          <span className="text-badge-owner">{findBadge("owner")?.icon("h-3.5 w-3.5")}</span> OWNER
                         </span>
                       )}
-                      {[...(isOwner ? POWER_BADGES : []), ...GRANTABLE_BADGES].map((id) => {
-                        const b = findBadge(id)!;
+                      {[...(roles.isTrueOwner && u.id === uid ? ["owner", "glome_master", "glome_king", "plus_admin"] : []), ...(isOwner ? POWER_BADGES : []), ...GRANTABLE_BADGES].map((id) => {
+                        const b = findBadge(id);
+                        if (!b) return null;
                         const on = has.includes(id);
+                        const allowed = canChangeMemberBadge({ id: uid, isTrueOwner: roles.isTrueOwner }, { id: u.id, badges: has }, id);
                         return (
-                          <button
+                          <Button
                             key={id}
+                            variant="ghost"
+                            size="sm"
+                            disabled={!allowed}
+                            title={allowed ? `${on ? "Remove" : "Give"} ${b.name}` : "Only the owner can change their own badges"}
                             onClick={() => toggle(u, id, on)}
                             className={cn(
                               "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition",
@@ -136,7 +146,7 @@ function AdminPage() {
                           >
                             <span className={b.colorClass}>{b.icon("h-3.5 w-3.5")}</span>
                             {b.name}
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>
