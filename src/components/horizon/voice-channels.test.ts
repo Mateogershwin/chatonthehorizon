@@ -5,12 +5,12 @@ describe("voice roster", () => {
   it("reads the latest presence entry per person and skips people not in voice", () => {
     const roster = parseRoster({
       a: [{ channelId: "old" }, { channelId: "lounge", muted: true }],
-      b: [{ channelId: "lounge", deafened: true }],
+      b: [{ channelId: "lounge", deafened: true, cam: true }],
       c: [{}],
     });
     expect(roster).toEqual({
-      a: { channelId: "lounge", muted: true, deafened: false },
-      b: { channelId: "lounge", muted: false, deafened: true },
+      a: { channelId: "lounge", muted: true, deafened: false, cam: false },
+      b: { channelId: "lounge", muted: false, deafened: true, cam: true },
     });
   });
 

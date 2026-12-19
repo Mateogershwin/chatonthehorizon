@@ -1,11 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Hash } from "lucide-react";
+import { Hash, Volume2 } from "lucide-react";
 import { MainPanel, TopBar } from "@/components/horizon/shell";
 import { ChatView, MemberList } from "@/components/horizon/chat-view";
 import { useHorizon } from "@/components/horizon/app-context";
 import { serverHasPermission, useServer } from "@/lib/horizon/data";
 import { useCustomBots } from "@/lib/custom-bots";
 import { ForumView } from "@/components/horizon/forum-view";
+import { VoiceRoom } from "@/components/horizon/voice-channels";
+import { Avatar } from "@/components/horizon/cosmetics";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId/$channelId")({
   head: () => ({ meta: [
@@ -38,7 +40,26 @@ function ChannelPage() {
   return (
     <>
       <MainPanel>
-        {channel?.kind === "forum" ? (
+        {channel?.kind === "voice" && s ? (
+          <>
+            <TopBar>
+              <Volume2 className="h-5 w-5 text-muted-foreground" />
+              <span className="font-display font-bold">{channel.name}</span>
+            </TopBar>
+            <VoiceRoom
+              key={channelId}
+              target={{ serverId, channelId, name: `${channel.name} / ${s.name}` }}
+              people={(id) => {
+                const user = data?.members.find((u) => u.id === id);
+                return {
+                  id,
+                  name: user?.display_name ?? "Someone",
+                  avatar: user ? <Avatar user={user} size={72} /> : <span className="h-[72px] w-[72px] rounded-full bg-panel" />,
+                };
+              }}
+            />
+          </>
+        ) : channel?.kind === "forum" ? (
           <ForumView
             key={channelId}
             channel={channel}

@@ -2,7 +2,7 @@ import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tansta
 import { MentionBadge } from "@/components/horizon/mention-badge";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Copy, Hash, LogOut, MicOff, HeadphoneOff, MessagesSquare, Plus, Rocket, Settings, Sparkles, Trash2, Volume2 } from "lucide-react";
+import { ChevronDown, Copy, Hash, LogOut, MicOff, HeadphoneOff, MessagesSquare, Plus, Rocket, Settings, Sparkles, Trash2, Video, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -45,6 +45,7 @@ function ServerLayout() {
   const [newChannel, setNewChannel] = useState<{ name: string; kind: ChannelKind } | null>(null);
   const qc = useQueryClient();
   const voice = useVoice();
+  const navigate = useNavigate();
   const roster = useVoiceRoster(serverId);
 
   if (server.isLoading) {
@@ -173,7 +174,10 @@ function ServerLayout() {
               people={membersIn(roster, c.id)}
               members={server.data?.members ?? []}
               joined={voice.current?.channelId === c.id}
-              onJoin={() => void voice.join({ serverId, channelId: c.id, name: `${c.name} / ${s.name}` })}
+              onJoin={() => {
+                navigate({ to: "/app/server/$serverId/$channelId", params: { serverId, channelId: c.id } });
+                void voice.join({ serverId, channelId: c.id, name: `${c.name} / ${s.name}` });
+              }}
             />
           ))}
           {newChannel?.kind === "voice" && <NewChannelInput value={newChannel.name} onChange={(name) => setNewChannel({ name, kind: "voice" })} onAdd={addChannel} onCancel={() => setNewChannel(null)} />}
@@ -225,7 +229,7 @@ function NewChannelInput({ value, onChange, onAdd, onCancel }: { value: string; 
 
 function VoiceChannelRow({ channel, people, members, joined, onJoin }: {
   channel: ChannelRow;
-  people: [string, { muted: boolean; deafened: boolean }][];
+  people: [string, { muted: boolean; deafened: boolean; cam: boolean }][];
   members: HUser[];
   joined: boolean;
   onJoin: () => void;
@@ -254,6 +258,7 @@ function VoiceChannelRow({ channel, people, members, joined, onJoin }: {
               <div key={id} className="flex items-center gap-2 py-0.5 text-xs text-muted-foreground">
                 {user ? <Avatar user={user} size={20} /> : <span className="h-5 w-5 rounded-full bg-sunk" />}
                 <span className="min-w-0 flex-1 truncate">{user?.display_name ?? "Someone"}</span>
+                {m.cam && <Video className="h-3.5 w-3.5 text-emerald-400" aria-label="Camera on" />}
                 {m.deafened ? <HeadphoneOff className="h-3.5 w-3.5 text-destructive" aria-label="Deafened" /> : m.muted && <MicOff className="h-3.5 w-3.5 text-destructive" aria-label="Muted" />}
               </div>
             );
