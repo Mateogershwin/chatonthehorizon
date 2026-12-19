@@ -12,3 +12,7 @@ when someone wears one, and takes an item off everyone if it is later taken down
 
 `app_themes.sql` lets each person's app theme (Settings > Theme) follow them to every device.
 Before it is run, themes are remembered on each device only.
+
+`custom_bots.sql` lets server owners (and anyone with Manage Bots) make their own bots with `!commands`
+and reply templates, from Server settings > Bots. Replies are plain text with placeholders such as `{user}`
+and `{pick:a|b}`; nothing users write is run as code. Safe to run more than once.

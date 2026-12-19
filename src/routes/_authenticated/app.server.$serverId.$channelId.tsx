@@ -4,6 +4,7 @@ import { MainPanel, TopBar } from "@/components/horizon/shell";
 import { ChatView, MemberList } from "@/components/horizon/chat-view";
 import { useHorizon } from "@/components/horizon/app-context";
 import { serverHasPermission, useServer } from "@/lib/horizon/data";
+import { useCustomBots } from "@/lib/custom-bots";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId/$channelId")({
   head: () => ({ meta: [
@@ -28,6 +29,7 @@ function ChannelPage() {
   const { serverId, channelId } = Route.useParams();
   const { uid } = useHorizon();
   const server = useServer(serverId);
+  const customBots = useCustomBots(serverId);
   const data = server.data;
   const channel = data?.channels.find((c) => c.id === channelId);
   const s = data?.server;
@@ -50,6 +52,7 @@ function ChannelPage() {
             canModerate={data ? serverHasPermission(data, uid, "manage_messages") : false}
             serverRoles={data?.roles ?? []}
             roleAssignments={data?.assignments ?? []}
+            customBots={customBots.data?.bots ?? []}
             members={data?.members ?? []}
             empty={
               <div>
