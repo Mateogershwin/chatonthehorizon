@@ -62,7 +62,8 @@ export function ChatView({
   const [file, setFile] = useState<File | null>(null);
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
-  const mentionKey: MentionKey = `${target.kind}:${target.id}`;
+  // A forum post's mentions count toward its forum channel.
+  const mentionKey: MentionKey = target.kind === "post" ? `channel:${target.channelId}` : `${target.kind}:${target.id}`;
 
   // While this chat is open, mentions here count as read.
   useEffect(() => {
@@ -116,7 +117,10 @@ export function ChatView({
     const content = text.trim();
     if ((!content && !file) || sending) return;
     setSending(true);
-    const row = target.kind === "channel" ? { channel_id: target.id } : { conversation_id: target.id };
+    const row =
+      target.kind === "channel" ? { channel_id: target.id }
+      : target.kind === "post" ? { channel_id: target.channelId, post_id: target.id }
+      : { conversation_id: target.id };
     let att = {};
     if (file) {
       try {
@@ -154,7 +158,7 @@ export function ChatView({
           const grouped =
             prev && prev.author_id === m.author_id && prev.bot_id === m.bot_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
           const role = bot ? null : highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.author_id);
-          const canDelete = (!m.bot_id && m.author_id === uid) || canModerate || (target.kind === "channel" && roles.isMod);
+          const canDelete = (!m.bot_id && m.author_id === uid) || canModerate || (target.kind !== "conversation" && roles.isMod);
           const pingsMe = !!m.content && mentionsUser(m.content, me.username);
 
           return (

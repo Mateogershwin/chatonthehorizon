@@ -2,7 +2,7 @@ import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tansta
 import { MentionBadge } from "@/components/horizon/mention-badge";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Copy, Hash, LogOut, Plus, Rocket, Settings, Sparkles, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Hash, LogOut, MessagesSquare, Plus, Rocket, Settings, Sparkles, Trash2, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -13,7 +13,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { MainPanel, SideColumn, TopBar } from "@/components/horizon/shell";
 import { ServerIcon } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
-import { BOOST_LEVELS, BOOST_PRICE, boostLevel, errMsg, serverHasPermission, uploadImage, useServer, useWallet } from "@/lib/horizon/data";
+import { BOOST_LEVELS, BOOST_PRICE, boostLevel, errMsg, serverHasPermission, uploadImage, useServer, useWallet, type ChannelKind, type ChannelRow } from "@/lib/horizon/data";
+import { isForumSetupMissing } from "@/lib/horizon/forum";
 import { ServerRolesManager } from "@/components/horizon/server-roles";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,7 +41,7 @@ function ServerLayout() {
   const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [boostOpen, setBoostOpen] = useState(false);
-  const [newChannel, setNewChannel] = useState<string | null>(null);
+  const [newChannel, setNewChannel] = useState<{ name: string; kind: ChannelKind } | null>(null);
   const qc = useQueryClient();
 
   if (server.isLoading) {
@@ -69,10 +70,15 @@ function ServerLayout() {
   const lvl = boostLevel(count);
 
   async function addChannel() {
-    const name = (newChannel ?? "").trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 32);
+    if (!newChannel) return;
+    const { kind } = newChannel;
+    const name = newChannel.name.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 32);
     if (!name) { setNewChannel(null); return; }
-    const { error } = await supabase.from("channels").insert({ server_id: serverId, name, position: channels.length });
-    if (error) { toast.error(errMsg(error)); return; }
+    const { error } = await supabase.from("channels").insert({ server_id: serverId, name, position: channels.length, kind });
+    if (error) {
+      toast.error(kind === "forum" && isForumSetupMissing(error) ? "Forums need their database update first (forum_channels.sql)." : errMsg(error));
+      return;
+    }
     setNewChannel(null);
     qc.invalidateQueries({ queryKey: ["server", serverId] });
   }
@@ -109,56 +115,107 @@ function ServerLayout() {
           </div>
         }
       >
-        <div className="flex items-center justify-between px-3 pb-1 pt-2 text-[11px] font-bold tracking-wider text-muted-foreground">
-          TEXT CHANNELS
-          {canManageChannels && (
-            <button onClick={() => setNewChannel("")} title="Create channel" className="rounded p-0.5 hover:bg-accent hover:text-foreground">
-              <Plus className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-        <div className="space-y-0.5">
-          {channels.map((c) => {
-            const active = location.pathname === `/app/server/${serverId}/${c.id}`;
-            return (
-              <Link
-                key={c.id}
-                to="/app/server/$serverId/$channelId"
-                params={{ serverId, channelId: c.id }}
-                className={cn(
-                  "flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium transition",
-                  active ? "bg-gradient-active text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                )}
-              >
-                <Hash className="h-4 w-4 opacity-70" />
-                <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                <MentionBadge mentionKey={`channel:${c.id}`} />
-              </Link>
-            );
-          })}
-          {newChannel !== null && (
-            <div className="flex gap-1 px-1 pt-1">
-              <Input
-                autoFocus
-                value={newChannel}
-                onChange={(e) => setNewChannel(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") addChannel();
-                  if (e.key === "Escape") setNewChannel(null);
-                }}
-                placeholder="new-channel"
-                className="h-8"
-              />
-              <Button size="sm" onClick={addChannel}>
-                Add
-              </Button>
-            </div>
-          )}
-        </div>
+        <ChannelSection
+          title="TEXT CHANNELS"
+          icon={Hash}
+          channels={channels.filter((c) => c.kind !== "forum")}
+          serverId={serverId}
+          pathname={location.pathname}
+          canCreate={canManageChannels}
+          creating={newChannel?.kind === "text" ? newChannel.name : null}
+          onStartCreate={() => setNewChannel({ name: "", kind: "text" })}
+          onChangeName={(name) => setNewChannel({ name, kind: "text" })}
+          onCreate={addChannel}
+          onCancel={() => setNewChannel(null)}
+        />
+        <ChannelSection
+          title="FORUMS"
+          icon={MessagesSquare}
+          channels={channels.filter((c) => c.kind === "forum")}
+          serverId={serverId}
+          pathname={location.pathname}
+          canCreate={canManageChannels}
+          creating={newChannel?.kind === "forum" ? newChannel.name : null}
+          onStartCreate={() => setNewChannel({ name: "", kind: "forum" })}
+          onChangeName={(name) => setNewChannel({ name, kind: "forum" })}
+          onCreate={addChannel}
+          onCancel={() => setNewChannel(null)}
+          placeholder="new-forum"
+        />
       </SideColumn>
       <Outlet />
       <ServerSettings key={`${serverId}-${settingsOpen}`} open={settingsOpen} onOpenChange={setSettingsOpen} onOpenBoost={() => setBoostOpen(true)} serverId={serverId} />
       <ServerBoostModal open={boostOpen} onOpenChange={setBoostOpen} serverId={serverId} />
+    </>
+  );
+}
+
+function ChannelSection({
+  title, icon: Icon, channels, serverId, pathname, canCreate, creating, onStartCreate, onChangeName, onCreate, onCancel, placeholder = "new-channel",
+}: {
+  title: string;
+  icon: LucideIcon;
+  channels: ChannelRow[];
+  serverId: string;
+  pathname: string;
+  canCreate: boolean;
+  /** The name being typed for a new channel in this section, or null when not creating one. */
+  creating: string | null;
+  onStartCreate: () => void;
+  onChangeName: (name: string) => void;
+  onCreate: () => void;
+  onCancel: () => void;
+  placeholder?: string;
+}) {
+  if (!channels.length && !canCreate) return null;
+  return (
+    <>
+      <div className="flex items-center justify-between px-3 pb-1 pt-2 text-[11px] font-bold tracking-wider text-muted-foreground">
+        {title}
+        {canCreate && (
+          <button onClick={onStartCreate} title={`Create ${title === "FORUMS" ? "forum" : "channel"}`} className="rounded p-0.5 hover:bg-accent hover:text-foreground">
+            <Plus className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      <div className="space-y-0.5">
+        {channels.map((c) => {
+          const active = pathname === `/app/server/${serverId}/${c.id}`;
+          return (
+            <Link
+              key={c.id}
+              to="/app/server/$serverId/$channelId"
+              params={{ serverId, channelId: c.id }}
+              className={cn(
+                "flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium transition",
+                active ? "bg-gradient-active text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              <Icon className="h-4 w-4 opacity-70" />
+              <span className="min-w-0 flex-1 truncate">{c.name}</span>
+              <MentionBadge mentionKey={`channel:${c.id}`} />
+            </Link>
+          );
+        })}
+        {creating !== null && (
+          <div className="flex gap-1 px-1 pt-1">
+            <Input
+              autoFocus
+              value={creating}
+              onChange={(e) => onChangeName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") onCreate();
+                if (e.key === "Escape") onCancel();
+              }}
+              placeholder={placeholder}
+              className="h-8"
+            />
+            <Button size="sm" onClick={onCreate}>
+              Add
+            </Button>
+          </div>
+        )}
+      </div>
     </>
   );
 }
@@ -417,7 +474,7 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
             </> : <div><h3 className="font-bold">{s.name}</h3><p className="mt-2 text-sm text-muted-foreground">{s.description || "No description"}</p><p className="mt-2 text-xs text-muted-foreground">{s.discoverable ? "Public server" : "Invite only"}</p></div>}
             {data.invite && <div className="flex items-center gap-3 border-t border-border pt-4"><div className="min-w-0 flex-1"><Label>Invite code</Label><code className="mt-1 block break-all text-lg font-bold text-sun">{data.invite}</code></div><Button size="sm" variant="panel" onClick={() => { navigator.clipboard.writeText(data.invite ?? ""); toast.success("Invite code copied"); }}><Copy /> Copy</Button></div>}
             <Button variant="panel" onClick={() => { onOpenChange(false); onOpenBoost(); }}><Rocket /> Server Boosting</Button>
-            {canManageChannels && <section className="border-t border-border pt-4"><h3 className="mb-2 text-sm font-bold">Channels</h3>{data.channels.map((channel) => <div key={channel.id} className="flex items-center gap-2 py-1"><Hash className="h-4 w-4 text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm">{channel.name}</span><Button size="icon" variant="ghost" aria-label={`Delete ${channel.name}`} onClick={() => deleteChannel(channel.id)}><Trash2 className="h-4 w-4" /></Button></div>)}</section>}
+            {canManageChannels && <section className="border-t border-border pt-4"><h3 className="mb-2 text-sm font-bold">Channels</h3>{data.channels.map((channel) => <div key={channel.id} className="flex items-center gap-2 py-1">{channel.kind === "forum" ? <MessagesSquare className="h-4 w-4 text-muted-foreground" /> : <Hash className="h-4 w-4 text-muted-foreground" />}<span className="min-w-0 flex-1 truncate text-sm">{channel.name}</span><Button size="icon" variant="ghost" aria-label={`Delete ${channel.name}`} onClick={() => deleteChannel(channel.id)}><Trash2 className="h-4 w-4" /></Button></div>)}</section>}
             {!s.is_official && <div className="border-t border-border pt-4">{isOwner ? <Button variant="destructive" onClick={del}><Trash2 /> Delete server</Button> : <Button variant="destructive" onClick={leave}><LogOut /> Leave server</Button>}</div>}
           </TabsContent>
           <TabsContent value="emojis" className="space-y-4 pt-3">

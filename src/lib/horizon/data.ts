@@ -227,11 +227,14 @@ export function useMyServers(uid: string) {
   });
 }
 
+export type ChannelKind = "text" | "voice" | "forum";
+
 export interface ChannelRow {
   id: string;
   name: string;
   position: number;
   server_id: string;
+  kind: ChannelKind;
 }
 
 export type ServerPermission = "administrator" | "manage_server" | "manage_channels" | "manage_roles" | "manage_messages" | "kick_members" | "manage_bots";
@@ -300,7 +303,7 @@ export function useServer(serverId: string) {
           .select("id, name, tag, icon_emoji, icon_url, is_official, owner_id, banner_url, description, discoverable")
           .eq("id", serverId)
           .single(),
-        supabase.from("channels").select("id, name, position, server_id").eq("server_id", serverId).order("position").order("created_at"),
+        supabase.from("channels").select("id, name, position, server_id, kind").eq("server_id", serverId).order("position").order("created_at"),
         supabase.from("server_members").select(`user_id, profile:profiles!server_members_user_id_fkey(${PROFILE_SELECT})`).eq("server_id", serverId),
         supabase.from("server_invites").select("code").eq("server_id", serverId).maybeSingle(),
         supabase.from("server_boosts").select("user_id, expires_at").eq("server_id", serverId).gt("expires_at", new Date().toISOString()),
@@ -391,11 +394,14 @@ export interface MessageRow {
   author: HUser;
 }
 
-export type ChatTarget = { kind: "channel" | "conversation"; id: string };
+/** Where messages are read and sent: a text channel, a DM/group, or one post inside a forum channel. */
+export type ChatTarget =
+  | { kind: "channel" | "conversation"; id: string }
+  | { kind: "post"; id: string; channelId: string };
 
 export function useMessages(target: ChatTarget) {
   const qc = useQueryClient();
-  const col = target.kind === "channel" ? "channel_id" : "conversation_id";
+  const col = target.kind === "channel" ? "channel_id" : target.kind === "post" ? "post_id" : "conversation_id";
   const key = ["messages", target.kind, target.id];
 
   useEffect(() => {

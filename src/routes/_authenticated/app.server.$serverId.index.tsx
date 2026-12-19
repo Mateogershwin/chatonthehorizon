@@ -19,7 +19,7 @@ function ServerIndex() {
   const { serverId } = Route.useParams();
   const server = useServer(serverId);
   const navigate = useNavigate();
-  const first = server.data?.channels[0]?.id;
+  const first = (server.data?.channels.find((c) => c.kind === "text") ?? server.data?.channels.find((c) => c.kind === "forum"))?.id;
 
   useEffect(() => {
     if (first) navigate({ to: "/app/server/$serverId/$channelId", params: { serverId, channelId: first }, replace: true });
