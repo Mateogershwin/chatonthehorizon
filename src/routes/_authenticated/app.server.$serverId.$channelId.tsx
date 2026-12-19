@@ -5,6 +5,7 @@ import { ChatView, MemberList } from "@/components/horizon/chat-view";
 import { useHorizon } from "@/components/horizon/app-context";
 import { serverHasPermission, useServer } from "@/lib/horizon/data";
 import { useCustomBots } from "@/lib/custom-bots";
+import { ForumView } from "@/components/horizon/forum-view";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId/$channelId")({
   head: () => ({ meta: [
@@ -37,6 +38,17 @@ function ChannelPage() {
   return (
     <>
       <MainPanel>
+        {channel?.kind === "forum" ? (
+          <ForumView
+            key={channelId}
+            channel={channel}
+            canModerate={data ? serverHasPermission(data, uid, "manage_messages") : false}
+            serverRoles={data?.roles ?? []}
+            roleAssignments={data?.assignments ?? []}
+            customBots={customBots.data?.bots ?? []}
+            members={data?.members ?? []}
+          />
+        ) : <>
         <TopBar>
           <Hash className="h-5 w-5 text-muted-foreground" />
           <span className="font-display font-bold">{channel?.name ?? "…"}</span>
@@ -67,6 +79,7 @@ function ChannelPage() {
         ) : (
           <div className="m-auto text-muted-foreground">{server.isLoading ? "Loading…" : "Channel not found."}</div>
         )}
+        </>}
       </MainPanel>
       {server.data && <MemberList members={server.data.members} ownerId={s?.owner_id ?? null} serverRoles={server.data.roles} roleAssignments={server.data.assignments} />}
     </>

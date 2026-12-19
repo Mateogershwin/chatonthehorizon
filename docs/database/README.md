@@ -16,3 +16,7 @@ Before it is run, themes are remembered on each device only.
 `custom_bots.sql` lets server owners (and anyone with Manage Bots) make their own bots with `!commands`
 and reply templates, from Server settings > Bots. Replies are plain text with placeholders such as `{user}`
 and `{pick:a|b}`; nothing users write is run as code. Safe to run more than once.
+
+`forum_channels.sql` switches on forum channels: a server channel where members start posts with a title
+and others reply inside each post. Until it is run, the FORUMS section can't create forums.
+Safe to run more than once.

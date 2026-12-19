@@ -404,11 +404,14 @@ export interface MessageRow {
   author: HUser;
 }
 
-export type ChatTarget = { kind: "channel" | "conversation"; id: string };
+/** Where messages are read and sent: a text channel, a DM/group, or one post inside a forum channel. */
+export type ChatTarget =
+  | { kind: "channel" | "conversation"; id: string }
+  | { kind: "post"; id: string; channelId: string };
 
 export function useMessages(target: ChatTarget) {
   const qc = useQueryClient();
-  const col = target.kind === "channel" ? "channel_id" : "conversation_id";
+  const col = target.kind === "channel" ? "channel_id" : target.kind === "post" ? "post_id" : "conversation_id";
   const key = ["messages", target.kind, target.id];
 
   useEffect(() => {
