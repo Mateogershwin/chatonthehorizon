@@ -10,6 +10,7 @@ import { errMsg, highestRoleFor, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachmen
 import { findNameplate } from "@/lib/cosmetics";
 import { getCommunityCosmetic, useCommunityCosmeticsVersion } from "@/lib/community-cosmetics";
 import { SERVER_BOTS } from "@/lib/server-settings";
+import { customBotIdFromMessage, type CustomBot } from "@/lib/custom-bots";
 import { activeMentionQuery, clearUnreadMentions, insertMention, matchMembers, mentionsUser, setViewingChat, splitMentions, type MentionKey } from "@/lib/horizon/mentions";
 
 function fmtTime(iso: string) {
@@ -19,6 +20,17 @@ function fmtTime(iso: string) {
   return d.toDateString() === today.toDateString() ? `Today at ${t}` : `${d.toLocaleDateString()} ${t}`;
 }
 
+/** Name and emoji for a bot message: a built-in bot, a server's custom bot, or a bot that was deleted. */
+function botFor(botId: string | null, customBots: CustomBot[]): { name: string; emoji: string } | undefined {
+  if (!botId) return undefined;
+  const customId = customBotIdFromMessage(botId);
+  if (customId) {
+    const custom = customBots.find((b) => b.id === customId);
+    return custom ? { name: custom.name, emoji: custom.emoji } : { name: "Bot", emoji: "🤖" };
+  }
+  return SERVER_BOTS.find((candidate) => candidate.id === botId);
+}
+
 export function ChatView({
   target,
   placeholder,
@@ -26,6 +38,7 @@ export function ChatView({
   empty,
   serverRoles = [],
   roleAssignments = [],
+  customBots = [],
   members = [],
 }: {
   target: ChatTarget;
@@ -34,6 +47,7 @@ export function ChatView({
   empty?: ReactNode | undefined;
   serverRoles?: ServerRole[] | undefined;
   roleAssignments?: RoleAssignment[] | undefined;
+  customBots?: CustomBot[] | undefined;
   /** People who can be @mentioned here (server members or DM members). */
   members?: HUser[] | undefined;
 }) {
@@ -136,7 +150,7 @@ export function ChatView({
         )}
         {list.map((m, i) => {
           const prev = list[i - 1];
-          const bot = m.bot_id ? SERVER_BOTS.find((candidate) => candidate.id === m.bot_id) : undefined;
+          const bot = botFor(m.bot_id, customBots);
           const grouped =
             prev && prev.author_id === m.author_id && prev.bot_id === m.bot_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
           const role = bot ? null : highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.author_id);

@@ -9,3 +9,7 @@ Database changes are run by hand in the Supabase dashboard's SQL Editor.
 
 `community_wear.sql` makes the database only accept approved community decorations and nameplates
 when someone wears one, and takes an item off everyone if it is later taken down.
+
+`custom_bots.sql` lets server owners (and anyone with Manage Bots) make their own bots with `!commands`
+and reply templates, from Server settings > Bots. Replies are plain text with placeholders such as `{user}`
+and `{pick:a|b}`; nothing users write is run as code. Safe to run more than once.
