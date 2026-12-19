@@ -202,7 +202,7 @@ function Goggles({ single }: { single?: boolean }) {
     </g>
   );
   return (
-    <Art k="goggles">
+    <Art k="goggles" className="hz-art-goggles">
       <rect x="-6" y="37" width="112" height="10" rx="3" fill="#2b2b2b" />
       {single ? lens(50, 22) : [lens(31, 15), lens(69, 15)]}
     </Art>
