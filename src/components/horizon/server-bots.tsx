@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { errMsg, type ServerData } from "@/lib/horizon/data";
 import { canManageServerBots, SERVER_BOTS } from "@/lib/server-settings";
 import { useHorizon } from "./app-context";
+import { CustomBotsManager } from "./custom-bots";
 
 export function ServerBotsManager({ serverId, data }: { serverId: string; data: ServerData }) {
   const { uid, me, isOwner } = useHorizon();
@@ -28,6 +29,7 @@ export function ServerBotsManager({ serverId, data }: { serverId: string; data: 
   }
 
   return (
+    <>
     <div className="divide-y divide-border">
       {SERVER_BOTS.map((bot) => (
         <div key={bot.id} className="flex items-start gap-3 py-4">
@@ -41,5 +43,7 @@ export function ServerBotsManager({ serverId, data }: { serverId: string; data: 
         </div>
       ))}
     </div>
+    <CustomBotsManager serverId={serverId} data={data} canManage={canManage} />
+    </>
   );
 }
