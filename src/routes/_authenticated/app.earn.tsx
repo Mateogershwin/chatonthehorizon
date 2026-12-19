@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Coins, Play } from "lucide-react";
+import { Coins, Flame, Play } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -15,16 +14,28 @@ import { useHorizon } from "@/components/horizon/app-context";
 import { EarnBadges } from "@/components/horizon/badge-submissions";
 import { errMsg, useClaims, useWallet } from "@/lib/horizon/data";
 import { DAILY_REWARD } from "@/lib/cosmetics";
+import {
+  Achievements,
+  DailyExtras,
+  SetupNotice,
+  checkinAmount,
+  useDailyClaims,
+  useEarnProgress,
+  useEarnRefresh,
+  useRewardIds,
+} from "@/components/horizon/earn-more";
 
 export const Route = createFileRoute("/_authenticated/app/earn")({
-  head: () => ({ meta: [
-    { title: "Earn Glomes · Horizon" },
-    { name: "description", content: "Collect rewards and earned badges on Horizon." },
-    { property: "og:title", content: "Earn Glomes · Horizon" },
-    { property: "og:description", content: "Collect rewards and earned badges on Horizon." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary" },
-  ] }),
+  head: () => ({
+    meta: [
+      { title: "Earn Glomes · Horizon" },
+      { name: "description", content: "Collect rewards and earned badges on Horizon." },
+      { property: "og:title", content: "Earn Glomes · Horizon" },
+      { property: "og:description", content: "Collect rewards and earned badges on Horizon." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: EarnPage,
 });
 
@@ -44,7 +55,10 @@ const SURVEYS = [
     t: "Feature Wishlist",
     r: 120,
     q: [
-      ["What should we build next?", ["Voice channels", "Message reactions", "Custom emoji", "Mobile app"]],
+      [
+        "What should we build next?",
+        ["Voice channels", "Message reactions", "Custom emoji", "Mobile app"],
+      ],
       ["How do you chat most?", ["Servers", "Group chats", "DMs"]],
     ],
   },
@@ -57,44 +71,170 @@ const SURVEYS = [
       ["Favourite profile effect?", ["Falling", "Rising", "Twinkling"]],
     ],
   },
+  {
+    id: "sv4",
+    t: "Chat Habits",
+    r: 100,
+    q: [
+      [
+        "When are you usually on Horizon?",
+        ["Mornings", "After school or work", "Late at night", "All day"],
+      ],
+      ["How many servers are you in?", ["None yet", "1 to 3", "4 to 10", "More than 10"]],
+      ["Do you use voice or video calls?", ["Often", "Sometimes", "Never"]],
+    ],
+  },
+  {
+    id: "sv5",
+    t: "Holiday Vibes",
+    r: 100,
+    q: [
+      ["Favourite winter cosmetic theme?", ["Snowy", "Cosy", "Festive lights", "Icy neon"]],
+      ["Would you join a holiday event on Horizon?", ["Definitely", "Maybe", "Not for me"]],
+    ],
+  },
+  {
+    id: "sv6",
+    t: "Glome Economy",
+    r: 120,
+    q: [
+      [
+        "How do you earn most of your Glomes?",
+        ["Daily check-in", "Surveys and videos", "Tips from friends", "Achievements"],
+      ],
+      [
+        "What do you spend Glomes on?",
+        ["Decorations", "Profile effects", "Nameplates", "Gifts for friends"],
+      ],
+      ["Are shop prices fair?", ["Too cheap", "About right", "Too expensive"]],
+    ],
+  },
 ] as const;
 
 const VIDEOS = [
-  { id: "v1", t: "Meet Horizon", r: 100, s: 12, c: ["Welcome to Horizon: chat your way.", "Servers, friends and group chats.", "Make your profile yours.", "Join the community today!"] },
-  { id: "v2", t: "HorizonPLUS Explained", r: 150, s: 15, c: ["Meet HorizonPLUS.", "Neon badge and gradient PLUS tag.", "Premium decorations, effects and nameplates.", "Upgrade and stand out!"] },
-  { id: "v3", t: "Customising Your Profile", r: 80, s: 10, c: ["Upload an avatar and banner.", "Pick decorations, effects and frames.", "Wear a server tag.", "Show off your style!"] },
+  {
+    id: "v1",
+    t: "Meet Horizon",
+    r: 100,
+    s: 12,
+    c: [
+      "Welcome to Horizon: chat your way.",
+      "Servers, friends and group chats.",
+      "Make your profile yours.",
+      "Join the community today!",
+    ],
+  },
+  {
+    id: "v2",
+    t: "HorizonPLUS Explained",
+    r: 150,
+    s: 15,
+    c: [
+      "Meet HorizonPLUS.",
+      "Neon badge and gradient PLUS tag.",
+      "Premium decorations, effects and nameplates.",
+      "Upgrade and stand out!",
+    ],
+  },
+  {
+    id: "v3",
+    t: "Customising Your Profile",
+    r: 80,
+    s: 10,
+    c: [
+      "Upload an avatar and banner.",
+      "Pick decorations, effects and frames.",
+      "Wear a server tag.",
+      "Show off your style!",
+    ],
+  },
+  {
+    id: "v4",
+    t: "How to Earn Glomes",
+    r: 60,
+    s: 8,
+    c: [
+      "Check in every day.",
+      "Keep your streak going for bigger bonuses.",
+      "Spin, quest and unlock achievements.",
+      "Spend them in the Glome Shop!",
+    ],
+  },
+  {
+    id: "v5",
+    t: "Servers & Bots",
+    r: 90,
+    s: 12,
+    c: [
+      "Create a server in seconds.",
+      "Add channels, roles and a server tag.",
+      "Invite GlomeBot: try !glomes and !tip.",
+      "Grow your community!",
+    ],
+  },
+  {
+    id: "v6",
+    t: "Staying Safe on Horizon",
+    r: 100,
+    s: 14,
+    c: [
+      "Never share your password.",
+      "Only add friends you trust.",
+      "Report anything that feels wrong.",
+      "Be kind, and have fun!",
+    ],
+  },
 ] as const;
 
 function EarnPage() {
   const { uid, isOwner } = useHorizon();
   const wallet = useWallet(uid);
   const claims = useClaims(uid);
-  const qc = useQueryClient();
+  const dailyClaims = useDailyClaims(uid);
+  const ready = Array.isArray(dailyClaims.data);
+  const progress = useEarnProgress(uid, ready);
+  const rewardIds = useRewardIds();
+  const refresh = useEarnRefresh(uid);
   const [survey, setSurvey] = useState<(typeof SURVEYS)[number] | null>(null);
   const [video, setVideo] = useState<(typeof VIDEOS)[number] | null>(null);
   const today = new Date().toISOString().slice(0, 10);
   const claimedToday = wallet.data?.daily_claimed_on === today;
   const done = (id: string) => claims.data?.includes(id);
-
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["wallet", uid] });
-    qc.invalidateQueries({ queryKey: ["claims", uid] });
-  };
+  // Surveys and videos added after launch only become claimable once their reward row exists.
+  const live = (id: string) => !rewardIds.data || rewardIds.data.includes(id);
+  const streak = progress.data?.streak ?? 0;
+  const nextCheckin = ready ? checkinAmount(claimedToday ? streak : streak + 1) : DAILY_REWARD;
 
   async function daily() {
-    const { error } = await supabase.rpc("claim_daily");
-    if (error) { toast.error(errMsg(error)); return; }
-    toast.success(`+${DAILY_REWARD} Glomes daily bonus!`);
+    const { data, error } = await supabase.rpc("claim_daily");
+    if (error) {
+      toast.error(errMsg(error));
+      return;
+    }
+    toast.success(`+${data ?? DAILY_REWARD} Glomes daily bonus!`);
     refresh();
   }
   async function claim(id: string, amount: number) {
     const { error } = await supabase.rpc("claim_reward", { _reward: id });
-    if (error) { toast.error(errMsg(error)); return; }
+    if (error) {
+      toast.error(errMsg(error));
+      return;
+    }
     toast.success(`+${amount} Glomes earned!`);
     refresh();
   }
 
-  const Row = ({ title, sub, reward, children }: { title: string; sub: string; reward: number; children: ReactNode }) => (
+  const Row = ({
+    title,
+    sub,
+    reward,
+    children,
+  }: {
+    title: string;
+    sub: string;
+    reward: number;
+    children: ReactNode;
+  }) => (
     <div className="flex items-center gap-3 rounded-2xl bg-sunk p-4">
       <div className="flex-1">
         <b>{title}</b>
@@ -120,22 +260,67 @@ function EarnPage() {
           </span>
         </TopBar>
         <div className="flex-1 space-y-6 overflow-y-auto p-4 md:p-6">
-          {isOwner && <p className="text-sm text-muted-foreground">👑 As the owner you already have unlimited Glomes — but feel free to try these out.</p>}
+          {isOwner && (
+            <p className="text-sm text-muted-foreground">
+              👑 As the owner you already have unlimited Glomes — but feel free to try these out.
+            </p>
+          )}
           <EarnBadges />
+          {dailyClaims.data === null && (
+            <div className="max-w-3xl">
+              <SetupNotice />
+            </div>
+          )}
           <section className="max-w-3xl space-y-2">
             <h3 className="font-bold">Daily</h3>
-            <Row title="Daily check-in" sub="Come back every day for a bonus." reward={DAILY_REWARD}>
-              <Button onClick={daily} disabled={claimedToday} variant={claimedToday ? "panel" : "default"}>
+            <Row
+              title="Daily check-in"
+              sub={
+                ready
+                  ? "Come back every day. Each day in a row adds +10, up to +60."
+                  : "Come back every day for a bonus."
+              }
+              reward={nextCheckin}
+            >
+              {ready && streak > 0 && (
+                <span
+                  className="flex items-center gap-1 text-sm font-bold text-orange-400"
+                  title="Check-in streak"
+                >
+                  <Flame className="h-4 w-4" /> {streak}
+                </span>
+              )}
+              <Button
+                onClick={daily}
+                disabled={claimedToday}
+                variant={claimedToday ? "panel" : "default"}
+              >
                 {claimedToday ? "Claimed ✓" : "Claim"}
               </Button>
             </Row>
+            <DailyExtras
+              uid={uid}
+              ready={ready}
+              claimed={dailyClaims.data ?? []}
+              progress={progress.data}
+            />
           </section>
+          <Achievements
+            uid={uid}
+            ready={ready}
+            claims={claims.data ?? []}
+            progress={progress.data}
+          />
           <section className="max-w-3xl space-y-2">
             <h3 className="font-bold">Surveys</h3>
             {SURVEYS.map((s) => (
               <Row key={s.id} title={s.t} sub={`${s.q.length} questions`} reward={s.r}>
-                <Button onClick={() => setSurvey(s)} disabled={done(s.id)} variant={done(s.id) ? "panel" : "default"}>
-                  {done(s.id) ? "Done ✓" : "Start"}
+                <Button
+                  onClick={() => setSurvey(s)}
+                  disabled={done(s.id) || !live(s.id)}
+                  variant={done(s.id) || !live(s.id) ? "panel" : "default"}
+                >
+                  {done(s.id) ? "Done ✓" : live(s.id) ? "Start" : "Soon"}
                 </Button>
               </Row>
             ))}
@@ -144,8 +329,16 @@ function EarnPage() {
             <h3 className="font-bold">Watch & earn</h3>
             {VIDEOS.map((v) => (
               <Row key={v.id} title={v.t} sub={`Video · ${v.s} seconds`} reward={v.r}>
-                <Button onClick={() => setVideo(v)} disabled={done(v.id)} variant={done(v.id) ? "panel" : "default"}>
-                  {done(v.id) ? "Done ✓" : (
+                <Button
+                  onClick={() => setVideo(v)}
+                  disabled={done(v.id) || !live(v.id)}
+                  variant={done(v.id) || !live(v.id) ? "panel" : "default"}
+                >
+                  {done(v.id) ? (
+                    "Done ✓"
+                  ) : !live(v.id) ? (
+                    "Soon"
+                  ) : (
                     <>
                       <Play /> Watch
                     </>
@@ -156,7 +349,11 @@ function EarnPage() {
           </section>
         </div>
       </MainPanel>
-      <SurveyDialog survey={survey} onClose={() => setSurvey(null)} onDone={(s) => claim(s.id, s.r)} />
+      <SurveyDialog
+        survey={survey}
+        onClose={() => setSurvey(null)}
+        onDone={(s) => claim(s.id, s.r)}
+      />
       <VideoDialog video={video} onClose={() => setVideo(null)} onDone={(v) => claim(v.id, v.r)} />
     </>
   );
@@ -185,7 +382,11 @@ function SurveyDialog({
           {survey.q.map(([q, opts], i) => (
             <div key={q}>
               <b className="text-sm">{q}</b>
-              <RadioGroup className="mt-2" value={answers[i] ?? ""} onValueChange={(v) => setAnswers((a) => ({ ...a, [i]: v }))}>
+              <RadioGroup
+                className="mt-2"
+                value={answers[i] ?? ""}
+                onValueChange={(v) => setAnswers((a) => ({ ...a, [i]: v }))}
+              >
                 {opts.map((o) => (
                   <div key={o} className="flex items-center gap-2">
                     <RadioGroupItem value={o} id={`${i}-${o}`} />
@@ -252,7 +453,9 @@ function VideoDialog({
         </div>
         <Progress value={Math.min(100, (t / video.s) * 100)} />
         <p className="text-sm text-muted-foreground">
-          {finished ? "Done! Reward collected ✅" : `Watch to the end to earn ${video.r} Glomes · ${Math.max(0, Math.ceil(video.s - t))}s left`}
+          {finished
+            ? "Done! Reward collected ✅"
+            : `Watch to the end to earn ${video.r} Glomes · ${Math.max(0, Math.ceil(video.s - t))}s left`}
         </p>
       </DialogContent>
     </Dialog>
