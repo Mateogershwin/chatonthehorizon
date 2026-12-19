@@ -3,5 +3,6 @@
 Horizon's live site (Vercel) now uses its own Supabase project, not Lovable Cloud.
 The Vercel environment variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,
 `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` point at it and take priority over `.env`.
+The URL variables must be the bare project address (`https://<id>.supabase.co`), with no `/rest/v1/` on the end.
 
 Database changes are run by hand in the Supabase dashboard's SQL Editor.
