@@ -407,6 +407,8 @@ export type Database = {
           connections: NonNullable<Json>
           created_at: string
           decoration: string | null
+          decoration_scale: number
+          decoration_x: number
           display_name: string
           effect: string | null
           frame: string | null
@@ -428,6 +430,8 @@ export type Database = {
           connections?: NonNullable<Json>
           created_at?: string
           decoration?: string | null
+          decoration_scale?: number
+          decoration_x?: number
           display_name: string
           effect?: string | null
           frame?: string | null
@@ -448,6 +452,8 @@ export type Database = {
           connections?: NonNullable<Json>
           created_at?: string
           decoration?: string | null
+          decoration_scale?: number
+          decoration_x?: number
           display_name?: string
           effect?: string | null
           frame?: string | null
