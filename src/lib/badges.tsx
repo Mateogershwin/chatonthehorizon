@@ -129,7 +129,7 @@ export function badgeForUser(id: string, user: Pick<HUser, "user_badges">): Badg
   };
 }
 
-/** Badges any admin can give or take away. */
-export const GRANTABLE_BADGES: BadgeId[] = ["dev", "staff", "bug", "art", "og", "plus", "verified_blue", "verified_gold"];
+/** Badges any admin can give or take away. Horizon Artist is left out on purpose: it is earned by having artwork approved. */
+export const GRANTABLE_BADGES: BadgeId[] = ["dev", "staff", "bug", "og", "plus", "verified_blue", "verified_gold"];
 /** Powers only the owner, co-owners and dev mode users can hand out. */
 export const POWER_BADGES: BadgeId[] = ["admin", "coowner", "devmode"];
