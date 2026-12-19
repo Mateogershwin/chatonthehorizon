@@ -53,12 +53,12 @@ describe("Horizon cosmetics", () => {
   });
 
   it("lets admins hand out every badge, with owner-only powers kept separate", () => {
-    for (const id of ["dev", "staff", "bug", "art", "og", "plus"] as const) expect(GRANTABLE_BADGES).toContain(id);
+    for (const id of ["dev", "staff", "bug", "og", "plus"] as const) expect(GRANTABLE_BADGES).toContain(id);
     expect(POWER_BADGES).toEqual(["admin", "coowner", "devmode"]);
   });
 
   it("includes every requested badge", () => {
     const ids = BADGES.map((b) => b.id);
-    for (const id of ["owner", "bug", "art", "og", "admin", "dev", "staff", "plus"]) expect(ids).toContain(id);
+    for (const id of ["owner", "bug", "og", "admin", "dev", "staff", "plus"]) expect(ids).toContain(id);
   });
 });

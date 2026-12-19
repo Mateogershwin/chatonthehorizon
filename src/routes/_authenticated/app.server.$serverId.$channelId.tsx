@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/app/server/$serverId/$chan
 const TOPICS: Record<string, string> = {
   general: "Hang out and chat about anything",
   showcase: "Show off your profile setups",
-  artwork: "Share your art — standout artists earn the Artist badge",
+  artwork: "Share your art with the Horizon community",
   "bug-reports": "Found a bug? Report it here to earn the Bug Hunter badge",
 };
 
