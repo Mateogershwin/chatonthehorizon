@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
   badges: [] as { badge: string; expires_at: string | null }[],
   isAdmin: false,
   rpc: vi.fn(),
+  equip: vi.fn(),
+  decoration: null as string | null,
 }));
 
 function chain(filters: Record<string, unknown> = {}) {
@@ -38,7 +40,8 @@ vi.mock("./app-context", () => ({
       id: "me",
       display_name: "Steve",
       avatar_url: null,
-      decoration: null,
+      decoration: state.decoration,
+      nameplate: null,
       user_badges: state.badges,
     },
     isAdmin: state.isAdmin,
@@ -46,6 +49,7 @@ vi.mock("./app-context", () => ({
   }),
 }));
 vi.mock("./cosmetics", () => ({ Avatar: () => <span>avatar</span> }));
+vi.mock("./items", () => ({ useEquip: () => state.equip }));
 
 const item = (over: Record<string, unknown>) => ({
   id: "1",
@@ -77,6 +81,8 @@ beforeEach(() => {
   state.error = null;
   state.badges = [];
   state.rpc = vi.fn().mockResolvedValue({ error: null });
+  state.equip = vi.fn().mockResolvedValue(true);
+  state.decoration = null;
 });
 
 describe("community tab", () => {
@@ -120,6 +126,23 @@ describe("community tab", () => {
     };
     renderPage();
     expect(await screen.findByText("Community is almost ready")).toBeVisible();
+  });
+});
+
+describe("wearing community items", () => {
+  it("wears an approved decoration", async () => {
+    state.rows = [item({ id: "abc" })];
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Wear/ }));
+    await waitFor(() => expect(state.equip).toHaveBeenCalledWith("deco", "c-abc"));
+  });
+
+  it("takes off a decoration you're already wearing", async () => {
+    state.rows = [item({ id: "abc" })];
+    state.decoration = "c-abc";
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Take off/ }));
+    await waitFor(() => expect(state.equip).toHaveBeenCalledWith("deco", null));
   });
 });
 

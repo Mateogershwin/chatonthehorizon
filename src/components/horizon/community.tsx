@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { Ban, Check, ImagePlus, Palette, Send, ShieldAlert, X } from "lucide-react";
+import { Ban, Check, ImagePlus, Palette, Send, ShieldAlert, Shirt, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -14,13 +14,24 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Avatar } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
 import { errMsg, uploadImage, type HUser } from "@/lib/horizon/data";
+import { useEquip } from "@/components/horizon/items";
+import {
+  OFFSET_MAX,
+  SCALE_MAX,
+  SCALE_MIN,
+  adjustTransform,
+  communityCosmeticId,
+  loadCommunityCosmetics,
+  mergeCommunityCosmetics,
+  type CommunityKind,
+} from "@/lib/community-cosmetics";
 
 // community_items is set up by docs/database/community_decorations.sql. Until Lovable regenerates
 // the Supabase types for it, this module talks to it through an untyped client.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as SupabaseClient<any>;
 
-export type CommunityKind = "deco" | "plate";
+export type { CommunityKind };
 export const COMMUNITY_KINDS: { id: CommunityKind; label: string; plural: string }[] = [
   { id: "deco", label: "Avatar decoration", plural: "Avatar decorations" },
   { id: "plate", label: "Nameplate", plural: "Nameplates" },
@@ -93,21 +104,8 @@ function useCommunityItems(
   });
 }
 
-// ---------- Size and position ----------
-/** Limits for the size and left/right sliders. Keep in sync with docs/database/community_item_adjust.sql. */
-export const SCALE_MIN = 0.5;
-export const SCALE_MAX = 1.5;
-export const OFFSET_MAX = 30;
-
-export function adjustTransform(
-  scale?: number | null,
-  offsetX?: number | null,
-): string | undefined {
-  const s = Math.min(SCALE_MAX, Math.max(SCALE_MIN, Number(scale) || 1));
-  const x = Math.min(OFFSET_MAX, Math.max(-OFFSET_MAX, Number(offsetX) || 0));
-  if (s === 1 && x === 0) return undefined;
-  return `translateX(${x}%) scale(${s})`;
-}
+// Size and position helpers live with the worn-item store so the Avatar can use them too.
+export { SCALE_MIN, SCALE_MAX, OFFSET_MAX, adjustTransform };
 
 // ---------- Previews ----------
 export function DecorationPreview({
@@ -229,6 +227,24 @@ export function CommunityPage() {
       .order("created_at", { ascending: false }),
   );
 
+  const equip = useEquip();
+  const [wearing, setWearing] = useState<string | null>(null);
+
+  // Make sure everything shown here can be drawn on avatars and nameplates straight away.
+  useEffect(() => {
+    if (approved.data) mergeCommunityCosmetics(approved.data);
+  }, [approved.data]);
+
+  async function toggleWear(item: CommunityItem) {
+    const value = communityCosmeticId(item.id);
+    const current = item.kind === "deco" ? me.decoration : me.nameplate;
+    const on = current !== value;
+    setWearing(item.id);
+    const ok = await equip(item.kind, on ? value : null);
+    setWearing(null);
+    if (ok) toast.success(on ? `You're wearing ${item.name}` : `Took off ${item.name}`);
+  }
+
   if (isMissingTable(approved.error) || isMissingTable(mine.error)) return <SetupNotice />;
 
   return (
@@ -313,6 +329,29 @@ export function CommunityPage() {
                   {item.author?.username ? ` (@${item.author.username})` : ""}
                 </button>
               </div>
+              {(() => {
+                const worn =
+                  (item.kind === "deco" ? me.decoration : me.nameplate) ===
+                  communityCosmeticId(item.id);
+                return (
+                  <Button
+                    className="w-full"
+                    variant={worn ? "panel" : "default"}
+                    disabled={wearing === item.id}
+                    onClick={() => toggleWear(item)}
+                  >
+                    {worn ? (
+                      <>
+                        <X /> Take off
+                      </>
+                    ) : (
+                      <>
+                        <Shirt /> Wear
+                      </>
+                    )}
+                  </Button>
+                );
+              })()}
             </article>
           ))}
         </div>
@@ -597,6 +636,7 @@ function ReviewQueue() {
     }
     toast.success(approve ? "Approved, it's now in the community gallery" : "Not approved");
     qc.invalidateQueries({ queryKey: ["community"] });
+    void loadCommunityCosmetics();
   }
 
   return (
@@ -693,6 +733,8 @@ function ApprovedManager() {
     }
     toast.success("Removed from the gallery");
     qc.invalidateQueries({ queryKey: ["community"] });
+    qc.invalidateQueries({ queryKey: ["profile"] });
+    void loadCommunityCosmetics();
   }
 
   if (!approved.data?.length) return null;
