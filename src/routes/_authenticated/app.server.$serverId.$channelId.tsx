@@ -53,6 +53,7 @@ function ChannelPage() {
             serverRoles={data?.roles ?? []}
             roleAssignments={data?.assignments ?? []}
             customBots={customBots.data?.bots ?? []}
+            members={data?.members ?? []}
             empty={
               <div>
                 <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-sunk">
