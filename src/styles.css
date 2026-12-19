@@ -1062,8 +1062,9 @@
   filter: drop-shadow(0 0 6px rgba(255, 215, 0, 0.55));
 }
 .hz-name-xm_candycane {
-  font-family: "Mountains of Christmas", var(--font-display);
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-weight: 900;
+  letter-spacing: 0.02em;
   background-image: repeating-linear-gradient(135deg, #e8213d 0 6px, #fff 6px 12px);
   -webkit-background-clip: text;
   background-clip: text;
@@ -1072,8 +1073,9 @@
   filter: drop-shadow(0 1px 0 #7a0010);
 }
 .hz-name-xm_frosty {
-  font-family: "Mountains of Christmas", var(--font-display);
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-weight: 900;
+  letter-spacing: 0.02em;
   color: #dff4ff;
   text-shadow: 0 -2px 0 #fff, 0 0 6px #9fd8ff, 0 0 14px #5fb8ff;
 }
