@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUseItem, DECORATIONS, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_GBP_MONTHLY, PLUS_PRICE } from "./cosmetics";
+import { canUseItem, collectionOf, DECORATIONS, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_GBP_MONTHLY, PLUS_PRICE } from "./cosmetics";
 import { BADGES, GRANTABLE_BADGES, POWER_BADGES } from "./badges";
 
 describe("Horizon cosmetics", () => {
@@ -22,6 +22,18 @@ describe("Horizon cosmetics", () => {
 
   it("keeps free items usable by everyone", () => {
     expect(canUseItem("plate", "ocean", { isOwner: false, owned: [] })).toBe(true);
+  });
+
+  it("has a free Christmas collection with lights that everyone can equip", () => {
+    expect(DECORATIONS.find((d) => d.id === "xm_lights")?.name).toBe("Christmas Lights");
+    const xmas = [
+      ...DECORATIONS.map((d) => ["deco", d.id] as const),
+      ...EFFECTS.map((d) => ["fx", d.id] as const),
+      ...NAMEPLATES.map((d) => ["plate", d.id] as const),
+      ...FRAMES.map((d) => ["frame", d.id] as const),
+    ].filter(([k, id]) => collectionOf(k, id) === "xmas");
+    expect(xmas.length).toBeGreaterThanOrEqual(10);
+    for (const [k, id] of xmas) expect(canUseItem(k, id, { isOwner: false, owned: [] })).toBe(true);
   });
 
   it("prices HorizonPLUS at 2000 Glomes", () => {

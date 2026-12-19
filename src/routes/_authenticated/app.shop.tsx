@@ -13,7 +13,7 @@ import { GlomeIcon, PlusTag } from "@/components/horizon/cosmetics";
 import { ItemPreview, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
-import { catalog, itemInfo, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
+import { catalog, collectionOf, itemInfo, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 import { PlusBadgeIcon, plusTierFor } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 
@@ -94,6 +94,7 @@ function ShopPage() {
           {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
 
             <>
+              <ChristmasShelf kind={tab} />
               <p className="mb-4 text-sm text-muted-foreground">Premium {KIND_LABEL[tab].toLowerCase()}s. Free ones live in Settings.</p>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
                 {catalog(tab)
@@ -158,6 +159,46 @@ function ShopPage() {
       </MainPanel>
       <GiftDialog gift={gift} onClose={() => setGift(null)} />
     </>
+  );
+}
+
+/** Holiday items: free for everyone, so they're equipped straight from the shop. */
+function ChristmasShelf({ kind }: { kind: ItemKind }) {
+  const { me } = useHorizon();
+  const equip = useEquip();
+  const items = catalog(kind).filter((it) => collectionOf(kind, it.id) === "xmas");
+  if (!items.length) return null;
+  return (
+    <section className="hz-xmas-shelf mb-6 rounded-2xl border border-[#d0142c]/40 p-4">
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="font-display text-lg font-extrabold">🎄 Christmas collection</h2>
+        <span className="text-sm text-muted-foreground">Free for the holidays. Equip as many times as you like.</span>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+        {items.map((it) => {
+          const equipped = me[KIND_COLUMN[kind]] === it.id;
+          return (
+            <div key={it.id} className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-sunk p-4 text-center">
+              <span className="text-[10px] font-extrabold tracking-widest text-[#e8213d]">HOLIDAY</span>
+              <div className="flex min-h-[72px] w-full items-center justify-center">
+                <ItemPreview kind={kind} id={it.id} user={me} />
+              </div>
+              <b className="text-sm">{it.name}</b>
+              <span className="text-sm font-bold text-[#2e9e4f]">FREE</span>
+              {equipped ? (
+                <Button size="sm" variant="panel" onClick={() => equip(kind, null)}>
+                  Unequip
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => equip(kind, it.id)}>
+                  Equip
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

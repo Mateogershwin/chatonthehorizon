@@ -515,6 +515,97 @@
 }
 
 
+/* Hand-drawn SVG decoration art: viewBox -25..125 maps the avatar (0..100) into the middle. */
+.hz-art {
+  position: absolute;
+  inset: -25%;
+  width: 150%;
+  height: 150%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 4;
+}
+.hz-art-bob {
+  animation: hz-art-bob 2.6s ease-in-out infinite;
+}
+.hz-art-sway {
+  transform-origin: 60% 80%;
+  animation: hz-art-sway 3s ease-in-out infinite;
+}
+.hz-art-jitter {
+  animation: hz-art-jitter 0.4s steps(2) infinite;
+}
+.hz-art-glow {
+  filter: drop-shadow(0 0 3px #fff8) drop-shadow(0 0 6px #ffd70088);
+}
+.hz-wing-l,
+.hz-wing-r {
+  transform-box: fill-box;
+  animation: hz-art-flap 1.4s ease-in-out infinite;
+}
+.hz-wing-l {
+  transform-origin: 100% 50%;
+}
+.hz-wing-r {
+  transform-origin: 0% 50%;
+}
+.hz-xm-bulb {
+  animation: hz-xm-bulb 1.6s ease-in-out infinite;
+}
+@keyframes hz-art-bob {
+  50% {
+    transform: translateY(-4%);
+  }
+}
+@keyframes hz-art-sway {
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes hz-art-jitter {
+  to {
+    transform: translate(0.5%, -0.5%);
+  }
+}
+@keyframes hz-art-flap {
+  50% {
+    transform: scaleX(0.82);
+  }
+}
+@keyframes hz-xm-bulb {
+  0%,
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 2px currentColor) drop-shadow(0 0 5px currentColor);
+  }
+  50% {
+    opacity: 0.35;
+    filter: none;
+  }
+}
+@keyframes hz-xm-blink {
+  50% {
+    filter: brightness(1.35) saturate(1.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hz-art-bob,
+  .hz-art-sway,
+  .hz-art-jitter,
+  .hz-wing-l,
+  .hz-wing-r,
+  .hz-xm-bulb {
+    animation: none;
+  }
+}
+
+.hz-xmas-shelf {
+  background:
+    radial-gradient(circle at 8% 20%, #fff3 0 1.5px, transparent 2.5px) 0 0 / 60px 60px,
+    radial-gradient(circle at 70% 60%, #fff2 0 1px, transparent 2px) 0 0 / 45px 45px,
+    linear-gradient(135deg, oklch(0.32 0.1 150 / 0.35), oklch(0.35 0.14 25 / 0.3));
+}
+
 /* ---------- Profile effects ---------- */
 .hz-fx {
   position: absolute;
