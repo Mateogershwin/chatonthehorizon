@@ -935,6 +935,55 @@
   box-shadow: 0 0 24px oklch(0.86 0.15 205 / 0.25), inset 0 0 18px oklch(0.86 0.15 205 / 0.15);
 }
 
+/* Christmas materials */
+.hz-mat-xm_frost {
+  background:
+    radial-gradient(circle at 0 0, rgba(255, 255, 255, 0.55), transparent 32%),
+    radial-gradient(circle at 100% 100%, rgba(255, 255, 255, 0.45), transparent 30%),
+    linear-gradient(160deg, #10304d, #1d5a80) !important;
+  border: 1px solid rgba(200, 235, 255, 0.6) !important;
+  box-shadow: 0 8px 32px rgba(0, 20, 40, 0.5), inset 0 0 22px rgba(200, 235, 255, 0.25);
+}
+.hz-mat-xm_frost .hz-mat-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, #fff 0 1px, transparent 1.6px),
+    radial-gradient(circle, #ffffffaa 0 1px, transparent 1.6px);
+  background-size: 34px 34px, 22px 22px;
+  background-position: 0 0, 11px 7px;
+  opacity: 0.55;
+  animation: hz-xm-snowdrift 9s linear infinite;
+}
+.hz-mat-xm_giftwrap {
+  background:
+    linear-gradient(90deg, transparent calc(50% - 7px), #ffd700 calc(50% - 7px) calc(50% + 7px), transparent calc(50% + 7px)),
+    linear-gradient(0deg, transparent calc(50% - 7px), #ffd700 calc(50% - 7px) calc(50% + 7px), transparent calc(50% + 7px)),
+    repeating-linear-gradient(45deg, #b3122a 0 14px, #c8162f 14px 28px) !important;
+  border: 1px solid #ffd70099 !important;
+  box-shadow: 0 10px 30px rgba(80, 0, 10, 0.55);
+}
+.hz-mat-xm_giftwrap .hz-mat-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(calc(var(--rx, 0deg) * 6 + 115deg), transparent 35%, rgba(255, 255, 255, 0.28) 50%, transparent 65%);
+  mix-blend-mode: soft-light;
+}
+.hz-mat-xm_gingerbread {
+  background:
+    radial-gradient(circle at 18px 18px, #fff 0 1.6px, transparent 2.2px) 0 0 / 36px 36px,
+    linear-gradient(150deg, #a0612b, #7a4419) !important;
+  border: 3px dashed #fff8ee !important;
+  box-shadow: 0 10px 30px rgba(40, 15, 0, 0.55), inset 0 0 18px rgba(255, 200, 140, 0.2);
+}
+@keyframes hz-xm-snowdrift {
+  to {
+    background-position: 0 340px, 11px 227px;
+  }
+}
+
 /* ---------- Name Styles ---------- */
 .hz-name {
   display: inline-block;
@@ -1012,6 +1061,32 @@
   background-image: linear-gradient(180deg, #fff6cf, #ffd700 55%, #a66b00);
   filter: drop-shadow(0 0 6px rgba(255, 215, 0, 0.55));
 }
+.hz-name-xm_candycane {
+  font-family: "Mountains of Christmas", var(--font-display);
+  font-weight: 700;
+  background-image: repeating-linear-gradient(135deg, #e8213d 0 6px, #fff 6px 12px);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.4px #7a0010;
+  filter: drop-shadow(0 1px 0 #7a0010);
+}
+.hz-name-xm_frosty {
+  font-family: "Mountains of Christmas", var(--font-display);
+  font-weight: 700;
+  color: #dff4ff;
+  text-shadow: 0 -2px 0 #fff, 0 0 6px #9fd8ff, 0 0 14px #5fb8ff;
+}
+.hz-name-xm_tinsel {
+  font-weight: 900;
+  background-image: linear-gradient(100deg, #b8860b, #fff6c8, #ffd700, #1f8a3a, #fff6c8, #e8213d, #ffd700, #b8860b);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 5px rgba(255, 215, 0, 0.6));
+  animation: hz-name-shimmer 3s linear infinite;
+}
 @keyframes hz-name-shimmer {
   to {
     background-position: -250% 0;
@@ -1021,7 +1096,9 @@
   .plus-tier-admin,
   .hz-name-sunsetgold,
   .hz-name-darkmatter,
-  .hz-name-iridescent {
+  .hz-name-iridescent,
+  .hz-name-xm_tinsel,
+  .hz-mat-xm_frost .hz-mat-fx {
     animation: none;
   }
 }

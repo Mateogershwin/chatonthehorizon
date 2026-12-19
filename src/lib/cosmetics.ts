@@ -258,6 +258,10 @@ export const MATERIALS: CardMaterial[] = [
   { id: "obsidian", name: "Brushed Obsidian", blurb: "Volcanic black glass with violet rim light." },
   { id: "holo", name: "Prismatic Holo-Foil", blurb: "Rainbow foil that shifts colour as it tilts." },
   { id: "cyber", name: "Horizon Cyber-Glass", blurb: "Smoked glass etched with glowing circuits." },
+  // Christmas
+  { id: "xm_frost", name: "Frosted Window", blurb: "Icy glass with frost creeping in from the corners." },
+  { id: "xm_giftwrap", name: "Gift Wrap", blurb: "Glossy red paper tied with a gold ribbon." },
+  { id: "xm_gingerbread", name: "Gingerbread", blurb: "Warm baked gingerbread with white icing trim." },
 ];
 
 export interface NameStyle {
@@ -278,6 +282,10 @@ export const NAME_STYLES: NameStyle[] = [
   { id: "chrome", name: "Liquid Chrome" },
   { id: "iridescent", name: "Iridescent" },
   { id: "sovereign", name: "Sovereign Gold" },
+  // Christmas
+  { id: "xm_candycane", name: "Candy Cane" },
+  { id: "xm_frosty", name: "Frosty" },
+  { id: "xm_tinsel", name: "Tinsel" },
 ];
 
 /** Premium items (anything not listed is free). Mirrors the shop_items table. */
@@ -308,6 +316,12 @@ set("plate", ["xm_sweater", "xm_northpole"], "Epic", 800);
 set("plate", ["xm_lights"], "Legendary", 1400);
 set("frame", ["xm_holly"], "Epic", 800);
 set("frame", ["xm_lights"], "Legendary", 1400);
+set("mat", ["xm_gingerbread"], "Rare", 800);
+set("mat", ["xm_frost"], "Epic", 1500);
+set("mat", ["xm_giftwrap"], "Legendary", 2500);
+set("name", ["xm_candycane"], "Rare", 400);
+set("name", ["xm_frosty"], "Epic", 800);
+set("name", ["xm_tinsel"], "Legendary", 1400);
 set("mat", ["glass"], "Rare", 800);
 set("mat", ["obsidian"], "Epic", 1500);
 set("mat", ["holo"], "Legendary", 2500);

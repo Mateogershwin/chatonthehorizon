@@ -96,7 +96,6 @@ export function ItemTile({
       {id && info.price > 0 && (
         <span className={cn("text-[10px] font-extrabold tracking-wider", RARITY_CLASS[info.rarity])}>
           {info.rarity.toUpperCase()}
-          {isOwner && " · OWNER"}
         </span>
       )}
       {!usable && (
