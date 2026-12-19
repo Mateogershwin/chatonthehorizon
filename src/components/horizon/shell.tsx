@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -403,6 +404,45 @@ export function GroupDialog({
 }
 
 export function UpdateLogDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const { uid, isAdmin } = useHorizon();
+  const qc = useQueryClient();
+  const [composing, setComposing] = useState(false);
+  const [version, setVersion] = useState("");
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [highlights, setHighlights] = useState("");
+  const [posting, setPosting] = useState(false);
+
+  // Admins publish straight from the dialog; RLS only accepts admin inserts authored by themselves.
+  async function publish() {
+    setPosting(true);
+    try {
+      const { error } = await supabase.from("changelogs").insert({
+        version: version.trim(),
+        title: title.trim(),
+        body: body.trim(),
+        highlights: highlights
+          .split("\n")
+          .map((h) => h.trim())
+          .filter(Boolean)
+          .slice(0, 12),
+        author_id: uid,
+      });
+      if (error) throw error;
+      toast.success("Update posted");
+      setComposing(false);
+      setVersion("");
+      setTitle("");
+      setBody("");
+      setHighlights("");
+      await qc.invalidateQueries({ queryKey: ["changelogs"] });
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setPosting(false);
+    }
+  }
+
   const updates = useQuery({
     queryKey: ["changelogs"],
     queryFn: async () => {
@@ -425,6 +465,41 @@ export function UpdateLogDialog({ open, onOpenChange }: { open: boolean; onOpenC
           </DialogTitle>
         </DialogHeader>
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {isAdmin &&
+            (composing ? (
+              <div className="rounded-2xl border border-sun/40 bg-sunk/60 p-5 space-y-3">
+                <div className="grid grid-cols-[6rem_1fr] gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cl-version">Version</Label>
+                    <Input id="cl-version" value={version} onChange={(e) => setVersion(e.target.value)} placeholder="1.5" maxLength={20} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cl-title">Title</Label>
+                    <Input id="cl-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cl-body">Description</Label>
+                  <Textarea id="cl-body" value={body} onChange={(e) => setBody(e.target.value)} maxLength={5000} rows={3} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cl-highlights">Highlights (one per line)</Label>
+                  <Textarea id="cl-highlights" value={highlights} onChange={(e) => setHighlights(e.target.value)} rows={3} />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button variant="ghost" onClick={() => setComposing(false)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={publish} disabled={posting || !version.trim() || !title.trim()}>
+                    {posting ? "Posting…" : "Post update"}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button variant="outline" className="w-full" onClick={() => setComposing(true)}>
+                <Plus /> Post an update
+              </Button>
+            ))}
           {updates.isLoading && <div className="text-center py-8 text-muted-foreground">Loading update log...</div>}
           {updates.data?.map((item) => (
             <div key={item.id} className="rounded-2xl border border-border bg-sunk/60 p-5 space-y-3">
