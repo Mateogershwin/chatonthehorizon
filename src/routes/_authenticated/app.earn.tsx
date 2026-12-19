@@ -120,7 +120,7 @@ function EarnPage() {
           </span>
         </TopBar>
         <div className="flex-1 space-y-6 overflow-y-auto p-4 md:p-6">
-          {isOwner && <p className="text-sm text-muted-foreground">👑 As the owner you already have unlimited Glomes — but feel free to try these out.</p>}
+          {isOwner && <p className="text-sm text-muted-foreground">You already have unlimited Glomes — but feel free to try these out.</p>}
           <EarnBadges />
           <section className="max-w-3xl space-y-2">
             <h3 className="font-bold">Daily</h3>

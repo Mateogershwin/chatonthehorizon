@@ -101,7 +101,7 @@ function SettingsPage() {
             {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
               <>
                 <p className="mb-4 text-sm text-muted-foreground">
-                  {isOwner ? "👑 Everything is unlocked for you as the owner." : "Locked items can be bought in the Glome Shop."}
+                  {isOwner ? "Everything is unlocked for you." : "Locked items can be bought in the Glome Shop."}
                 </p>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2.5">
                   <ItemTile kind={tab} id={null} name="None" user={me} owned={[]} selected={!me[KIND_COLUMN[tab]]} onClick={() => pick(tab, null)} />
