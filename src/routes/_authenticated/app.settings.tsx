@@ -10,8 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
-import { Avatar, DECO_SCALE_MAX, DECO_SCALE_MIN, DECO_X_MAX, ProfileCard, STATUS_LABEL } from "@/components/horizon/cosmetics";
-import { Slider } from "@/components/ui/slider";
+import { ProfileCard, STATUS_LABEL } from "@/components/horizon/cosmetics";
 import { ItemTile, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HUser } from "@/lib/horizon/data";
@@ -104,7 +103,6 @@ function SettingsPage() {
                 <p className="mb-4 text-sm text-muted-foreground">
                   {isOwner ? "Everything is unlocked for you." : "Locked items can be bought in the Glome Shop."}
                 </p>
-                {tab === "deco" && me.decoration && <DecorationAdjuster key={me.decoration} />}
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2.5">
                   <ItemTile kind={tab} id={null} name="None" user={me} owned={[]} selected={!me[KIND_COLUMN[tab]]} onClick={() => pick(tab, null)} />
                   {catalog(tab).map((it) => (
@@ -150,72 +148,6 @@ function SettingsPage() {
         </div>
       </MainPanel>
     </>
-  );
-}
-
-/** Lets people make their equipped decoration bigger or smaller and nudge it left or right. */
-function DecorationAdjuster() {
-  const { me, uid } = useHorizon();
-  const qc = useQueryClient();
-  const savedScale = me.decoration_scale ?? 1;
-  const savedX = me.decoration_x ?? 0;
-  const [scale, setScale] = useState(savedScale);
-  const [x, setX] = useState(savedX);
-  const [busy, setBusy] = useState(false);
-  const changed = scale !== savedScale || x !== savedX;
-
-  async function save(nextScale = scale, nextX = x) {
-    setBusy(true);
-    const { error } = await supabase.from("profiles").update({ decoration_scale: nextScale, decoration_x: nextX }).eq("id", uid);
-    setBusy(false);
-    if (error) {
-      toast.error(/decoration_(scale|x)/.test(error.message) ? "Decoration sizing isn't switched on yet. Ask the owner to run the database update." : errMsg(error));
-      return;
-    }
-    await qc.invalidateQueries({ queryKey: ["profile", uid] });
-    qc.invalidateQueries({ queryKey: ["user", uid] });
-    toast.success("Decoration saved");
-  }
-
-  function reset() {
-    setScale(1);
-    setX(0);
-    if (savedScale !== 1 || savedX !== 0) save(1, 0);
-  }
-
-  return (
-    <div className="mb-5 flex flex-wrap items-center gap-6 rounded-2xl border border-border bg-sunk p-4">
-      <div className="grid h-32 w-32 flex-none place-items-center">
-        <Avatar user={me} size={84} decorationScale={scale} decorationX={x} />
-      </div>
-      <div className="min-w-[200px] flex-1 space-y-4">
-        <p className="text-sm font-semibold">Adjust your decoration</p>
-        <div className="space-y-2">
-          <div className="flex justify-between text-xs text-muted-foreground">
-            <span>Smaller</span>
-            <span className="font-semibold text-foreground">Size {Math.round(scale * 100)}%</span>
-            <span>Bigger</span>
-          </div>
-          <Slider aria-label="Decoration size" min={DECO_SCALE_MIN} max={DECO_SCALE_MAX} step={0.05} value={[scale]} onValueChange={([v]) => setScale(Math.round((v ?? 1) * 100) / 100)} />
-        </div>
-        <div className="space-y-2">
-          <div className="flex justify-between text-xs text-muted-foreground">
-            <span>Left</span>
-            <span className="font-semibold text-foreground">{x === 0 ? "Centre" : `${Math.abs(x)}% ${x < 0 ? "left" : "right"}`}</span>
-            <span>Right</span>
-          </div>
-          <Slider aria-label="Move decoration left or right" min={-DECO_X_MAX} max={DECO_X_MAX} step={1} value={[x]} onValueChange={([v]) => setX(v ?? 0)} />
-        </div>
-        <div className="flex gap-2">
-          <Button size="sm" disabled={!changed || busy} onClick={() => save()}>
-            {busy ? "Saving…" : "Save"}
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy || (scale === 1 && x === 0 && savedScale === 1 && savedX === 0)} onClick={reset}>
-            Reset
-          </Button>
-        </div>
-      </div>
-    </div>
   );
 }
 

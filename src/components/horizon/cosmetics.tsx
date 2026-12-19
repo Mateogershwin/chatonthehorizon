@@ -521,47 +521,24 @@ function nameHue(name: string) {
   return [...name].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 360;
 }
 
-/** Limits for the decoration size and left/right nudge. Keep in sync with docs/database/decoration_adjust.sql. */
-export const DECO_SCALE_MIN = 0.5;
-export const DECO_SCALE_MAX = 1.5;
-export const DECO_X_MAX = 30;
-
-export function decoTransform(scale?: number | null, x?: number | null): string | undefined {
-  const s = Math.min(DECO_SCALE_MAX, Math.max(DECO_SCALE_MIN, Number(scale) || 1));
-  const dx = Math.min(DECO_X_MAX, Math.max(-DECO_X_MAX, Number(x) || 0));
-  if (s === 1 && dx === 0) return undefined;
-  return `translateX(${dx}%) scale(${s})`;
-}
-
 export function Avatar({
   user,
   size = 40,
   decoration,
-  decorationScale,
-  decorationX,
   status,
   className,
 }: {
-  user: Pick<HUser, "display_name" | "avatar_url" | "decoration"> & Partial<Pick<HUser, "decoration_scale" | "decoration_x">>;
+  user: Pick<HUser, "display_name" | "avatar_url" | "decoration">;
   size?: number;
   /** Override the decoration (for previews). Pass null for none. */
   decoration?: string | null | undefined;
-  /** Override the saved decoration size / nudge (for previews). */
-  decorationScale?: number;
-  decorationX?: number;
   status?: Presence | null | undefined;
   className?: string;
 }) {
   const d: Decoration | undefined = findDecoration(decoration === undefined ? user.decoration : decoration);
-  const transform = decoTransform(decorationScale ?? user.decoration_scale, decorationX ?? user.decoration_x);
-  const showExtras = d && size >= 26;
   return (
     <div className={cn("hz-av", className)} style={{ width: size, height: size }}>
-      {d && (
-        <div className="hz-deco-layer" style={{ transform }}>
-          <div className="hz-ring" style={{ background: d.ring, animation: d.anim || undefined }} />
-        </div>
-      )}
+      {d && <div className="hz-ring" style={{ background: d.ring, animation: d.anim || undefined }} />}
       <div
         className="hz-av-img"
         style={{
@@ -571,16 +548,12 @@ export function Avatar({
       >
         {user.avatar_url ? <img src={user.avatar_url} alt="" draggable={false} /> : (user.display_name[0] ?? "?").toUpperCase()}
       </div>
-      {showExtras && (
-        <div className="hz-deco-layer top" style={{ transform }}>
-          {d.emoji && (
-            <span className="hz-deco-emoji" style={{ fontSize: size * 0.34 }}>
-              {d.emoji}
-            </span>
-          )}
-          {EXTRAS[d.id]?.(size)}
-        </div>
+      {d?.emoji && size >= 26 && (
+        <span className="hz-deco-emoji" style={{ fontSize: size * 0.34 }}>
+          {d.emoji}
+        </span>
       )}
+      {d && size >= 26 && EXTRAS[d.id]?.(size)}
       {status && <i className={cn("hz-dot", STATUS_CLASS[status])} title={STATUS_LABEL[status]} />}
     </div>
   );
