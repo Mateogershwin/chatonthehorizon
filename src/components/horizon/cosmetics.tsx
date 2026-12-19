@@ -202,9 +202,139 @@ function Goggles({ single }: { single?: boolean }) {
     </g>
   );
   return (
-    <Art k="goggles">
+    <Art k="goggles" className="hz-art-goggles">
       <rect x="-6" y="37" width="112" height="10" rx="3" fill="#2b2b2b" />
       {single ? lens(50, 22) : [lens(31, 15), lens(69, 15)]}
+    </Art>
+  );
+}
+
+// ---------- Christmas art ----------
+const XM_BULBS = ["#ff3b3b", "#3bff6b", "#ffd23b", "#3bb4ff"];
+
+/** A string of fairy lights draped around the avatar, with bulbs that twinkle in turn. */
+function ChristmasLights() {
+  const n = 12;
+  const pt = (a: number, r: number) => [50 + r * Math.cos(a), 50 + r * Math.sin(a)] as const;
+  let wire = "";
+  const bulbs: { x: number; y: number; rot: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2 - Math.PI / 2;
+    const a1 = ((i + 1) / n) * Math.PI * 2 - Math.PI / 2;
+    const am = (a0 + a1) / 2;
+    const [x0, y0] = pt(a0, 54);
+    const [cx, cy] = pt(am, 64);
+    const [x1, y1] = pt(a1, 54);
+    wire += `${i ? "" : `M${x0.toFixed(1)} ${y0.toFixed(1)} `}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)} `;
+    const [bx, by] = pt(am, 59);
+    bulbs.push({ x: bx, y: by, rot: (am * 180) / Math.PI - 90 });
+  }
+  return (
+    <Art k="xm-lights">
+      <path d={wire} fill="none" stroke="#14361d" strokeWidth="1.8" strokeLinecap="round" />
+      {bulbs.map((b, i) => (
+        <g key={i} transform={`translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) rotate(${b.rot.toFixed(0)})`}>
+          <rect x="-2.6" y="-3" width="5.2" height="4" rx="0.8" fill="#3a4a3a" />
+          <ellipse
+            cx="0"
+            cy="5"
+            rx="4.4"
+            ry="6"
+            fill={XM_BULBS[i % XM_BULBS.length]}
+            className="hz-xm-bulb"
+            style={{ color: XM_BULBS[i % XM_BULBS.length], animationDelay: `${((i % 2) * -0.8 - (i % 3) * 0.27).toFixed(2)}s` }}
+          />
+          <ellipse cx="-1.5" cy="3.2" rx="1.1" ry="1.9" fill="#fff" opacity=".7" />
+        </g>
+      ))}
+    </Art>
+  );
+}
+
+function SantaHat() {
+  return (
+    <Art k="xm-santa" className="hz-art-bob">
+      <g transform="rotate(-14 50 6)">
+        <path d="M20 8 C 24 -20, 52 -34, 74 -26 C 86 -22, 96 -12, 100 0 C 92 -8, 82 -12, 76 -8 C 80 -2, 80 4, 80 8 Z" fill="#d0142c" stroke="#7a0010" strokeWidth="1.6" strokeLinejoin="round" />
+        <path d="M36 -10 C 46 -22, 62 -26, 72 -22" fill="none" stroke="#ff6b7d" strokeWidth="2" strokeLinecap="round" opacity=".7" />
+        <rect x="14" y="2" width="72" height="13" rx="6.5" fill="#fff" stroke="#d9dde3" strokeWidth="1.2" />
+        <circle cx="101" cy="2" r="7" fill="#fff" stroke="#d9dde3" strokeWidth="1.2" />
+      </g>
+    </Art>
+  );
+}
+
+const WREATH_LEAVES = Array.from({ length: 22 }, (_, i) => {
+  const a = (i / 22) * Math.PI * 2;
+  const r = i % 2 ? 53 : 58;
+  return { x: 50 + r * Math.cos(a), y: 50 + r * Math.sin(a), rot: (a * 180) / Math.PI + (i % 2 ? 40 : -40) };
+});
+
+function HollyWreath() {
+  return (
+    <Art k="xm-wreath">
+      {WREATH_LEAVES.map((l, i) => (
+        <ellipse
+          key={i}
+          cx={l.x.toFixed(1)}
+          cy={l.y.toFixed(1)}
+          rx="7"
+          ry="3.4"
+          fill={i % 3 ? "#1f8a3a" : "#0b5d1e"}
+          stroke="#073d14"
+          strokeWidth=".8"
+          transform={`rotate(${l.rot.toFixed(0)} ${l.x.toFixed(1)} ${l.y.toFixed(1)})`}
+        />
+      ))}
+      {[30, 100, 170, 250, 320].map((deg) => {
+        const a = (deg * Math.PI) / 180;
+        const x = 50 + 56 * Math.cos(a);
+        const y = 50 + 56 * Math.sin(a);
+        return (
+          <g key={deg}>
+            <circle cx={(x - 2).toFixed(1)} cy={y.toFixed(1)} r="2.6" fill="#d0142c" />
+            <circle cx={(x + 2).toFixed(1)} cy={(y + 1).toFixed(1)} r="2.6" fill="#e8213d" />
+            <circle cx={x.toFixed(1)} cy={(y - 2.4).toFixed(1)} r="2.6" fill="#b30f25" />
+          </g>
+        );
+      })}
+      <g transform="translate(50 108)">
+        <path d="M0 0 L-16 -9 L-16 9 Z M0 0 L16 -9 L16 9 Z" fill="#d0142c" stroke="#7a0010" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M-2 2 L-8 16 M2 2 L8 16" stroke="#d0142c" strokeWidth="3.4" strokeLinecap="round" />
+        <circle r="3.6" fill="#b30f25" stroke="#7a0010" strokeWidth="1" />
+      </g>
+    </Art>
+  );
+}
+
+function ReindeerAntlers() {
+  const antler = "M0 0 C -2 -12, -6 -22, -14 -32 M-4 -12 C -12 -14, -18 -18, -22 -26 M-9 -22 C -4 -28, -2 -34, -2 -40 M-12 -28 C -18 -30, -24 -34, -27 -40";
+  return (
+    <Art k="xm-antlers">
+      {[
+        { x: 34, flip: 1 },
+        { x: 66, flip: -1 },
+      ].map(({ x, flip }) => (
+        <g key={x} transform={`translate(${x} 8) scale(${flip} 1)`}>
+          <path d={antler} fill="none" stroke="#4a2a12" strokeWidth="6" strokeLinecap="round" />
+          <path d={antler} fill="none" stroke="#9a6234" strokeWidth="3.6" strokeLinecap="round" />
+        </g>
+      ))}
+    </Art>
+  );
+}
+
+function TreeTopStar() {
+  return (
+    <Art k="xm-star" className="hz-art-bob">
+      <path
+        d="M50 -30 L55.3 -17.3 L69 -16.2 L58.6 -7.3 L61.8 6 L50 -1.2 L38.2 6 L41.4 -7.3 L31 -16.2 L44.7 -17.3 Z"
+        fill="#ffd700"
+        stroke="#b38600"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+        className="hz-art-glow"
+      />
     </Art>
   );
 }
@@ -297,6 +427,11 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
     rise("💜", 3, s * 0.16, undefined, 26),
   ],
   mn_kingbob: () => <Crown key="kb" />,
+  xm_lights: () => <ChristmasLights key="xl" />,
+  xm_santa: (s) => [<SantaHat key="xs" />, rise("❄", 4, s * 0.14, "#e6f4ff", 31)],
+  xm_wreath: () => <HollyWreath key="xw" />,
+  xm_antlers: (s) => [<ReindeerAntlers key="xa" />, orb(5, ["#ffd700", "#fff"], 7, s * 0.12, false, 58)],
+  xm_star: (s) => [<TreeTopStar key="xt" />, orb(8, ["#ffd700", "#fff6c8", "#ff3b3b", "#3bff6b"], 6, s * 0.13, false, 56)],
   crown: (s) => [<Crown key="oc" owner />, orb(8, ["#ffd700", "#fff6c8", "#ff8a00"], 6, s * 0.13, false, 56)],
   halo: (s) => [
     <Art key="halo" k="halo" className="hz-art-bob">

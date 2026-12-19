@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUseItem, DECORATIONS, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_GBP_MONTHLY, PLUS_PRICE } from "./cosmetics";
+import { canUseItem, collectionOf, DECORATIONS, isLimited, limitedOnSale, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_GBP_MONTHLY, PLUS_PRICE } from "./cosmetics";
 import { BADGES, GRANTABLE_BADGES, POWER_BADGES } from "./badges";
 
 describe("Horizon cosmetics", () => {
@@ -22,6 +22,26 @@ describe("Horizon cosmetics", () => {
 
   it("keeps free items usable by everyone", () => {
     expect(canUseItem("plate", "ocean", { isOwner: false, owned: [] })).toBe(true);
+  });
+
+  it("sells a limited Christmas collection, with lights, for Glomes until early January", () => {
+    expect(DECORATIONS.find((d) => d.id === "xm_lights")?.name).toBe("Christmas Lights");
+    const xmas = [
+      ...DECORATIONS.map((d) => ["deco", d.id] as const),
+      ...EFFECTS.map((d) => ["fx", d.id] as const),
+      ...NAMEPLATES.map((d) => ["plate", d.id] as const),
+      ...FRAMES.map((d) => ["frame", d.id] as const),
+    ].filter(([k, id]) => collectionOf(k, id) === "xmas");
+    expect(xmas.length).toBeGreaterThanOrEqual(10);
+    for (const [k, id] of xmas) {
+      expect(isLimited(k, id)).toBe(true);
+      expect(itemInfo(k, id).price).toBeGreaterThan(0);
+      expect(canUseItem(k, id, { isOwner: false, owned: [] })).toBe(false);
+      expect(canUseItem(k, id, { isOwner: false, owned: [`${k}:${id}`] })).toBe(true);
+    }
+    expect(limitedOnSale(Date.parse("2026-12-25T12:00:00Z"))).toBe(true);
+    expect(limitedOnSale(Date.parse("2027-01-06T23:30:00Z"))).toBe(true);
+    expect(limitedOnSale(Date.parse("2027-01-07T00:00:00Z"))).toBe(false);
   });
 
   it("prices HorizonPLUS at 2000 Glomes", () => {

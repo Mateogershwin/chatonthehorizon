@@ -22,9 +22,10 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   name: "Name style",
 };
 
-export type Collection = "hk" | "mn" | "mk" | "owner" | "classic";
+export type Collection = "xmas" | "hk" | "mn" | "mk" | "owner" | "classic";
 export const COLLECTIONS: { id: Collection | "all"; name: string }[] = [
   { id: "all", name: "Everything" },
+  { id: "xmas", name: "Christmas" },
   { id: "hk", name: "Hollow Knight" },
   { id: "mn", name: "Minions" },
   { id: "mk", name: "Mario & Kirby" },
@@ -112,6 +113,12 @@ export const DECORATIONS: Decoration[] = [
   { id: "mk_pipe", name: "Emerald Warp Pipe", ring: "conic-gradient(#0a5a14,#2ecc40,#9bff9b,#2ecc40,#0a5a14)", anim: "" },
   { id: "mk_warpstar", name: "Kirby Warp Star", ring: "conic-gradient(#ff8fc7,#ffe14d,#ff8fc7,#fff,#ff8fc7)", anim: spin(3) },
   { id: "mk_metaknight", name: "Meta Knight Visor & Wings", ring: "conic-gradient(#1a1033,#6a5acd,#c0c8e0,#6a5acd,#1a1033)", anim: spin(3) },
+  // Christmas (limited: on sale until XMAS_ENDS)
+  { id: "xm_lights", name: "Christmas Lights", ring: "conic-gradient(#0b5d1e,#1f8a3a,#0b5d1e,#1f8a3a,#0b5d1e)", anim: "" },
+  { id: "xm_santa", name: "Santa Hat", ring: "repeating-conic-gradient(#d0142c 0 20deg,#fff 20deg 40deg)", anim: spin(10) },
+  { id: "xm_wreath", name: "Holly Wreath", ring: "repeating-conic-gradient(#0b5d1e 0 12deg,#2e9e4f 12deg 24deg)", anim: "" },
+  { id: "xm_antlers", name: "Reindeer Antlers", ring: "conic-gradient(#6b3e1e,#c08a4a,#6b3e1e)", anim: "" },
+  { id: "xm_star", name: "Tree-Top Star", ring: "conic-gradient(#0b5d1e,#ffd700,#0b5d1e,#ffd700,#0b5d1e)", anim: spin(6) },
   // Owner exclusives
   { id: "crown", name: "Crown of the Horizon", ring: "conic-gradient(#7a4a00,#ffd700,#ff8a00,#fff6c8,#ffd700,#7a4a00)", anim: spin(2.8) },
   { id: "halo", name: "Founder's Halo", ring: "conic-gradient(#fff,#ffe9a8,#fff,#ffd27a,#fff)", anim: pulse(2.4) },
@@ -148,6 +155,10 @@ export const EFFECTS: ProfileEffect[] = [
   { id: "lightning", name: "Lightning Storm", chars: "⚡", mode: "t" },
   { id: "sunrise", name: "Horizon Sunrise", chars: "☀️✦", mode: "u", color: "#ffb347" },
   { id: "dragons", name: "Dragonfire", chars: "🐉🔥", mode: "u" },
+  // Christmas
+  { id: "xm_presents", name: "Present Drop", chars: "🎁🎄❄", mode: "d" },
+  { id: "xm_bells", name: "Jingle Bells", chars: "🔔✨", mode: "d" },
+  { id: "xm_twinkle", name: "Fairy Lights", chars: "●", mode: "t", color: "#ffd56b" },
   // Hollow Knight
   { id: "hk_shade", name: "Shade Cloak Dash", chars: "◐●◑", mode: "u", color: "#8b5cf6" },
   { id: "hk_soul", name: "Soul Focus Runes", chars: "ᚱᛟᚹᛉ◯", mode: "t", color: "#e8f4ff" },
@@ -191,6 +202,11 @@ export const NAMEPLATES: Nameplate[] = [
   { id: "hk_crest", name: "Hallownest Crest", style: { background: "linear-gradient(90deg,#1e2130,#4b5066,#1e2130)", color: "#e8ecff", border: "1px solid #c0c8e0", textShadow: "0 0 6px #fff8", fontFamily: "Cinzel, serif", letterSpacing: "0.04em" } },
   { id: "mn_denim", name: "Gru Denim Overalls", style: { background: "repeating-linear-gradient(45deg,#1f3a66 0 2px,#27467a 2px 4px)", color: "#ffd400", border: "1px dashed #c8d0e0", textShadow: "0 1px 0 #0008" } },
   { id: "mk_dreamland", name: "Dream Land Twilight", style: { background: "linear-gradient(90deg,#ffb3d9,#c9b3ff,#9ad8ff,#ffb3d9)", backgroundSize: "200% 100%", color: "#4a1a6b", animation: "hz-shimmer 5s linear infinite" } },
+  // Christmas
+  { id: "xm_candycane", name: "Candy Cane", style: { background: "repeating-linear-gradient(135deg,#d0142c 0 8px,#fff 8px 16px)", color: "#5a0010", textShadow: "0 0 3px #fff, 0 0 6px #fff" } },
+  { id: "xm_sweater", name: "Ugly Sweater", style: { background: "linear-gradient(45deg,#fff 25%,transparent 25%) 0 0/10px 5px repeat-x,linear-gradient(-45deg,#fff 25%,transparent 25%) 0 0/10px 5px repeat-x,linear-gradient(135deg,#fff 25%,transparent 25%) 0 100%/10px 5px repeat-x,linear-gradient(-135deg,#fff 25%,transparent 25%) 0 100%/10px 5px repeat-x,#b3122a", color: "#fff", border: "2px solid #1f8a3a", textShadow: "0 1px 0 #0008" } },
+  { id: "xm_lights", name: "Fairy Light String", style: { background: "radial-gradient(circle at 6px 4px,#ff3b3b 0 2.5px,transparent 3.5px) 0 0/48px 100%,radial-gradient(circle at 18px 4px,#3bff6b 0 2.5px,transparent 3.5px) 0 0/48px 100%,radial-gradient(circle at 30px 4px,#ffd23b 0 2.5px,transparent 3.5px) 0 0/48px 100%,radial-gradient(circle at 42px 4px,#3bb4ff 0 2.5px,transparent 3.5px) 0 0/48px 100%,linear-gradient(#0d1b2a,#13314d)", color: "#fff6d6", textShadow: "0 0 6px #ffd23b", animation: "hz-xm-blink 1.6s steps(2) infinite" } },
+  { id: "xm_northpole", name: "North Pole Night", style: { background: "radial-gradient(circle at 15% 30%,#fff 0 1px,transparent 2px),radial-gradient(circle at 55% 70%,#fff 0 1px,transparent 2px),radial-gradient(circle at 85% 25%,#fff 0 1px,transparent 2px),linear-gradient(90deg,#0b1d3a,#1c3f6e,#0b1d3a)", color: "#e6f4ff", border: "1px solid #bfe3ff66" } },
   { id: "sovereign", name: "Starlight Sovereign", style: { background: "radial-gradient(circle at 18% 40%,#fff 0 1px,transparent 2px),radial-gradient(circle at 72% 65%,#fff 0 1px,transparent 2px),radial-gradient(circle at 45% 20%,#fff 0 1px,transparent 2px),linear-gradient(110deg,#1a0b3d 20%,#3d1a7a 40%,#ffd700 50%,#3d1a7a 60%,#1a0b3d 80%)", backgroundSize: "100% 100%,100% 100%,100% 100%,200% 100%", color: "#fff3c4", border: "1px solid #ffd70088", boxShadow: "0 0 12px #ffd70066", textShadow: "0 0 6px #ffd700", animation: "hz-shimmer 3s linear infinite" } },
 ];
 
@@ -224,6 +240,9 @@ export const FRAMES: ProfileFrame[] = [
   { id: "gold", name: "Gold Filigree", colors: "#8a6a00,#ffd700,#fff3a0,#ffd700,#8a6a00", glow: "#ffd70077", spin: true, corner: "👑" },
   { id: "solar", name: "Solar Crown", colors: "#ff9a1f,#fff3a0,#ff5e00,#ff00c8,#ff9a1f", glow: "#ff8a0088", spin: true, corner: "☀️" },
   { id: "phoenix", name: "Phoenix Wings", colors: "#ff1744,#ff9100,#ffee58,#ff1744", glow: "#ff450088", spin: true, corner: "🔥" },
+  // Christmas
+  { id: "xm_lights", name: "String Lights", colors: "#ff3b3b 0 10deg,#3bff6b 10deg 20deg,#ffd23b 20deg 30deg,#3bb4ff 30deg 40deg", glow: "#ffd23b66", spin: true, corner: "🎄" },
+  { id: "xm_holly", name: "Holly & Berries", colors: "#0b5d1e,#2e9e4f,#d0142c,#2e9e4f,#0b5d1e", glow: "#d0142c55", corner: "🎅" },
   { id: "eclipse", name: "Obsidian Eclipse", colors: "#000,#1a0033,#ffb300,#fff3a0,#000,#000,#7b2ff7,#000", glow: "#ffb30077", spin: true, corner: "🌑" },
 ];
 
@@ -277,6 +296,18 @@ set("plate", ["founder", "rainbow", "gilded"], "Legendary", 1400);
 set("frame", ["candy", "toxic", "cyber", "void", "sunset"], "Rare", 400);
 set("frame", ["aurora", "galaxy", "bloodmoon", "prism"], "Epic", 800);
 set("frame", ["gold", "solar", "phoenix"], "Legendary", 1400);
+// Christmas collection: limited, on sale until XMAS_ENDS. Must have matching shop_items rows.
+set("deco", ["xm_wreath"], "Rare", 500);
+set("deco", ["xm_santa", "xm_antlers"], "Epic", 900);
+set("deco", ["xm_lights", "xm_star"], "Legendary", 1500);
+set("fx", ["xm_presents"], "Rare", 400);
+set("fx", ["xm_bells"], "Epic", 800);
+set("fx", ["xm_twinkle"], "Legendary", 1400);
+set("plate", ["xm_candycane"], "Rare", 400);
+set("plate", ["xm_sweater", "xm_northpole"], "Epic", 800);
+set("plate", ["xm_lights"], "Legendary", 1400);
+set("frame", ["xm_holly"], "Epic", 800);
+set("frame", ["xm_lights"], "Legendary", 1400);
 set("mat", ["glass"], "Rare", 800);
 set("mat", ["obsidian"], "Epic", 1500);
 set("mat", ["holo"], "Legendary", 2500);
@@ -286,6 +317,11 @@ set("name", ["chrome", "iridescent"], "Legendary", 1400);
 
 /** Owner-only items: never for sale, only the owner (and owner-powered users) can wear them. */
 const EXCLUSIVE = new Set(["deco:crown", "deco:halo", "frame:eclipse", "plate:sovereign", "mat:cyber", "name:sovereign"]);
+
+/** The Christmas collection leaves the shop at the end of 6 January 2027 (UK time). Owned items stay usable. */
+export const XMAS_ENDS = new Date("2027-01-07T00:00:00Z");
+export const isLimited = (kind: ItemKind, id: string) => id.startsWith("xm_") && catalog(kind).some((it) => it.id === id);
+export const limitedOnSale = (now: number = Date.now()) => now < XMAS_ENDS.getTime();
 
 export const itemKey = (kind: ItemKind, id: string) => `${kind}:${id}`;
 
@@ -303,6 +339,7 @@ export const isPremium = (kind: ItemKind, id: string) => {
 
 export function collectionOf(kind: ItemKind, id: string): Collection {
   if (EXCLUSIVE.has(itemKey(kind, id))) return "owner";
+  if (id.startsWith("xm_")) return "xmas";
   if (id.startsWith("hk_")) return "hk";
   if (id.startsWith("mn_")) return "mn";
   if (id.startsWith("mk_")) return "mk";
