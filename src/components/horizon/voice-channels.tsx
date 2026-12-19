@@ -8,12 +8,21 @@ import {
   type ReactNode,
 } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { Headphones, HeadphoneOff, Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
+import {
+  Headphones,
+  HeadphoneOff,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Video,
+  VideoOff,
+  Volume2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { PeerLink, type SignalPayload } from "@/lib/horizon/rtc";
-import { getCallMedia, mediaError } from "@/lib/horizon/call-media";
+import { CAMERA, getCallMedia, mediaError } from "@/lib/horizon/call-media";
 import { useHorizon } from "./app-context";
 
 /**
@@ -33,6 +42,7 @@ export interface VoiceMember {
   channelId: string;
   muted: boolean;
   deafened: boolean;
+  cam: boolean;
 }
 /** userId -> where they are, for one server. */
 export type VoiceRoster = Record<string, VoiceMember>;
@@ -48,11 +58,17 @@ interface VoiceCtx {
   joining: boolean;
   muted: boolean;
   deafened: boolean;
+  camOn: boolean;
+  /** Your own microphone (and camera) stream while connected. */
+  local: MediaStream | null;
+  /** Other people's streams, by user id. */
+  remote: Record<string, MediaStream>;
   rosters: Record<string, VoiceRoster>;
   join: (target: VoiceTarget) => Promise<void>;
   leave: () => void;
   toggleMute: () => void;
   toggleDeafen: () => void;
+  toggleCam: () => Promise<void>;
   /** Start listening to a server's voice roster; returns a stop function. */
   watchServer: (serverId: string) => () => void;
 }
@@ -85,7 +101,7 @@ export function parseRoster(state: Record<string, Partial<VoiceMember>[]>): Voic
   for (const [id, metas] of Object.entries(state)) {
     const m = metas[metas.length - 1];
     if (!m?.channelId) continue;
-    out[id] = { channelId: m.channelId, muted: !!m.muted, deafened: !!m.deafened };
+    out[id] = { channelId: m.channelId, muted: !!m.muted, deafened: !!m.deafened, cam: !!m.cam };
   }
   return out;
 }
@@ -96,6 +112,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const [joining, setJoining] = useState(false);
   const [muted, setMuted] = useState(false);
   const [deafened, setDeafened] = useState(false);
+  const [camOn, setCamOn] = useState(false);
+  const [local, setLocal] = useState<MediaStream | null>(null);
   const [rosters, setRosters] = useState<Record<string, VoiceRoster>>({});
   const [remote, setRemote] = useState<Record<string, MediaStream>>({});
 
@@ -109,6 +127,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const peersRef = useRef(new Map<string, PeerLink>());
   const localRef = useRef<MediaStream | null>(null);
   const muteBeforeDeafen = useRef(false);
+  const camRef = useRef<MediaStreamTrack | null>(null);
+  const camBusyRef = useRef(false);
   const joiningRef = useRef(false);
   rosterRef.current = rosters;
 
@@ -168,7 +188,11 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     if (signalRef.current) void supabase.removeChannel(signalRef.current);
     signalRef.current = null;
     localRef.current?.getTracks().forEach((t) => t.stop());
+    camRef.current?.stop();
+    camRef.current = null;
     localRef.current = null;
+    setLocal(null);
+    setCamOn(false);
     if (was) pushMeta(was.serverId);
     releaseRef.current?.();
     releaseRef.current = null;
@@ -220,7 +244,13 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         const { stream } = await getCallMedia(false);
         if (currentRef.current) leave();
         localRef.current = stream;
-        metaRef.current = { channelId: target.channelId, muted: false, deafened: false };
+        setLocal(stream);
+        metaRef.current = {
+          channelId: target.channelId,
+          muted: false,
+          deafened: false,
+          cam: false,
+        };
         currentRef.current = target;
         setCurrent(target);
         releaseRef.current = watchServer(target.serverId);
@@ -297,6 +327,39 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     updateMeta({ muted: nextMuted, deafened: next });
   }, [deafened, muted, setMic, updateMeta]);
 
+  const toggleCam = useCallback(async () => {
+    const stream = localRef.current;
+    if (!stream || camBusyRef.current) return;
+    camBusyRef.current = true;
+    try {
+      if (camRef.current) {
+        const t = camRef.current;
+        camRef.current = null;
+        for (const p of peersRef.current.values()) await p.setVideo(null, stream);
+        t.stop();
+        stream.removeTrack(t);
+        setCamOn(false);
+        updateMeta({ cam: false });
+      } else {
+        const cam = await navigator.mediaDevices.getUserMedia({ audio: false, video: CAMERA });
+        const t = cam.getVideoTracks()[0];
+        if (!t || localRef.current !== stream) {
+          cam.getTracks().forEach((x) => x.stop());
+          return;
+        }
+        stream.addTrack(t);
+        camRef.current = t;
+        for (const p of peersRef.current.values()) await p.setVideo(t, stream);
+        setCamOn(true);
+        updateMeta({ cam: true });
+      }
+    } catch (error) {
+      toast.error(mediaError(error, "camera"));
+    } finally {
+      camBusyRef.current = false;
+    }
+  }, [updateMeta]);
+
   useEffect(
     () => () => {
       leave();
@@ -313,11 +376,15 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         joining,
         muted,
         deafened,
+        camOn,
+        local,
+        remote,
         rosters,
         join,
         leave,
         toggleMute,
         toggleDeafen,
+        toggleCam,
         watchServer,
       }}
     >
@@ -342,7 +409,7 @@ function RemoteAudio({ stream, muted }: { stream: MediaStream; muted: boolean })
 export function VoiceStatusBar() {
   const voice = useContext(Ctx);
   if (!voice?.current) return null;
-  const { current, muted, deafened, toggleMute, toggleDeafen, leave } = voice;
+  const { current, muted, deafened, camOn, toggleMute, toggleDeafen, toggleCam, leave } = voice;
   const btn =
     "rounded-lg p-1.5 text-muted-foreground transition hover:bg-accent hover:text-foreground";
   return (
@@ -370,6 +437,14 @@ export function VoiceStatusBar() {
         {deafened ? <HeadphoneOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
       </button>
       <button
+        className={cn(btn, camOn && "text-emerald-400")}
+        onClick={() => void toggleCam()}
+        title={camOn ? "Turn camera off" : "Turn camera on"}
+        aria-label={camOn ? "Turn camera off" : "Turn camera on"}
+      >
+        {camOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
+      </button>
+      <button
         className={cn(btn, "hover:text-destructive")}
         onClick={leave}
         title="Leave voice"
@@ -377,6 +452,187 @@ export function VoiceStatusBar() {
       >
         <PhoneOff className="h-4 w-4" />
       </button>
+    </div>
+  );
+}
+
+function StreamVideo({ stream, mirror }: { stream: MediaStream; mirror?: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream;
+    void ref.current?.play().catch(() => {});
+  }, [stream]);
+  // Sound plays through the hidden audio elements, so the video itself stays muted.
+  return (
+    <video
+      ref={ref}
+      autoPlay
+      playsInline
+      muted
+      className={cn("absolute inset-0 h-full w-full object-cover", mirror && "-scale-x-100")}
+    />
+  );
+}
+
+export interface VoiceRoomPerson {
+  id: string;
+  name: string;
+  avatar: ReactNode;
+}
+
+/**
+ * The main panel for a voice channel: one tile per person in it, showing their
+ * camera when it's on and their picture when it's off.
+ */
+export function VoiceRoom({
+  target,
+  people,
+}: {
+  target: VoiceTarget;
+  /** Looks up a person's name and picture. */
+  people: (id: string) => VoiceRoomPerson;
+}) {
+  const { uid } = useHorizon();
+  const voice = useVoice();
+  const roster = useVoiceRoster(target.serverId);
+  const joined = voice.current?.channelId === target.channelId;
+  const inRoom = membersIn(roster, target.channelId);
+  // Show yourself straight away after joining, before presence catches up.
+  if (joined && !inRoom.some(([id]) => id === uid)) {
+    inRoom.unshift([
+      uid,
+      {
+        channelId: target.channelId,
+        muted: voice.muted,
+        deafened: voice.deafened,
+        cam: voice.camOn,
+      },
+    ]);
+  }
+  const full = !joined && inRoom.length >= VOICE_LIMIT;
+  const cols =
+    inRoom.length <= 1
+      ? "grid-cols-1"
+      : inRoom.length <= 4
+        ? "sm:grid-cols-2"
+        : "sm:grid-cols-2 lg:grid-cols-3";
+  const btn = "grid h-12 w-12 place-items-center rounded-full transition";
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        {inRoom.length === 0 ? (
+          <div className="grid h-full place-items-center text-center text-muted-foreground">
+            <div>
+              <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-sunk">
+                <Volume2 className="h-8 w-8" />
+              </div>
+              <p className="mt-3 text-lg font-bold text-foreground">Nobody's here yet</p>
+              <p className="text-sm">Join to start talking. Turn your camera on to be seen.</p>
+            </div>
+          </div>
+        ) : (
+          <div className={cn("mx-auto grid max-w-5xl grid-cols-1 gap-3", cols)}>
+            {inRoom.map(([id, m]) => {
+              const me = id === uid;
+              const stream = me
+                ? voice.camOn
+                  ? voice.local
+                  : null
+                : m.cam
+                  ? voice.remote[id]
+                  : null;
+              const camOn = me ? voice.camOn : m.cam;
+              const person = people(id);
+              return (
+                <div
+                  key={id}
+                  className="relative aspect-video overflow-hidden rounded-2xl border border-border bg-sunk"
+                >
+                  {camOn && stream ? (
+                    <StreamVideo stream={stream} mirror={me} />
+                  ) : (
+                    <div className="grid h-full place-items-center">{person.avatar}</div>
+                  )}
+                  <div className="absolute bottom-2 left-2 flex max-w-[80%] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-xs font-semibold text-white">
+                    <span className="truncate">{me ? `${person.name} (you)` : person.name}</span>
+                    {m.deafened ? (
+                      <HeadphoneOff
+                        className="h-3.5 w-3.5 flex-none text-red-400"
+                        aria-label="Deafened"
+                      />
+                    ) : (
+                      m.muted && (
+                        <MicOff className="h-3.5 w-3.5 flex-none text-red-400" aria-label="Muted" />
+                      )
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <div className="flex items-center justify-center gap-3 border-t border-border p-3">
+        {joined ? (
+          <>
+            <button
+              className={cn(
+                btn,
+                voice.muted ? "bg-destructive text-white" : "bg-sunk hover:bg-accent",
+              )}
+              onClick={voice.toggleMute}
+              disabled={voice.deafened}
+              title={voice.muted ? "Unmute" : "Mute"}
+              aria-label={voice.muted ? "Unmute" : "Mute"}
+            >
+              {voice.muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+            </button>
+            <button
+              className={cn(
+                btn,
+                voice.camOn ? "bg-emerald-600 text-white" : "bg-sunk hover:bg-accent",
+              )}
+              onClick={() => void voice.toggleCam()}
+              title={voice.camOn ? "Turn camera off" : "Turn camera on"}
+              aria-label={voice.camOn ? "Turn camera off" : "Turn camera on"}
+            >
+              {voice.camOn ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}
+            </button>
+            <button
+              className={cn(
+                btn,
+                voice.deafened ? "bg-destructive text-white" : "bg-sunk hover:bg-accent",
+              )}
+              onClick={voice.toggleDeafen}
+              title={voice.deafened ? "Undeafen" : "Deafen"}
+              aria-label={voice.deafened ? "Undeafen" : "Deafen"}
+            >
+              {voice.deafened ? (
+                <HeadphoneOff className="h-5 w-5" />
+              ) : (
+                <Headphones className="h-5 w-5" />
+              )}
+            </button>
+            <button
+              className={cn(btn, "bg-destructive text-white hover:brightness-110")}
+              onClick={voice.leave}
+              title="Leave voice"
+              aria-label="Leave voice"
+            >
+              <PhoneOff className="h-5 w-5" />
+            </button>
+          </>
+        ) : (
+          <button
+            className="rounded-full bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-60"
+            onClick={() => void voice.join(target)}
+            disabled={full || voice.joining}
+          >
+            {full ? `Full (${VOICE_LIMIT} people max)` : voice.joining ? "Joining…" : "Join voice"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
