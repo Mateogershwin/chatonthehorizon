@@ -71,20 +71,14 @@ function Landing() {
           <span className="font-display text-xl font-extrabold text-sun-glow">Horizon</span>
         </div>
         <div className="flex gap-2">
-          {signedIn ? (
-            <Button asChild>
-              <Link to="/app">Open Horizon</Link>
+          {!signedIn && (
+            <Button variant="ghost" asChild>
+              <Link to="/auth">Sign in</Link>
             </Button>
-          ) : (
-            <>
-              <Button variant="ghost" asChild>
-                <Link to="/auth">Sign in</Link>
-              </Button>
-              <Button asChild>
-                <Link to="/auth">Join Horizon</Link>
-              </Button>
-            </>
           )}
+          <Button asChild>
+            <Link to="/app">Open Horizon</Link>
+          </Button>
         </div>
       </header>
 
