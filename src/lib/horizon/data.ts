@@ -473,7 +473,7 @@ async function resize(file: File, max: number): Promise<Blob> {
 }
 
 /** Uploads an image to the user's media folder and returns a long-lived link. */
-export async function uploadImage(uid: string, file: File, kind: "avatar" | "banner" | "server" | "art", max: number) {
+export async function uploadImage(uid: string, file: File, kind: "avatar" | "banner" | "server" | "art" | "community", max: number) {
   if (!file.type.startsWith("image/")) throw new Error("Please choose an image file");
   if (file.size > 8 * 1024 * 1024) throw new Error("Images must be under 8 MB");
   const blob = await resize(file, max);
