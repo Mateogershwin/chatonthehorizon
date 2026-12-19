@@ -249,6 +249,21 @@ export function HomeSidebar() {
   const location = useLocation();
   const [groupOpen, setGroupOpen] = useState(false);
   const [updateLogOpen, setUpdateLogOpen] = useState(false);
+  // The badge follows the newest Update Log entry; posting an update invalidates ["changelogs"] and refreshes it.
+  const latest = useQuery({
+    queryKey: ["changelogs", "latest"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("changelogs")
+        .select("version")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data?.version ?? null;
+    },
+  });
+  const latestVersion = latest.data;
   const incoming = friends.data?.filter((f) => f.status === "pending" && f.incoming).length ?? 0;
 
   return (
@@ -285,7 +300,9 @@ export function HomeSidebar() {
         >
           <Sparkles className="h-4 w-4 text-sun" />
           <span className="flex-1 text-left">Update Log</span>
-          <span className="rounded-full bg-sun/20 px-1.5 py-0.2 text-[10px] font-bold text-sun">v1.4</span>
+          {latestVersion && (
+            <span className="rounded-full bg-sun/20 px-1.5 py-0.2 text-[10px] font-bold text-sun">v{latestVersion}</span>
+          )}
         </button>
         {isAdmin && <NavItem to="/app/admin" icon={<ShieldCheck className="h-4 w-4 text-badge-admin" />} label="Admin" />}
       </div>
