@@ -7,4 +7,4 @@
  * To open Horizon again, change `true` to `false` below and save (commit).
  * The live site updates by itself a minute or two later.
  */
-export const MAINTENANCE_MODE = true;
+export const MAINTENANCE_MODE = false;
