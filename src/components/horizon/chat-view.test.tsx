@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { ChatView } from "./chat-view";
@@ -38,7 +38,9 @@ vi.mock("@/lib/horizon/data", () => ({
   MAX_FILE_BYTES: 400 * 1024 * 1024,
   MAX_FILE_LABEL: "400 MB",
   uploadAttachment: vi.fn(),
+  editMessage: (...args: unknown[]) => editMessage(...args),
 }));
+const editMessage = vi.fn();
 vi.mock("./app-context", () => ({
   useHorizon: () => ({ uid: "member", me: { id: "member", username: "member" }, openProfile: vi.fn(), roles: { isMod: false } }),
 }));
@@ -88,5 +90,33 @@ describe("mentions", () => {
     fireEvent.click(option);
     expect(box.value).toBe("hi @sam ");
     messages.pop();
+  });
+});
+
+describe("editing", () => {
+  it("lets you edit your own message and shows (edited)", async () => {
+    editMessage.mockResolvedValue(undefined);
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "conversation", id: "dm" }} placeholder="Message" />
+      </QueryClientProvider>,
+    );
+    // Only your own message gets a pencil, not the bot's.
+    expect(screen.getAllByLabelText("Edit message")).toHaveLength(1);
+    fireEvent.click(screen.getByLabelText("Edit message"));
+    const box = screen.getByRole("textbox", { name: "Edit message" });
+    expect(box).toHaveValue("Hello!");
+    fireEvent.change(box, { target: { value: "Hello there!" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(editMessage).toHaveBeenCalledWith("member-message", "Hello there!"));
+    unmount();
+
+    messages[0] = { ...messages[0]!, content: "Hello there!", edited_at: "2026-12-04T08:05:00.000Z" };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "conversation", id: "dm" }} placeholder="Message" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("(edited)")).toBeVisible();
   });
 });

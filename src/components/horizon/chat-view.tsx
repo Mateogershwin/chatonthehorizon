@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileText, Paperclip, SendHorizonal, Trash2, X } from "lucide-react";
+import { FileText, Paperclip, Pencil, SendHorizonal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
-import { errMsg, highestRoleFor, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
+import { editMessage, errMsg, highestRoleFor, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
 import { findNameplate } from "@/lib/cosmetics";
 import { getCommunityCosmetic, useCommunityCosmeticsVersion } from "@/lib/community-cosmetics";
 import { SERVER_BOTS } from "@/lib/server-settings";
@@ -62,6 +62,8 @@ export function ChatView({
   const [file, setFile] = useState<File | null>(null);
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const mentionKey: MentionKey = `${target.kind}:${target.id}`;
 
   // While this chat is open, mentions here count as read.
@@ -139,6 +141,23 @@ export function ChatView({
     qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
   }
 
+  async function saveEdit(m: MessageRow) {
+    if (!editing || savingEdit) return;
+    const content = editing.text.trim();
+    if (content === m.content.trim()) { setEditing(null); return; }
+    if (!content && !m.attachment_url) { toast.error("A message can't be empty. Delete it instead."); return; }
+    setSavingEdit(true);
+    try {
+      await editMessage(m.id, content.slice(0, 2000));
+      setEditing(null);
+      qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   const list = messages.data ?? [];
 
   return (
@@ -154,7 +173,9 @@ export function ChatView({
           const grouped =
             prev && prev.author_id === m.author_id && prev.bot_id === m.bot_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
           const role = bot ? null : highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.author_id);
-          const canDelete = (!m.bot_id && m.author_id === uid) || canModerate || (target.kind === "channel" && roles.isMod);
+          const canEdit = !m.bot_id && m.author_id === uid;
+          const canDelete = canEdit || canModerate || (target.kind === "channel" && roles.isMod);
+          const isEditing = editing?.id === m.id;
           const pingsMe = !!m.content && mentionsUser(m.content, me.username);
 
           return (
@@ -198,19 +219,61 @@ export function ChatView({
                     <time className="ml-2 text-[11px] text-muted-foreground">{fmtTime(m.created_at)}</time>
                   </div>
                 )}
-                <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
-                  <MessageText content={m.content} myUsername={me.username} lookup={byUsername} onOpen={openProfile} />
-                </div>
+                {isEditing ? (
+                  <div className="my-1">
+                    <textarea
+                      autoFocus
+                      aria-label="Edit message"
+                      value={editing.text}
+                      maxLength={2000}
+                      rows={Math.min(8, editing.text.split("\n").length)}
+                      onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
+                      onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") { e.preventDefault(); setEditing(null); }
+                        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit(m); }
+                      }}
+                      className="w-full resize-none rounded-xl border border-primary bg-sunk px-3 py-2 text-[15px] outline-none ring-[3px] ring-primary/25"
+                    />
+                    <div className="mt-1 text-[11px] text-muted-foreground">
+                      Enter to{" "}
+                      <button type="button" onClick={() => saveEdit(m)} disabled={savingEdit} className="font-semibold text-primary hover:underline">save</button>
+                      {" "}· Esc to{" "}
+                      <button type="button" onClick={() => setEditing(null)} className="font-semibold text-primary hover:underline">cancel</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
+                    <MessageText content={m.content} myUsername={me.username} lookup={byUsername} onOpen={openProfile} />
+                    {m.edited_at && (
+                      <span className="ml-1 text-[11px] text-muted-foreground" title={`Edited ${fmtTime(m.edited_at)}`}>(edited)</span>
+                    )}
+                  </div>
+                )}
                 {m.attachment_url && <Attachment m={m} />}
               </div>
-              {canDelete && (
-                <button
-                  onClick={() => remove(m)}
-                  className="absolute right-2 top-1 hidden rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-destructive group-hover:block"
-                  title="Delete message"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+              {(canEdit || canDelete) && !isEditing && (
+                <div className="absolute right-2 top-1 hidden gap-1 group-hover:flex group-focus-within:flex">
+                  {canEdit && (
+                    <button
+                      onClick={() => setEditing({ id: m.id, text: m.content })}
+                      className="rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-foreground"
+                      title="Edit message"
+                      aria-label="Edit message"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button
+                      onClick={() => remove(m)}
+                      className="rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-destructive"
+                      title="Delete message"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           );

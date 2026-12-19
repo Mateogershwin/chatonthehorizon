@@ -388,6 +388,8 @@ export interface MessageRow {
   attachment_name: string | null;
   attachment_type: string | null;
   attachment_size: number | null;
+  /** When the author last edited the message. Missing until docs/database/message_edits.sql is run. */
+  edited_at?: string | null;
   author: HUser;
 }
 
@@ -416,7 +418,7 @@ export function useMessages(target: ChatTarget) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("messages")
-        .select(`id, content, created_at, author_id, bot_id, attachment_url, attachment_name, attachment_type, attachment_size, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
+        .select(`*, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
         .eq(col, target.id)
         .order("created_at", { ascending: false })
         .limit(150);
@@ -424,6 +426,15 @@ export function useMessages(target: ChatTarget) {
       return ((data ?? []) as unknown as MessageRow[]).reverse();
     },
   });
+}
+
+/** Changes the text of one of your own messages and marks it as edited. */
+export async function editMessage(id: string, content: string) {
+  const { error } = await supabase.rpc("edit_message" as never, { _message: id, _content: content } as never);
+  if (!error) return;
+  // The function doesn't exist until the database update has been run.
+  if (error.code === "PGRST202" || error.code === "42883") throw new Error("Editing messages is almost ready. It needs a quick database update first.");
+  throw error;
 }
 
 /** Keeps friend + conversation + server lists fresh across users. */
