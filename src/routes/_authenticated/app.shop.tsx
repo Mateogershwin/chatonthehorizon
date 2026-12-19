@@ -324,7 +324,7 @@ function GiftDialog({ gift, onClose }: { gift: { item: string; label: string; pr
           </DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          Cost: <GlomeIcon /> {gift?.price} {isOwner && "(free for you as owner)"}
+          Cost: <GlomeIcon /> {gift?.price} {isOwner && "(free for you)"}
         </p>
         {list.length > 0 && (
           <div className="flex flex-wrap gap-2">
