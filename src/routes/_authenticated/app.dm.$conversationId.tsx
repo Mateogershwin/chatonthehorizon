@@ -152,6 +152,7 @@ function DmPage() {
         </TopBar>
         <ChatView
           target={{ kind: "conversation", id: conversationId }}
+          members={c.members}
           placeholder={`Message ${c.is_group ? title : "@" + title}`}
           empty={
             <div>
