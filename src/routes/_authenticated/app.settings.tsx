@@ -18,6 +18,7 @@ import { canUseItem, catalog, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { ThemePicker } from "@/components/horizon/theme-picker";
+import { AvatarCropDialog } from "@/components/horizon/avatar-crop-dialog";
 import { enableDesktopMentionNotifications } from "@/components/horizon/mention-pings";
 
 export const Route = createFileRoute("/_authenticated/app/settings")({
@@ -199,6 +200,16 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
     }
   }
 
+  const [cropFile, setCropFile] = useState<File | null>(null);
+
+  /** Still pictures go through the crop screen first; GIFs upload as-is so they keep moving. */
+  function pickAvatar(file?: File) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { toast.error("Please choose an image file"); return; }
+    if (file.type === "image/gif") { void upload("avatar", file); return; }
+    setCropFile(file);
+  }
+
   async function upload(kind: "avatar" | "banner", file?: File) {
     if (!file) return;
     setBusy(kind);
@@ -216,6 +227,11 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
 
   return (
     <div className="max-w-xl space-y-5">
+      <AvatarCropDialog
+        file={cropFile}
+        onCancel={() => setCropFile(null)}
+        onDone={(cropped) => { setCropFile(null); void upload("avatar", cropped); }}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-2xl bg-sunk p-4">
           <div className="text-sm font-bold">Profile picture</div>
@@ -224,7 +240,7 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
             <Button size="sm" asChild disabled={busy === "avatar"}>
               <label className="cursor-pointer">
                 <ImagePlus /> {busy === "avatar" ? "Uploading…" : "Upload"}
-                <input type="file" accept="image/*" className="hidden" onChange={(e) => upload("avatar", e.target.files?.[0])} />
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => { pickAvatar(e.target.files?.[0]); e.target.value = ""; }} />
               </label>
             </Button>
             {me.avatar_url && (
