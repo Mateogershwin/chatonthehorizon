@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Avatar, GlomeIcon, NameTags, ServerIcon, StyledName, SunLogo } from "./cosmetics";
 import { useHorizon } from "./app-context";
+import { MentionBadge, ServerMentionBadge } from "./mention-badge";
 import { conversationTitle, errMsg, useConversations, useFriends, useMyServers, useWallet } from "@/lib/horizon/data";
 
 // ---------- Rail ----------
@@ -45,12 +46,17 @@ export function ServerRail({ className }: { className?: string }) {
             to="/app/server/$serverId"
             params={{ serverId: s.id }}
             title={s.name}
-            className={cn(
-              "grid h-12 w-12 place-items-center overflow-hidden rounded-2xl border-[1.5px] bg-sunk transition hover:-translate-y-0.5",
-              active ? "border-primary bg-accent" : "border-transparent hover:border-primary/50",
-            )}
+            className="relative transition hover:-translate-y-0.5"
           >
-            <ServerIcon server={s} />
+            <span
+              className={cn(
+                "grid h-12 w-12 place-items-center overflow-hidden rounded-2xl border-[1.5px] bg-sunk",
+                active ? "border-primary bg-accent" : "border-transparent hover:border-primary/50",
+              )}
+            >
+              <ServerIcon server={s} />
+            </span>
+            <ServerMentionBadge serverId={s.id} className="absolute -bottom-1 -right-1" />
           </Link>
         );
       })}
@@ -337,6 +343,7 @@ export function HomeSidebar() {
                 <div className="truncate font-medium">{conversationTitle(c, uid)}</div>
                 {c.is_group && <div className="text-[11px] text-muted-foreground">{c.members.length} members</div>}
               </div>
+              <MentionBadge mentionKey={`conversation:${c.id}`} />
             </Link>
           );
         })}
