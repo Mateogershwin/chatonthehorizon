@@ -301,7 +301,7 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
 }
 
 function AccountTab() {
-  const { email, isOwner, isAdmin } = useHorizon();
+  const { email } = useHorizon();
   const qc = useQueryClient();
   const navigate = useNavigate();
   async function signOut() {
@@ -314,8 +314,7 @@ function AccountTab() {
     <div className="max-w-xl space-y-4">
       <div className="rounded-2xl bg-sunk p-4">
         <div className="text-xs font-bold tracking-wider text-muted-foreground">ACCOUNT</div>
-        <div className="mt-1 font-medium">{email ? (email.endsWith("@users.horizon.app") ? "Username account" : email) : "Guest — no account needed"}</div>
-        {(isOwner || isAdmin) && <div className="mt-2 text-sm text-badge-owner">{isOwner ? "👑 Owner account" : "🛡️ Admin account"}</div>}
+        <div className="mt-1 font-medium">{email ? (email.endsWith("@users.horizon.app") ? "Username account" : "Signed in") : "Guest — no account needed"}</div>
       </div>
       <Button variant="destructive" onClick={signOut}>
         <LogOut /> Sign out

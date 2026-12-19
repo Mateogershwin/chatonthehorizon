@@ -279,7 +279,7 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
             <div>
               <div className="text-sm font-bold text-foreground">Boost for 30 Days</div>
               <div className="text-xs text-muted-foreground">
-                {isPrivileged ? "Free with owner powers" : `Costs ${BOOST_PRICE} Glomes (Balance: ${wallet.data?.glomes ?? 0})`}
+                {isPrivileged ? "Free for you" : `Costs ${BOOST_PRICE} Glomes (Balance: ${wallet.data?.glomes ?? 0})`}
               </div>
             </div>
             <Button
