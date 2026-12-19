@@ -88,7 +88,7 @@ function ShopPage() {
         <div className="flex-1 overflow-y-auto p-4 md:p-6">
           {isOwner && tab !== "gifts" && (
             <div className="mb-5 rounded-2xl border border-badge-owner/40 bg-sunk p-3 text-sm">
-              👑 <b>Owner perk:</b> every item in the shop is free for you — just hit Equip.
+              Every item in the shop is free for you — just hit Equip.
             </div>
           )}
           {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
@@ -272,7 +272,7 @@ function PlusTab({ onGift }: { onGift: () => void }) {
       <div className="mt-6 flex flex-wrap gap-2">
         {isOwner || (active && !plus?.expires_at) ? (
           <Button variant="panel" disabled>
-            You have HorizonPLUS forever{isOwner ? " (owner)" : ""}
+            You have HorizonPLUS forever
           </Button>
         ) : (
           <>
