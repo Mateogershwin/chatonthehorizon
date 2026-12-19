@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Avatar } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
-import { activeBadges, errMsg, uploadImage, type HUser } from "@/lib/horizon/data";
+import { errMsg, uploadImage, type HUser } from "@/lib/horizon/data";
 
 // community_items is set up by docs/database/community_decorations.sql. Until Lovable regenerates
 // the Supabase types for it, this module talks to it through an untyped client.
@@ -67,9 +67,9 @@ export function isMissingTable(e: unknown) {
   return /community_items|community_item/.test(msg) && /could not find|does not exist/i.test(msg);
 }
 
-/** Horizon artists (art badge) and admins can review community art. Mirrors is_horizon_artist() in SQL. */
-export function canReviewCommunity(me: Pick<HUser, "user_badges">, isAdmin: boolean) {
-  return isAdmin || activeBadges(me).includes("art");
+/** Only admins review community art. Mirrors is_horizon_artist() in SQL. */
+export function canReviewCommunity(_me: Pick<HUser, "user_badges">, isAdmin: boolean) {
+  return isAdmin;
 }
 
 function useCommunityItems(
@@ -190,7 +190,7 @@ export function CommunityPage() {
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Avatar decorations and nameplates drawn by the Horizon community and checked by
-              Horizon artists.
+              the Horizon team.
             </p>
           </div>
           <Button variant="sun" onClick={() => setSubmitOpen(true)}>
@@ -370,7 +370,7 @@ function SubmitDialog({
       toast.error(isMissingTable(error) ? "Community isn't switched on yet" : errMsg(error));
       return;
     }
-    toast.success("Sent! A Horizon artist will review it soon.");
+    toast.success("Sent! The Horizon team will review it soon.");
     qc.invalidateQueries({ queryKey: ["community"] });
     reset();
     onClose();
@@ -453,7 +453,7 @@ function SubmitDialog({
   );
 }
 
-// ---------- Review (Horizon artists and admins) ----------
+// ---------- Review (admins) ----------
 function ReviewQueue() {
   const { me, openProfile } = useHorizon();
   const qc = useQueryClient();
@@ -484,10 +484,10 @@ function ReviewQueue() {
   return (
     <section className="rounded-3xl border border-badge-art/40 bg-sunk p-5">
       <h2 className="flex items-center gap-2 font-display text-lg font-bold">
-        <Palette className="h-5 w-5 text-badge-art" /> Artist review
+        <Palette className="h-5 w-5 text-badge-art" /> Art review
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        As a Horizon artist you decide what goes in the gallery. Turn down anything that looks
+        As an admin you decide what goes in the gallery. Turn down anything that looks
         AI-made or copied.
       </p>
       <div className="mt-4 space-y-3">
@@ -550,7 +550,7 @@ function ReviewQueue() {
   );
 }
 
-/** Lets artists take an already approved item back out of the gallery. */
+/** Lets admins take an already approved item back out of the gallery. */
 function ApprovedManager() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -567,7 +567,7 @@ function ApprovedManager() {
     const { error } = await db.rpc("review_community_item", {
       _id: id,
       _approve: false,
-      _note: "Removed from the gallery by a Horizon artist",
+      _note: "Removed from the gallery by the Horizon team",
     });
     if (error) {
       toast.error(errMsg(error));

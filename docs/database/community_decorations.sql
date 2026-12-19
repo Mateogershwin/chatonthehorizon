@@ -18,13 +18,10 @@ CREATE TABLE IF NOT EXISTS public.community_items (
 );
 CREATE INDEX IF NOT EXISTS community_items_status_idx ON public.community_items (status, kind, created_at DESC);
 
--- Horizon artists (active "art" badge) and admins review community submissions.
+-- Only admins review community submissions (the Horizon Artist badge was removed).
 CREATE OR REPLACE FUNCTION public.is_horizon_artist(_user uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT public.has_role(_user, 'admin') OR EXISTS (
-    SELECT 1 FROM public.user_badges
-    WHERE user_id = _user AND badge = 'art' AND (expires_at IS NULL OR expires_at > now())
-  );
+  SELECT public.has_role(_user, 'admin');
 $$;
 
 GRANT SELECT ON public.community_items TO authenticated;
@@ -56,7 +53,7 @@ CREATE OR REPLACE FUNCTION public.review_community_item(_id uuid, _approve boole
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE s public.community_items;
 BEGIN
-  IF NOT public.is_horizon_artist(auth.uid()) THEN RAISE EXCEPTION 'Only Horizon artists can review community art'; END IF;
+  IF NOT public.is_horizon_artist(auth.uid()) THEN RAISE EXCEPTION 'Only admins can review community art'; END IF;
   SELECT * INTO s FROM public.community_items WHERE id = _id FOR UPDATE;
   IF s.id IS NULL THEN RAISE EXCEPTION 'Submission not found'; END IF;
   IF s.user_id = auth.uid() AND NOT public.has_role(auth.uid(), 'owner') THEN RAISE EXCEPTION 'You can''t review your own submission'; END IF;

@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
   error: null as null | { code: string; message: string },
   badges: [] as { badge: string; expires_at: string | null }[],
+  isAdmin: false,
   rpc: vi.fn(),
 }));
 
@@ -40,7 +41,7 @@ vi.mock("./app-context", () => ({
       decoration: null,
       user_badges: state.badges,
     },
-    isAdmin: false,
+    isAdmin: state.isAdmin,
     openProfile: vi.fn(),
   }),
 }));
@@ -72,6 +73,7 @@ function renderPage() {
 
 beforeEach(() => {
   state.rows = [];
+  state.isAdmin = false;
   state.error = null;
   state.badges = [];
   state.rpc = vi.fn().mockResolvedValue({ error: null });
@@ -84,14 +86,14 @@ describe("community tab", () => {
     expect(await screen.findByText("Snowflake Halo")).toBeVisible();
     expect(screen.getByText("No AI-looking copies.")).toBeVisible();
     expect(screen.queryByText("Waiting One")).toBeNull();
-    expect(screen.queryByText("Artist review")).toBeNull();
+    expect(screen.queryByText("Art review")).toBeNull();
   });
 
-  it("lets Horizon artists approve and disapprove pending art", async () => {
-    state.badges = [{ badge: "art", expires_at: null }];
+  it("lets admins approve and disapprove pending art", async () => {
+    state.isAdmin = true;
     state.rows = [item({ id: "p1", name: "Candy Cane Ring", status: "pending" })];
     renderPage();
-    expect(await screen.findByText("Artist review")).toBeVisible();
+    expect(await screen.findByText("Art review")).toBeVisible();
     expect(await screen.findByText("Candy Cane Ring")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /Disapprove/ }));
     await waitFor(() =>
@@ -122,12 +124,12 @@ describe("community tab", () => {
 });
 
 describe("community helpers", () => {
-  it("only lets art badge holders and admins review", () => {
+  it("only lets admins review", () => {
     expect(canReviewCommunity({ user_badges: [] }, false)).toBe(false);
     expect(canReviewCommunity({ user_badges: [] }, true)).toBe(true);
     expect(
       canReviewCommunity({ user_badges: [{ badge: "art", expires_at: null }] } as never, false),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("recognises a missing table error", () => {

@@ -59,7 +59,7 @@ function Landing() {
     effect: "sunrise",
     nameplate: "founder",
     frame: "solar",
-    user_badges: [{ badge: "og", expires_at: null }, { badge: "art", expires_at: null }, { badge: "plus", expires_at: null }],
+    user_badges: [{ badge: "og", expires_at: null }, { badge: "plus", expires_at: null }],
     tag_server: { id: "x", name: "Horizon HQ", tag: "HRZN", icon_emoji: "☀️", icon_url: null, is_official: true },
   });
 
