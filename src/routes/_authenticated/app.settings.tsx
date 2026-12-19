@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, LogOut, Settings } from "lucide-react";
 import { toast } from "sonner";
@@ -18,6 +18,7 @@ import { canUseItem, catalog, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { ThemePicker } from "@/components/horizon/theme-picker";
+import { enableDesktopMentionNotifications } from "@/components/horizon/mention-pings";
 
 export const Route = createFileRoute("/_authenticated/app/settings")({
   head: () => ({ meta: [
@@ -319,9 +320,41 @@ function AccountTab() {
         <div className="text-xs font-bold tracking-wider text-muted-foreground">ACCOUNT</div>
         <div className="mt-1 font-medium">{email ? (email.endsWith("@users.horizon.app") ? "Username account" : "Signed in") : "Guest — no account needed"}</div>
       </div>
+      <MentionNotifications />
       <Button variant="destructive" onClick={signOut}>
         <LogOut /> Sign out
       </Button>
+    </div>
+  );
+}
+
+function MentionNotifications() {
+  const { me } = useHorizon();
+  const [perm, setPerm] = useState<NotificationPermission | "unsupported">("default");
+  useEffect(() => setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission), []);
+  async function enable() {
+    const result = await enableDesktopMentionNotifications();
+    setPerm(result);
+    if (result === "granted") toast.success("Desktop notifications are on for @mentions");
+    else if (result === "denied") toast.error("Your browser blocked notifications. You can allow them in the site settings next to the address bar.");
+  }
+  return (
+    <div className="rounded-2xl bg-sunk p-4">
+      <div className="text-xs font-bold tracking-wider text-muted-foreground">MENTIONS</div>
+      <p className="mt-1 text-sm">
+        People can ping you by typing <span className="rounded bg-primary/15 px-1 font-semibold text-primary">@{me.username}</span>. You get a sound and a pop-up while Horizon is open.
+      </p>
+      <div className="mt-3">
+        {perm === "granted" ? (
+          <span className="text-sm text-muted-foreground">Desktop notifications are on, so you also get pinged when Horizon is in another tab.</span>
+        ) : perm === "denied" ? (
+          <span className="text-sm text-muted-foreground">Desktop notifications are blocked in this browser. Allow them in the site settings next to the address bar.</span>
+        ) : perm === "unsupported" ? (
+          <span className="text-sm text-muted-foreground">This browser doesn't support desktop notifications.</span>
+        ) : (
+          <Button size="sm" onClick={enable}>Turn on desktop notifications</Button>
+        )}
+      </div>
     </div>
   );
 }

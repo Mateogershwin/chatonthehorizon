@@ -5,6 +5,7 @@ import { useLiveLists, useMyProfile, useRoles, type HUser, type Presence } from 
 import { SunLogo } from "./cosmetics";
 import { useThemeSync } from "./theme-picker";
 import { loadCommunityCosmetics } from "@/lib/community-cosmetics";
+import { useMentionPings } from "./mention-pings";
 import type { RoleFlags } from "@/lib/roles";
 
 interface HorizonCtx {
@@ -39,6 +40,7 @@ export function HorizonProvider({ uid, email, children }: { uid: string; email: 
   const [sideOpen, setSideOpen] = useState(false);
   const location = useLocation();
   useLiveLists(uid);
+  useMentionPings(uid, profile.data?.username ?? "");
 
   useEffect(() => setSideOpen(false), [location.pathname]);
   useThemeSync(uid);
