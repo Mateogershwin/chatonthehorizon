@@ -26,10 +26,6 @@ export interface HUser {
   avatar_url: string | null;
   banner_url: string | null;
   decoration: string | null;
-  /** How big the equipped decoration is drawn (1 = normal). */
-  decoration_scale?: number | null;
-  /** Left/right nudge of the decoration, as a percent of the avatar width. */
-  decoration_x?: number | null;
   effect: string | null;
   nameplate: string | null;
   frame: string | null;
@@ -44,7 +40,7 @@ export interface HUser {
 }
 
 export const PROFILE_SELECT =
-  "id, username, display_name, status, bio, avatar_url, banner_url, decoration, decoration_scale, decoration_x, effect, nameplate, frame, presence, server_tag_id, card_material, name_style, hidden_badges, created_at, user_badges(badge, expires_at, granted_at, plus_tier), tag_server:servers!profiles_server_tag_fk(id, name, tag, icon_emoji, icon_url, is_official)";
+  "id, username, display_name, status, bio, avatar_url, banner_url, decoration, effect, nameplate, frame, presence, server_tag_id, card_material, name_style, hidden_badges, created_at, user_badges(badge, expires_at, granted_at, plus_tier), tag_server:servers!profiles_server_tag_fk(id, name, tag, icon_emoji, icon_url, is_official)";
 
 export const BADGE_ORDER = ["owner", "coowner", "admin", "dev", "staff", "verified_gold", "verified_blue", "glome_king", "glome_master", "bug", "og", "plus_admin", "plus", "devmode"];
 

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Slider } from "@/components/ui/slider";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Avatar } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
@@ -51,12 +52,17 @@ export interface CommunityItem {
   image_url: string;
   status: "pending" | "approved" | "rejected";
   review_note: string;
+  /** Size the submitter picked (1 = normal). Missing until docs/database/community_item_adjust.sql runs. */
+  scale?: number | null | undefined;
+  /** Left/right nudge the submitter picked, as a percent of the width. */
+  offset_x?: number | null | undefined;
   created_at: string;
   author?: Author | null;
 }
 
+// "*" so the page keeps working whether or not the scale/offset_x columns exist yet.
 const SELECT =
-  "id, user_id, kind, name, description, image_url, status, review_note, created_at, author:profiles!community_items_user_id_fkey(username, display_name, avatar_url)";
+  "*, author:profiles!community_items_user_id_fkey(username, display_name, avatar_url)";
 
 /** True when the error means the community_items table hasn't been created yet. */
 export function isMissingTable(e: unknown) {
@@ -87,15 +93,35 @@ function useCommunityItems(
   });
 }
 
+// ---------- Size and position ----------
+/** Limits for the size and left/right sliders. Keep in sync with docs/database/community_item_adjust.sql. */
+export const SCALE_MIN = 0.5;
+export const SCALE_MAX = 1.5;
+export const OFFSET_MAX = 30;
+
+export function adjustTransform(
+  scale?: number | null,
+  offsetX?: number | null,
+): string | undefined {
+  const s = Math.min(SCALE_MAX, Math.max(SCALE_MIN, Number(scale) || 1));
+  const x = Math.min(OFFSET_MAX, Math.max(-OFFSET_MAX, Number(offsetX) || 0));
+  if (s === 1 && x === 0) return undefined;
+  return `translateX(${x}%) scale(${s})`;
+}
+
 // ---------- Previews ----------
 export function DecorationPreview({
   image,
   size = 72,
   user,
+  scale,
+  offsetX,
 }: {
   image: string;
   size?: number;
   user: Pick<HUser, "display_name" | "avatar_url">;
+  scale?: number | null | undefined;
+  offsetX?: number | null | undefined;
 }) {
   return (
     <div className="relative" style={{ width: size, height: size }}>
@@ -105,6 +131,7 @@ export function DecorationPreview({
         alt=""
         draggable={false}
         className="pointer-events-none absolute -inset-[18%] h-[136%] w-[136%] max-w-none object-contain"
+        style={{ transform: adjustTransform(scale, offsetX) }}
       />
     </div>
   );
@@ -114,29 +141,53 @@ export function NameplatePreview({
   image,
   name,
   className,
+  scale,
+  offsetX,
 }: {
   image: string;
   name: string;
   className?: string;
+  scale?: number | null | undefined;
+  offsetX?: number | null | undefined;
 }) {
   return (
     <span
       className={cn(
-        "hz-plate inline-flex min-w-40 items-center bg-cover bg-center font-bold text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]",
+        "hz-plate relative inline-flex min-w-40 items-center overflow-hidden font-bold text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]",
         className,
       )}
-      style={{ backgroundImage: `url(${image})` }}
     >
-      {name}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-cover bg-center"
+        style={{ backgroundImage: `url(${image})`, transform: adjustTransform(scale, offsetX) }}
+      />
+      <span className="relative">{name}</span>
     </span>
   );
 }
 
-function ItemPreview({ item, me }: { item: Pick<CommunityItem, "kind" | "image_url">; me: HUser }) {
+function ItemPreview({
+  item,
+  me,
+}: {
+  item: Pick<CommunityItem, "kind" | "image_url" | "scale" | "offset_x">;
+  me: HUser;
+}) {
   return item.kind === "deco" ? (
-    <DecorationPreview image={item.image_url} user={me} />
+    <DecorationPreview
+      image={item.image_url}
+      user={me}
+      scale={item.scale}
+      offsetX={item.offset_x}
+    />
   ) : (
-    <NameplatePreview image={item.image_url} name={me.display_name} />
+    <NameplatePreview
+      image={item.image_url}
+      name={me.display_name}
+      scale={item.scale}
+      offsetX={item.offset_x}
+    />
   );
 }
 
@@ -189,8 +240,8 @@ export function CommunityPage() {
               Community creations
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Avatar decorations and nameplates drawn by the Horizon community and checked by
-              the Horizon team.
+              Avatar decorations and nameplates drawn by the Horizon community and checked by the
+              Horizon team.
             </p>
           </div>
           <Button variant="sun" onClick={() => setSubmitOpen(true)}>
@@ -326,6 +377,8 @@ function SubmitDialog({
   const [description, setDescription] = useState("");
   const [image, setImage] = useState<string | null>(null);
   const [original, setOriginal] = useState(false);
+  const [scale, setScale] = useState(1);
+  const [offsetX, setOffsetX] = useState(0);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -334,6 +387,8 @@ function SubmitDialog({
     setDescription("");
     setImage(null);
     setOriginal(false);
+    setScale(1);
+    setOffsetX(0);
   };
 
   async function pick(file?: File) {
@@ -358,13 +413,26 @@ function SubmitDialog({
       return;
     }
     setBusy(true);
-    const { error } = await db.rpc("submit_community_item", {
+    const base = {
       _kind: kind,
       _name: name,
       _description: description,
       _image_url: image,
       _original: original,
+    };
+    let { error } = await db.rpc("submit_community_item", {
+      ...base,
+      _scale: scale,
+      _offset_x: offsetX,
     });
+    // Before docs/database/community_item_adjust.sql runs, the database only knows the old version.
+    if (error?.code === "PGRST202") {
+      ({ error } = await db.rpc("submit_community_item", base));
+      if (!error && (scale !== 1 || offsetX !== 0))
+        toast(
+          "Sent, but the size and position weren't saved yet. The Horizon team needs to switch that on.",
+        );
+    }
     setBusy(false);
     if (error) {
       toast.error(isMissingTable(error) ? "Community isn't switched on yet" : errMsg(error));
@@ -426,8 +494,58 @@ function SubmitDialog({
           onChange={(e) => pick(e.target.files?.[0])}
         />
         {image && (
-          <div className="grid place-items-center rounded-2xl bg-sunk p-6">
-            <ItemPreview item={{ kind, image_url: image }} me={me} />
+          <div className="space-y-4 rounded-2xl bg-sunk p-4">
+            <div className="grid min-h-28 place-items-center overflow-hidden p-2">
+              <ItemPreview item={{ kind, image_url: image, scale, offset_x: offsetX }} me={me} />
+            </div>
+            <div className="space-y-2">
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>Smaller</span>
+                <span className="font-semibold text-foreground">
+                  Size {Math.round(scale * 100)}%
+                </span>
+                <span>Bigger</span>
+              </div>
+              <Slider
+                aria-label="Size"
+                min={SCALE_MIN}
+                max={SCALE_MAX}
+                step={0.05}
+                value={[scale]}
+                onValueChange={([v]) => setScale(Math.round((v ?? 1) * 100) / 100)}
+              />
+            </div>
+            <div className="space-y-2">
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>Left</span>
+                <span className="font-semibold text-foreground">
+                  {offsetX === 0
+                    ? "Centre"
+                    : `${Math.abs(offsetX)}% ${offsetX < 0 ? "left" : "right"}`}
+                </span>
+                <span>Right</span>
+              </div>
+              <Slider
+                aria-label="Move left or right"
+                min={-OFFSET_MAX}
+                max={OFFSET_MAX}
+                step={1}
+                value={[offsetX]}
+                onValueChange={([v]) => setOffsetX(v ?? 0)}
+              />
+            </div>
+            {(scale !== 1 || offsetX !== 0) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setScale(1);
+                  setOffsetX(0);
+                }}
+              >
+                Reset size and position
+              </Button>
+            )}
           </div>
         )}
         <div className="rounded-2xl border border-sun/30 bg-sun/10 p-3 text-sm">
@@ -487,8 +605,8 @@ function ReviewQueue() {
         <Palette className="h-5 w-5 text-badge-art" /> Art review
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        As an admin you decide what goes in the gallery. Turn down anything that looks
-        AI-made or copied.
+        As an admin you decide what goes in the gallery. Turn down anything that looks AI-made or
+        copied.
       </p>
       <div className="mt-4 space-y-3">
         {queue.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
