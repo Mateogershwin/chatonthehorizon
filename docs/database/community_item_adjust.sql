@@ -38,9 +38,5 @@ END $$;
 REVOKE EXECUTE ON FUNCTION public.submit_community_item(text,text,text,text,boolean,real,real) FROM anon, public;
 GRANT EXECUTE ON FUNCTION public.submit_community_item(text,text,text,text,boolean,real,real) TO authenticated;
 
--- Tidy-up: the earlier profile-wide decoration sliders were removed, so these columns
--- are no longer used (does nothing if they were never added).
-ALTER TABLE public.profiles DROP COLUMN IF EXISTS decoration_scale, DROP COLUMN IF EXISTS decoration_x;
-
 -- Tell the API about the changes straight away.
 NOTIFY pgrst, 'reload schema';
