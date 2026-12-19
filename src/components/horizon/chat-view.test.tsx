@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { ChatView } from "./chat-view";
@@ -40,7 +40,7 @@ vi.mock("@/lib/horizon/data", () => ({
   uploadAttachment: vi.fn(),
 }));
 vi.mock("./app-context", () => ({
-  useHorizon: () => ({ uid: "member", openProfile: vi.fn(), roles: { isMod: false } }),
+  useHorizon: () => ({ uid: "member", me: { id: "member", username: "member" }, openProfile: vi.fn(), roles: { isMod: false } }),
 }));
 vi.mock("./cosmetics", () => ({
   Avatar: () => <span>Member avatar</span>,
@@ -64,5 +64,29 @@ describe("bot messages", () => {
     expect(screen.getByText("🌅 Welcome to Test Server, Joined Member! Everyone say hi 👋")).toBeVisible();
     expect(screen.getAllByText("Joined Member")).toHaveLength(1);
     expect(screen.getAllByTitle("Delete message")).toHaveLength(1);
+  });
+});
+
+describe("mentions", () => {
+  const sam = { id: "sam", username: "sam", display_name: "Sam Sunrise", name_style: null } as unknown as MessageRow["author"];
+
+  it("highlights @mentions and suggests members while typing @", () => {
+    messages.push({ ...messages[0]!, id: "ping", content: "hey @member and @sam", author_id: "sam", author: sam });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" members={[sam]} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "@Sam Sunrise" })).toBeVisible();
+    expect(screen.getByText("@member")).toBeVisible();
+
+    const box = screen.getByPlaceholderText("Message") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "hi @sa", selectionStart: 6 } });
+    const option = screen.getByRole("option");
+    expect(option).toHaveTextContent("@sam");
+    fireEvent.click(option);
+    expect(box.value).toBe("hi @sam ");
+    messages.pop();
   });
 });

@@ -1,4 +1,5 @@
 import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { MentionBadge } from "@/components/horizon/mention-badge";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Copy, Hash, LogOut, Plus, Rocket, Settings, Sparkles, Trash2 } from "lucide-react";
@@ -130,7 +131,8 @@ function ServerLayout() {
                 )}
               >
                 <Hash className="h-4 w-4 opacity-70" />
-                {c.name}
+                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                <MentionBadge mentionKey={`channel:${c.id}`} />
               </Link>
             );
           })}
