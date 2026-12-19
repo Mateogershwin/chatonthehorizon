@@ -11,6 +11,7 @@ import {
   type Decoration,
 } from "@/lib/cosmetics";
 import { badgeForUser, findBadge } from "@/lib/badges";
+import { adjustTransform, useCommunityCosmetic } from "@/lib/community-cosmetics";
 import { activeBadges, type HUser, type Presence, type TagServer } from "@/lib/horizon/data";
 
 // ---------- Brand ----------
@@ -535,7 +536,9 @@ export function Avatar({
   status?: Presence | null | undefined;
   className?: string;
 }) {
-  const d: Decoration | undefined = findDecoration(decoration === undefined ? user.decoration : decoration);
+  const decoId = decoration === undefined ? user.decoration : decoration;
+  const d: Decoration | undefined = findDecoration(decoId);
+  const community = useCommunityCosmetic(decoId, "deco");
   return (
     <div className={cn("hz-av", className)} style={{ width: size, height: size }}>
       {d && <div className="hz-ring" style={{ background: d.ring, animation: d.anim || undefined }} />}
@@ -548,6 +551,15 @@ export function Avatar({
       >
         {user.avatar_url ? <img src={user.avatar_url} alt="" draggable={false} /> : (user.display_name[0] ?? "?").toUpperCase()}
       </div>
+      {community && (
+        <img
+          src={community.image_url}
+          alt=""
+          draggable={false}
+          className="pointer-events-none absolute -inset-[18%] h-[136%] w-[136%] max-w-none object-contain"
+          style={{ transform: adjustTransform(community.scale, community.offset_x) }}
+        />
+      )}
       {d?.emoji && size >= 26 && (
         <span className="hz-deco-emoji" style={{ fontSize: size * 0.34 }}>
           {d.emoji}
@@ -615,6 +627,18 @@ export function FrameWrap({ frame, children, className }: { frame?: string | nul
 // ---------- Nameplate ----------
 export function NameplateChip({ plate, children, className }: { plate?: string | null; children: ReactNode; className?: string }) {
   const p = findNameplate(plate);
+  const community = useCommunityCosmetic(plate, "plate");
+  if (community)
+    return (
+      <span className={cn("hz-plate relative overflow-hidden text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]", className)}>
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: `url(${community.image_url})`, transform: adjustTransform(community.scale, community.offset_x) }}
+        />
+        <span className="relative">{children}</span>
+      </span>
+    );
   if (!p) return <span className={cn("hz-plate bg-secondary text-secondary-foreground", className)}>{children}</span>;
   return (
     <span className={cn("hz-plate", className)} style={p.style as CSSProperties}>

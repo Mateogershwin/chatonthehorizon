@@ -8,6 +8,7 @@ import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
 import { errMsg, highestRoleFor, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
 import { findNameplate } from "@/lib/cosmetics";
+import { getCommunityCosmetic, useCommunityCosmeticsVersion } from "@/lib/community-cosmetics";
 import { SERVER_BOTS } from "@/lib/server-settings";
 
 function fmtTime(iso: string) {
@@ -232,6 +233,7 @@ function Attachment({ m }: { m: MessageRow }) {
 
 export function MemberList({ members, title = "MEMBERS", ownerId, serverRoles = [], roleAssignments = [] }: { members: HUser[]; title?: string; ownerId?: string | null | undefined; serverRoles?: ServerRole[]; roleAssignments?: RoleAssignment[] }) {
   const { statusOf, openProfile } = useHorizon();
+  useCommunityCosmeticsVersion();
   const withStatus = members.map((m) => ({ m, s: statusOf(m) }));
   const online = withStatus.filter((x) => x.s !== "offline" && x.s !== "invisible");
   const offline = withStatus.filter((x) => x.s === "offline" || x.s === "invisible");
@@ -242,7 +244,18 @@ export function MemberList({ members, title = "MEMBERS", ownerId, serverRoles = 
           {label} — {rows.length}
         </div>
         {rows.map(({ m, s }) => {
-          const plate = findNameplate(m.nameplate);
+          const communityPlate = getCommunityCosmetic(m.nameplate, "plate");
+          const plate: { style: CSSProperties } | undefined = communityPlate
+            ? {
+                style: {
+                  backgroundImage: `url(${communityPlate.image_url})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                  color: "#fff",
+                  textShadow: "0 1px 3px rgb(0 0 0 / 0.8)",
+                },
+              }
+            : (findNameplate(m.nameplate) as { style: CSSProperties } | undefined);
           const role = highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.id);
           return (
             <button

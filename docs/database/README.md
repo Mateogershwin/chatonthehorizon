@@ -6,3 +6,6 @@ The Vercel environment variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE
 The URL variables must be the bare project address (`https://<id>.supabase.co`), with no `/rest/v1/` on the end.
 
 Database changes are run by hand in the Supabase dashboard's SQL Editor.
+
+`community_wear.sql` makes the database only accept approved community decorations and nameplates
+when someone wears one, and takes an item off everyone if it is later taken down.
