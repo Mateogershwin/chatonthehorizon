@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   activeMentionQuery,
+  canMentionEveryone,
+  mentionsEveryone,
   insertMention,
   matchMembers,
   mentionsUser,
@@ -49,5 +51,34 @@ describe("mentions", () => {
       { id: "4", username: "bestest", display_name: "Bea" },
     ];
     expect(matchMembers(people, "ste", "3").map((p) => p.id)).toEqual(["2", "1", "4"]);
+  });
+
+  it("handles @everyone separately from usernames", () => {
+    expect(mentionsEveryone("heads up @everyone!")).toBe(true);
+    expect(mentionsEveryone("@Everyone.")).toBe(true);
+    expect(mentionsEveryone("everyone@everyone.com")).toBe(false);
+    expect(parseMentions("@everyone and @sam")).toEqual(["sam"]);
+    expect(splitMentions("hi @everyone")).toEqual([
+      { type: "text", text: "hi " },
+      { type: "everyone", text: "@everyone" },
+    ]);
+  });
+
+  it("only lets the owner and Administrators ping @everyone", () => {
+    const server = {
+      ownerId: "owner",
+      roles: [
+        { id: "admin", permissions: ["administrator"] },
+        { id: "mod", permissions: ["manage_messages"] },
+      ],
+      assignments: [
+        { role_id: "admin", user_id: "ada" },
+        { role_id: "mod", user_id: "mo" },
+      ],
+    };
+    expect(canMentionEveryone(server, "owner")).toBe(true);
+    expect(canMentionEveryone(server, "ada")).toBe(true);
+    expect(canMentionEveryone(server, "mo")).toBe(false);
+    expect(canMentionEveryone(server, "random")).toBe(false);
   });
 });

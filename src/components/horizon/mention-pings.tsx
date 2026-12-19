@@ -6,6 +6,8 @@ import {
   addUnreadMention,
   isViewingChat,
   loadUnreadMentions,
+  canMentionEveryone,
+  mentionsEveryone,
   mentionsUser,
   type MentionKey,
 } from "@/lib/horizon/mentions";
@@ -72,13 +74,15 @@ export function useMentionPings(uid: string, username: string) {
           if (!m?.id || seen.current.has(m.id)) return;
           seen.current.add(m.id);
           if (m.author_id === uid && !m.bot_id) return;
-          if (!m.content || !mentionsUser(m.content, nameRef.current)) return;
-          void handleMention(m);
+          if (!m.content) return;
+          if (mentionsUser(m.content, nameRef.current)) void handleMention(m, false);
+          else if (m.channel_id && !m.bot_id && mentionsEveryone(m.content))
+            void handleMention(m, true);
         },
       )
       .subscribe();
 
-    async function handleMention(m: NewMessage) {
+    async function handleMention(m: NewMessage, everyone: boolean) {
       const key: MentionKey | null = m.channel_id
         ? `channel:${m.channel_id}`
         : m.conversation_id
@@ -96,6 +100,8 @@ export function useMentionPings(uid: string, username: string) {
       ]);
       const who = m.bot_id ? "A bot" : (author?.data?.display_name ?? "Someone");
       const serverId = (channel?.data?.server_id as string | undefined) ?? null;
+      if (everyone && (!serverId || !(await everyonePingAllowed(serverId, m.author_id, uid))))
+        return;
       const where = channel?.data?.name ? ` in #${channel.data.name}` : "";
       addUnreadMention(key, serverId);
 
@@ -114,7 +120,7 @@ export function useMentionPings(uid: string, username: string) {
       const preview = m.content!.length > 120 ? `${m.content!.slice(0, 117)}…` : m.content!;
 
       playPing();
-      toast(`${who} mentioned you${where}`, {
+      toast(`${who} ${everyone ? "pinged @everyone" : "mentioned you"}${where}`, {
         description: preview,
         action: { label: "View", onClick: open },
         duration: 8000,
@@ -126,11 +132,14 @@ export function useMentionPings(uid: string, username: string) {
         document.visibilityState !== "visible"
       ) {
         try {
-          const n = new Notification(`${who} mentioned you${where}`, {
-            body: preview,
-            tag: m.id,
-            icon: "/favicon.png",
-          });
+          const n = new Notification(
+            `${who} ${everyone ? "pinged @everyone" : "mentioned you"}${where}`,
+            {
+              body: preview,
+              tag: m.id,
+              icon: "/favicon.png",
+            },
+          );
           n.onclick = () => {
             window.focus();
             open();
@@ -146,6 +155,43 @@ export function useMentionPings(uid: string, username: string) {
       supabase.removeChannel(ch);
     };
   }, [uid, navigate]);
+}
+
+/** @everyone only pings members of that server, and only when the owner or an Administrator sent it. */
+async function everyonePingAllowed(
+  serverId: string,
+  authorId: string,
+  uid: string,
+): Promise<boolean> {
+  const [server, mine, roles] = await Promise.all([
+    supabase.from("servers").select("owner_id").eq("id", serverId).maybeSingle(),
+    supabase
+      .from("server_members")
+      .select("user_id")
+      .eq("server_id", serverId)
+      .eq("user_id", uid)
+      .maybeSingle(),
+    supabase
+      .from("server_roles")
+      .select("id, permissions, server_member_roles(user_id)")
+      .eq("server_id", serverId),
+  ]);
+  if (!mine.data) return false;
+  const rows = (roles.data ?? []) as unknown as {
+    id: string;
+    permissions: string[];
+    server_member_roles: { user_id: string }[];
+  }[];
+  return canMentionEveryone(
+    {
+      ownerId: (server.data?.owner_id as string | undefined) ?? null,
+      roles: rows,
+      assignments: rows.flatMap((r) =>
+        r.server_member_roles.map((a) => ({ role_id: r.id, user_id: a.user_id })),
+      ),
+    },
+    authorId,
+  );
 }
 
 /** Asks the browser for desktop notification permission. Must run from a click. */

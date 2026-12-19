@@ -33,6 +33,7 @@ export function ForumView({
   roleAssignments,
   customBots,
   members,
+  serverOwnerId,
 }: {
   channel: ChannelRow;
   canModerate: boolean;
@@ -40,6 +41,7 @@ export function ForumView({
   roleAssignments: RoleAssignment[];
   customBots: CustomBot[];
   members: HUser[];
+  serverOwnerId?: string | null | undefined;
 }) {
   const { uid, roles } = useHorizon();
   const posts = useForumPosts(channel.id);
@@ -87,6 +89,7 @@ export function ForumView({
           roleAssignments={roleAssignments}
           customBots={customBots}
           members={members}
+          serverOwnerId={serverOwnerId}
         />
       </>
     );

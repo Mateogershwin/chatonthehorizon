@@ -47,6 +47,7 @@ function ChannelPage() {
             roleAssignments={data?.assignments ?? []}
             customBots={customBots.data?.bots ?? []}
             members={data?.members ?? []}
+            serverOwnerId={s?.owner_id ?? null}
           />
         ) : <>
         <TopBar>
@@ -66,6 +67,7 @@ function ChannelPage() {
             roleAssignments={data?.assignments ?? []}
             customBots={customBots.data?.bots ?? []}
             members={data?.members ?? []}
+            serverOwnerId={s?.owner_id ?? null}
             empty={
               <div>
                 <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-sunk">

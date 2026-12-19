@@ -11,7 +11,7 @@ import { findNameplate } from "@/lib/cosmetics";
 import { getCommunityCosmetic, useCommunityCosmeticsVersion } from "@/lib/community-cosmetics";
 import { SERVER_BOTS } from "@/lib/server-settings";
 import { customBotIdFromMessage, type CustomBot } from "@/lib/custom-bots";
-import { activeMentionQuery, clearUnreadMentions, insertMention, matchMembers, mentionsUser, setViewingChat, splitMentions, type MentionKey } from "@/lib/horizon/mentions";
+import { activeMentionQuery, canMentionEveryone, clearUnreadMentions, EVERYONE, insertMention, matchMembers, mentionsEveryone, mentionsUser, setViewingChat, splitMentions, type MentionKey } from "@/lib/horizon/mentions";
 
 function fmtTime(iso: string) {
   const d = new Date(iso);
@@ -40,6 +40,7 @@ export function ChatView({
   roleAssignments = [],
   customBots = [],
   members = [],
+  serverOwnerId,
 }: {
   target: ChatTarget;
   placeholder: string;
@@ -50,6 +51,8 @@ export function ChatView({
   customBots?: CustomBot[] | undefined;
   /** People who can be @mentioned here (server members or DM members). */
   members?: HUser[] | undefined;
+  /** Set in server channels: the owner and Administrators can ping @everyone. */
+  serverOwnerId?: string | null | undefined;
 }) {
   const { uid, me, openProfile, roles } = useHorizon();
   const messages = useMessages(target);
@@ -85,7 +88,13 @@ export function ChatView({
   const authors = (messages.data ?? []).filter((m) => !m.bot_id).map((m) => m.author);
   const mentionable = [...members, ...authors];
   const byUsername = new Map(mentionable.filter((u) => u?.username).map((u) => [u.username.toLowerCase(), u]));
-  const suggestions = mention ? matchMembers(mentionable, mention.query, uid) : [];
+  const isServerChat = target.kind !== "conversation";
+  const mayPingEveryone = (userId: string) =>
+    isServerChat && canMentionEveryone({ ownerId: serverOwnerId, roles: serverRoles, assignments: roleAssignments }, userId);
+  const iCanPingEveryone = mayPingEveryone(uid);
+  const showEveryone = !!mention && iCanPingEveryone && EVERYONE.startsWith(mention.query);
+  const suggestions = mention ? matchMembers(mentionable, mention.query, uid, showEveryone ? 7 : 8) : [];
+  const optionCount = suggestions.length + (showEveryone ? 1 : 0);
 
   function updateMention(value: string, caret: number | null) {
     const next = caret == null ? null : activeMentionQuery(value, caret);
@@ -93,11 +102,11 @@ export function ChatView({
     if (next?.query !== mention?.query) setMentionIndex(0);
   }
 
-  function pickMention(u: HUser) {
+  function pickMention(name: string) {
     const el = inputRef.current;
     if (!mention || !el) return;
     const caret = el.selectionStart ?? text.length;
-    const next = insertMention(text, mention.start, caret, u.username);
+    const next = insertMention(text, mention.start, caret, name);
     setText(next.text);
     setMention(null);
     requestAnimationFrame(() => {
@@ -133,6 +142,8 @@ export function ChatView({
     const { error } = await supabase.from("messages").insert({ ...row, ...att, author_id: uid, content: content.slice(0, 2000) });
     setSending(false);
     if (error) { toast.error(errMsg(error)); return; }
+    if (mentionsEveryone(content) && isServerChat && !iCanPingEveryone)
+      toast("Only the server owner and admins can ping @everyone, so nobody was pinged.");
     setText("");
     setMention(null);
     setFile(null);
@@ -180,7 +191,9 @@ export function ChatView({
           const canEdit = !m.bot_id && m.author_id === uid;
           const canDelete = canEdit || canModerate || (target.kind !== "conversation" && roles.isMod);
           const isEditing = editing?.id === m.id;
-          const pingsMe = !!m.content && mentionsUser(m.content, me.username);
+          const pingsMe =
+            !!m.content &&
+            (mentionsUser(m.content, me.username) || (!m.bot_id && mentionsEveryone(m.content) && mayPingEveryone(m.author_id)));
 
           return (
             <div
@@ -248,7 +261,7 @@ export function ChatView({
                   </div>
                 ) : (
                   <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
-                    <MessageText content={m.content} myUsername={me.username} lookup={byUsername} onOpen={openProfile} />
+                    <MessageText content={m.content} myUsername={me.username} lookup={byUsername} onOpen={openProfile} everyoneWorks={!m.bot_id && mayPingEveryone(m.author_id)} />
                     {m.edited_at && (
                       <span className="ml-1 text-[11px] text-muted-foreground" title={`Edited ${fmtTime(m.edited_at)}`}>(edited)</span>
                     )}
@@ -284,16 +297,30 @@ export function ChatView({
         })}
       </div>
       <div className="relative px-3 pb-3 md:px-4 md:pb-4">
-        {suggestions.length > 0 && (
+        {optionCount > 0 && (
           <div role="listbox" aria-label="Mention someone" className="absolute inset-x-3 bottom-full z-20 mb-1 overflow-hidden rounded-2xl border border-border bg-panel p-1.5 shadow-lg md:inset-x-4">
             <div className="px-2 pb-1 pt-0.5 text-[11px] font-bold tracking-wider text-muted-foreground">MEMBERS</div>
-            {suggestions.map((u, i) => (
+            {showEveryone && (
+              <button
+                role="option"
+                aria-selected={mentionIndex === 0}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pickMention(EVERYONE)}
+                onMouseEnter={() => setMentionIndex(0)}
+                className={cn("flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-sm", mentionIndex === 0 ? "bg-accent" : "hover:bg-accent/60")}
+              >
+                <span className="grid h-[26px] w-[26px] place-items-center rounded-full bg-sun/25 text-sm font-bold text-sun">@</span>
+                <span className="font-semibold">@everyone</span>
+                <span className="truncate text-xs text-muted-foreground">Ping everyone in this server</span>
+              </button>
+            )}
+            {suggestions.map((u, j) => { const i = j + (showEveryone ? 1 : 0); return (
               <button
                 key={u.id}
                 role="option"
                 aria-selected={i === mentionIndex}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pickMention(u)}
+                onClick={() => pickMention(u.username)}
                 onMouseEnter={() => setMentionIndex(i)}
                 className={cn("flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-sm", i === mentionIndex ? "bg-accent" : "hover:bg-accent/60")}
               >
@@ -301,7 +328,7 @@ export function ChatView({
                 <span className="min-w-0 truncate font-semibold"><StyledName style={u.name_style}>{u.display_name}</StyledName></span>
                 <span className="truncate text-xs text-muted-foreground">@{u.username}</span>
               </button>
-            ))}
+            ); })}
           </div>
         )}
         {file && (
@@ -345,17 +372,21 @@ export function ChatView({
             onSelect={(e) => updateMention(e.currentTarget.value, e.currentTarget.selectionStart)}
             onBlur={() => setMention(null)}
             onKeyDown={(e) => {
-              if (suggestions.length) {
+              if (optionCount) {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
                   const step = e.key === "ArrowDown" ? 1 : -1;
-                  setMentionIndex((i) => (i + step + suggestions.length) % suggestions.length);
+                  setMentionIndex((i) => (i + step + optionCount) % optionCount);
                   return;
                 }
                 if (e.key === "Enter" || e.key === "Tab") {
                   e.preventDefault();
-                  const pick = suggestions[Math.min(mentionIndex, suggestions.length - 1)];
-                  if (pick) pickMention(pick);
+                  const i = Math.min(mentionIndex, optionCount - 1);
+                  if (showEveryone && i === 0) pickMention(EVERYONE);
+                  else {
+                    const pick = suggestions[i - (showEveryone ? 1 : 0)];
+                    if (pick) pickMention(pick.username);
+                  }
                   return;
                 }
                 if (e.key === "Escape") {
@@ -386,12 +417,18 @@ export function ChatView({
   );
 }
 
-function MessageText({ content, myUsername, lookup, onOpen }: { content: string; myUsername: string; lookup: Map<string, HUser>; onOpen: (id: string) => void }) {
+function MessageText({ content, myUsername, lookup, onOpen, everyoneWorks }: { content: string; myUsername: string; lookup: Map<string, HUser>; onOpen: (id: string) => void; everyoneWorks: boolean }) {
   if (!content || !content.includes("@")) return <>{content}</>;
   return (
     <>
       {splitMentions(content).map((part, i) => {
         if (part.type === "text") return <span key={i}>{part.text}</span>;
+        if (part.type === "everyone")
+          return everyoneWorks ? (
+            <span key={i} className="rounded-md bg-sun/25 px-1 font-semibold text-sun">{part.text}</span>
+          ) : (
+            <span key={i}>{part.text}</span>
+          );
         const user = lookup.get(part.username);
         const isMe = part.username === myUsername.toLowerCase();
         if (!user && !isMe) return <span key={i}>{part.text}</span>;
