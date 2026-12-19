@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUseItem, collectionOf, DECORATIONS, isLimited, limitedOnSale, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_GBP_MONTHLY, PLUS_PRICE } from "./cosmetics";
+import { canUseItem, collectionOf, DECORATIONS, MATERIALS, NAME_STYLES, isLimited, limitedOnSale, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_GBP_MONTHLY, PLUS_PRICE } from "./cosmetics";
 import { BADGES, GRANTABLE_BADGES, POWER_BADGES } from "./badges";
 
 describe("Horizon cosmetics", () => {
@@ -31,8 +31,12 @@ describe("Horizon cosmetics", () => {
       ...EFFECTS.map((d) => ["fx", d.id] as const),
       ...NAMEPLATES.map((d) => ["plate", d.id] as const),
       ...FRAMES.map((d) => ["frame", d.id] as const),
+      ...MATERIALS.map((d) => ["mat", d.id] as const),
+      ...NAME_STYLES.map((d) => ["name", d.id] as const),
     ].filter(([k, id]) => collectionOf(k, id) === "xmas");
-    expect(xmas.length).toBeGreaterThanOrEqual(10);
+    expect(xmas.length).toBeGreaterThanOrEqual(16);
+    expect(xmas.some(([k]) => k === "mat")).toBe(true);
+    expect(xmas.some(([k]) => k === "name")).toBe(true);
     for (const [k, id] of xmas) {
       expect(isLimited(k, id)).toBe(true);
       expect(itemInfo(k, id).price).toBeGreaterThan(0);
