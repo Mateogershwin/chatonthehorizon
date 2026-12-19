@@ -1105,15 +1105,44 @@
   }
 }
 
-/* ---------- App Themes ---------- */
-[data-theme="darkmatter"] {
-  --background: oklch(0.06 0.02 290);
-  --panel: oklch(0.1 0.035 290);
-  --sunk: oklch(0.08 0.028 290);
-  --card: oklch(0.13 0.045 290);
-  --primary: oklch(0.62 0.24 295);
-  --accent: oklch(0.24 0.08 295);
-  --border: oklch(0.22 0.06 290);
-  --sun: oklch(0.72 0.22 300);
-  --sun-glow: oklch(0.58 0.26 295);
+/* ---------- App Themes ----------
+ * Every theme except Classic sets three colours on <html> from src/lib/themes.ts:
+ * --hz-bg, --hz-accent and --hz-glow (plus --hz-text and --hz-on-accent for readable text).
+ * The rest of the palette is mixed from them here, so presets and custom themes look alike.
+ */
+[data-theme] {
+  --background: var(--hz-bg);
+  --foreground: var(--hz-text);
+  --sunk: color-mix(in oklch, var(--hz-bg), var(--hz-text) 3%);
+  --panel: color-mix(in oklch, var(--hz-bg), var(--hz-text) 5%);
+  --card: color-mix(in oklch, color-mix(in oklch, var(--hz-bg), var(--hz-accent) 4%), var(--hz-text) 8%);
+  --card-foreground: var(--hz-text);
+  --popover: var(--card);
+  --popover-foreground: var(--hz-text);
+
+  --primary: var(--hz-accent);
+  --primary-foreground: var(--hz-on-accent);
+  --secondary: color-mix(in oklch, var(--hz-bg), var(--hz-text) 11%);
+  --secondary-foreground: var(--hz-text);
+  --muted: color-mix(in oklch, var(--hz-bg), var(--hz-text) 9%);
+  --muted-foreground: color-mix(in oklch, var(--hz-text) 66%, var(--hz-bg));
+  --accent: color-mix(in oklch, color-mix(in oklch, var(--hz-bg), var(--hz-accent) 18%), var(--hz-text) 8%);
+  --accent-foreground: var(--hz-text);
+  --border: color-mix(in oklch, color-mix(in oklch, var(--hz-bg), var(--hz-accent) 12%), var(--hz-text) 12%);
+  --input: var(--border);
+  --ring: var(--hz-accent);
+
+  --sun: var(--hz-glow);
+  --sun-glow: color-mix(in oklch, var(--hz-glow), var(--hz-accent) 30%);
+
+  --gradient-primary: linear-gradient(135deg, var(--hz-accent), color-mix(in oklch, var(--hz-accent), black 18%));
+  --gradient-sun: linear-gradient(135deg, color-mix(in oklch, var(--hz-glow), white 15%), var(--sun-glow));
+  --gradient-banner: linear-gradient(120deg, color-mix(in oklch, var(--hz-accent), black 45%), color-mix(in oklch, var(--hz-glow), black 40%));
+  --gradient-active: linear-gradient(90deg, color-mix(in oklch, var(--hz-accent) 28%, transparent), transparent);
+  --gradient-app:
+    radial-gradient(900px 500px at 12% -10%, color-mix(in oklch, var(--hz-accent) 18%, transparent), transparent),
+    radial-gradient(700px 400px at 100% 110%, color-mix(in oklch, var(--hz-glow) 10%, transparent), transparent),
+    var(--hz-bg);
+  --gradient-dusk: radial-gradient(circle at 50% 40%, color-mix(in oklch, var(--hz-bg), var(--hz-accent) 35%), var(--hz-bg));
+  --shadow-sun: 0 0 12px color-mix(in oklch, var(--hz-glow) 55%, transparent);
 }

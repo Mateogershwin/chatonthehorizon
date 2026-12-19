@@ -9,3 +9,6 @@ Database changes are run by hand in the Supabase dashboard's SQL Editor.
 
 `community_wear.sql` makes the database only accept approved community decorations and nameplates
 when someone wears one, and takes an item off everyone if it is later taken down.
+
+`app_themes.sql` lets each person's app theme (Settings > Theme) follow them to every device.
+Before it is run, themes are remembered on each device only.

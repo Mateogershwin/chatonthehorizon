@@ -17,6 +17,7 @@ import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HU
 import { canUseItem, catalog, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
+import { ThemePicker } from "@/components/horizon/theme-picker";
 
 export const Route = createFileRoute("/_authenticated/app/settings")({
   head: () => ({ meta: [
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_authenticated/app/settings")({
   component: SettingsPage,
 });
 
-type Tab = "profile" | ItemKind | "badges" | "account";
+type Tab = "profile" | ItemKind | "badges" | "theme" | "account";
 
 const TABS: [Tab, string][] = [
   ["profile", "Profile"],
@@ -41,6 +42,7 @@ const TABS: [Tab, string][] = [
   ["mat", "Materials"],
   ["name", "Name Styles"],
   ["badges", "Badges"],
+  ["theme", "Theme"],
   ["account", "Account"],
 ];
 
@@ -139,6 +141,7 @@ function SettingsPage() {
               </div>
               </div>
             )}
+            {tab === "theme" && <ThemePicker uid={uid} />}
             {tab === "account" && <AccountTab />}
           </div>
           <div className="xl:sticky xl:top-0 xl:self-start">
