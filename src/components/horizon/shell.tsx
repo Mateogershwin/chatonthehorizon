@@ -16,6 +16,7 @@ import { Avatar, GlomeIcon, NameTags, ServerIcon, StyledName, SunLogo } from "./
 import { useHorizon } from "./app-context";
 import { MentionBadge, ServerMentionBadge } from "./mention-badge";
 import { conversationTitle, errMsg, useConversations, useFriends, useMyServers, useWallet } from "@/lib/horizon/data";
+import { VoiceStatusBar } from "./voice-channels";
 
 // ---------- Rail ----------
 export function ServerRail({ className }: { className?: string }) {
@@ -172,6 +173,7 @@ export function SideColumn({ header, children }: { header: ReactNode; children: 
     <aside className="panel flex w-64 flex-none flex-col overflow-hidden">
       <div className="flex min-h-[57px] items-center border-b border-border px-4 py-3">{header}</div>
       <div className="flex-1 overflow-y-auto p-2">{children}</div>
+      <VoiceStatusBar />
       <UserBar />
     </aside>
   );

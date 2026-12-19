@@ -237,6 +237,14 @@ export interface ChannelRow {
   kind: ChannelKind;
 }
 
+/** Load a server's channels. Falls back to all-text if the database has no `kind` column yet. */
+async function loadChannels(serverId: string) {
+  const withKind = await supabase.from("channels").select("id, name, position, server_id, kind").eq("server_id", serverId).order("position").order("created_at");
+  if (!withKind.error) return withKind;
+  const plain = await supabase.from("channels").select("id, name, position, server_id").eq("server_id", serverId).order("position").order("created_at");
+  return { ...plain, data: (plain.data ?? []).map((c) => ({ ...c, kind: "text" as const })) };
+}
+
 export type ServerPermission = "administrator" | "manage_server" | "manage_channels" | "manage_roles" | "manage_messages" | "kick_members" | "manage_bots";
 export const SERVER_PERMISSIONS: { id: ServerPermission; label: string; description: string }[] = [
   { id: "administrator", label: "Administrator", description: "Every server permission. Only administrators can grant this." },
@@ -303,7 +311,7 @@ export function useServer(serverId: string) {
           .select("id, name, tag, icon_emoji, icon_url, is_official, owner_id, banner_url, description, discoverable")
           .eq("id", serverId)
           .single(),
-        supabase.from("channels").select("id, name, position, server_id, kind").eq("server_id", serverId).order("position").order("created_at"),
+        loadChannels(serverId),
         supabase.from("server_members").select(`user_id, profile:profiles!server_members_user_id_fkey(${PROFILE_SELECT})`).eq("server_id", serverId),
         supabase.from("server_invites").select("code").eq("server_id", serverId).maybeSingle(),
         supabase.from("server_boosts").select("user_id, expires_at").eq("server_id", serverId).gt("expires_at", new Date().toISOString()),
@@ -391,6 +399,8 @@ export interface MessageRow {
   attachment_name: string | null;
   attachment_type: string | null;
   attachment_size: number | null;
+  /** When the author last edited the message. Missing until docs/database/message_edits.sql is run. */
+  edited_at?: string | null;
   author: HUser;
 }
 
@@ -422,7 +432,7 @@ export function useMessages(target: ChatTarget) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("messages")
-        .select(`id, content, created_at, author_id, bot_id, attachment_url, attachment_name, attachment_type, attachment_size, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
+        .select(`*, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
         .eq(col, target.id)
         .order("created_at", { ascending: false })
         .limit(150);
@@ -430,6 +440,15 @@ export function useMessages(target: ChatTarget) {
       return ((data ?? []) as unknown as MessageRow[]).reverse();
     },
   });
+}
+
+/** Changes the text of one of your own messages and marks it as edited. */
+export async function editMessage(id: string, content: string) {
+  const { error } = await supabase.rpc("edit_message" as never, { _message: id, _content: content } as never);
+  if (!error) return;
+  // The function doesn't exist until the database update has been run.
+  if (error.code === "PGRST202" || error.code === "42883") throw new Error("Editing messages is almost ready. It needs a quick database update first.");
+  throw error;
 }
 
 /** Keeps friend + conversation + server lists fresh across users. */
