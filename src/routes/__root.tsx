@@ -14,6 +14,8 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/sonner";
+import { MaintenanceScreen } from "@/components/MaintenanceScreen";
+import { MAINTENANCE_MODE } from "@/lib/maintenance";
 
 function NotFoundComponent() {
   return (
@@ -111,8 +113,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   }),
   shellComponent: RootShell,
   component: RootComponent,
-  notFoundComponent: NotFoundComponent,
-  errorComponent: ErrorComponent,
+  notFoundComponent: MAINTENANCE_MODE ? MaintenanceScreen : NotFoundComponent,
+  errorComponent: MAINTENANCE_MODE ? MaintenanceScreen : ErrorComponent,
 });
 
 function RootShell({ children }: { children: ReactNode }) {
@@ -141,6 +143,9 @@ function RootComponent() {
     });
     return () => data.subscription.unsubscribe();
   }, [router, queryClient]);
+
+  // While maintenance mode is on, every page shows only the maintenance screen.
+  if (MAINTENANCE_MODE) return <MaintenanceScreen />;
 
   return (
     <QueryClientProvider client={queryClient}>
