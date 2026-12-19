@@ -113,7 +113,7 @@ export const DECORATIONS: Decoration[] = [
   { id: "mk_pipe", name: "Emerald Warp Pipe", ring: "conic-gradient(#0a5a14,#2ecc40,#9bff9b,#2ecc40,#0a5a14)", anim: "" },
   { id: "mk_warpstar", name: "Kirby Warp Star", ring: "conic-gradient(#ff8fc7,#ffe14d,#ff8fc7,#fff,#ff8fc7)", anim: spin(3) },
   { id: "mk_metaknight", name: "Meta Knight Visor & Wings", ring: "conic-gradient(#1a1033,#6a5acd,#c0c8e0,#6a5acd,#1a1033)", anim: spin(3) },
-  // Christmas (free for the holidays: not in shop_items, so anyone can equip them)
+  // Christmas (limited: on sale until XMAS_ENDS)
   { id: "xm_lights", name: "Christmas Lights", ring: "conic-gradient(#0b5d1e,#1f8a3a,#0b5d1e,#1f8a3a,#0b5d1e)", anim: "" },
   { id: "xm_santa", name: "Santa Hat", ring: "repeating-conic-gradient(#d0142c 0 20deg,#fff 20deg 40deg)", anim: spin(10) },
   { id: "xm_wreath", name: "Holly Wreath", ring: "repeating-conic-gradient(#0b5d1e 0 12deg,#2e9e4f 12deg 24deg)", anim: "" },
@@ -296,6 +296,18 @@ set("plate", ["founder", "rainbow", "gilded"], "Legendary", 1400);
 set("frame", ["candy", "toxic", "cyber", "void", "sunset"], "Rare", 400);
 set("frame", ["aurora", "galaxy", "bloodmoon", "prism"], "Epic", 800);
 set("frame", ["gold", "solar", "phoenix"], "Legendary", 1400);
+// Christmas collection: limited, on sale until XMAS_ENDS. Must have matching shop_items rows.
+set("deco", ["xm_wreath"], "Rare", 500);
+set("deco", ["xm_santa", "xm_antlers"], "Epic", 900);
+set("deco", ["xm_lights", "xm_star"], "Legendary", 1500);
+set("fx", ["xm_presents"], "Rare", 400);
+set("fx", ["xm_bells"], "Epic", 800);
+set("fx", ["xm_twinkle"], "Legendary", 1400);
+set("plate", ["xm_candycane"], "Rare", 400);
+set("plate", ["xm_sweater", "xm_northpole"], "Epic", 800);
+set("plate", ["xm_lights"], "Legendary", 1400);
+set("frame", ["xm_holly"], "Epic", 800);
+set("frame", ["xm_lights"], "Legendary", 1400);
 set("mat", ["glass"], "Rare", 800);
 set("mat", ["obsidian"], "Epic", 1500);
 set("mat", ["holo"], "Legendary", 2500);
@@ -305,6 +317,11 @@ set("name", ["chrome", "iridescent"], "Legendary", 1400);
 
 /** Owner-only items: never for sale, only the owner (and owner-powered users) can wear them. */
 const EXCLUSIVE = new Set(["deco:crown", "deco:halo", "frame:eclipse", "plate:sovereign", "mat:cyber", "name:sovereign"]);
+
+/** The Christmas collection leaves the shop at the end of 6 January 2027 (UK time). Owned items stay usable. */
+export const XMAS_ENDS = new Date("2027-01-07T00:00:00Z");
+export const isLimited = (kind: ItemKind, id: string) => id.startsWith("xm_") && catalog(kind).some((it) => it.id === id);
+export const limitedOnSale = (now: number = Date.now()) => now < XMAS_ENDS.getTime();
 
 export const itemKey = (kind: ItemKind, id: string) => `${kind}:${id}`;
 
