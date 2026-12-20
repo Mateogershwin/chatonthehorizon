@@ -98,10 +98,10 @@ export function ItemTile({
   owned: string[];
   onClick: () => void;
 }) {
-  const { isOwner } = useHorizon();
+  const { isOwner, isAdmin } = useHorizon();
   useShopVersion();
   const info = id ? itemInfo(kind, id) : { rarity: "Free" as const, price: 0 };
-  const usable = !id || canUseItem(kind, id, { isOwner, owned });
+  const usable = !id || canUseItem(kind, id, { isOwner, isAdmin, owned });
   return (
     <button
       onClick={onClick}
@@ -114,7 +114,7 @@ export function ItemTile({
         <ItemPreview kind={kind} id={id} user={user} />
       </div>
       <span className="font-semibold leading-tight">{name}</span>
-      {id && info.price > 0 && (
+      {id && (info.price > 0 || info.rarity === "Admin") && (
         <span className={cn("text-[10px] font-extrabold tracking-wider", RARITY_CLASS[info.rarity])}>
           {info.rarity.toUpperCase()}
         </span>

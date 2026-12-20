@@ -641,6 +641,172 @@ function SilkweaverWeb() {
   );
 }
 
+// ---------- Admin-only decorations (original designs) ----------
+const AD_RED = "#ff4d4d";
+const AD_STEEL = "#c9d2e3";
+const AD_DARK = "#1b1f2b";
+
+/** A steel heater shield with a red cross-check emblem, resting at the bottom right. */
+function AegisShield() {
+  return (
+    <Art k="ad-aegis" className="hz-art-bob">
+      <defs>
+        <linearGradient id="hzg-ad-shield" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#f4f7ff" />
+          <stop offset=".5" stopColor={AD_STEEL} />
+          <stop offset="1" stopColor="#6c7891" />
+        </linearGradient>
+      </defs>
+      <g transform="translate(70 62)">
+        <path
+          d="M0 4 Q 18 -2 36 4 L 36 26 Q 34 44 18 54 Q 2 44 0 26 Z"
+          fill="url(#hzg-ad-shield)"
+          stroke={AD_DARK}
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        <path d="M5 9 Q 18 5 31 9 L 31 26 Q 29 40 18 48 Q 7 40 5 26 Z" fill="#b3122e" stroke="#ffd36e" strokeWidth="1.4" />
+        <path d="M11 26 L 16 32 L 26 18" fill="none" stroke="#fff" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" className="hz-ad-glint" />
+        <circle cx="18" cy="4.6" r="2.4" fill="#ffd36e" stroke={AD_DARK} strokeWidth=".8" />
+      </g>
+    </Art>
+  );
+}
+
+/** A radar sweep that turns behind the avatar, with blips that light up as it passes. */
+function OverwatchRadar() {
+  return (
+    <Art k="ad-radar" z={0}>
+      <defs>
+        <radialGradient id="hzg-ad-radar">
+          <stop offset=".62" stopColor="#0f2a1e" stopOpacity="0" />
+          <stop offset=".7" stopColor="#0f2a1e" stopOpacity=".85" />
+          <stop offset="1" stopColor="#0f2a1e" stopOpacity=".85" />
+        </radialGradient>
+      </defs>
+      <circle cx="50" cy="50" r="72" fill="url(#hzg-ad-radar)" />
+      {[60, 66, 72].map((r) => (
+        <circle key={r} cx="50" cy="50" r={r} fill="none" stroke="#3dff9a" strokeOpacity=".35" strokeWidth=".8" />
+      ))}
+      <path d="M50 -22 V-14 M50 114 V122 M-22 50 H-14 M114 50 H122" stroke="#3dff9a" strokeOpacity=".6" strokeWidth="1.2" />
+      <g className="hz-ad-sweep">
+        <path d="M50 50 L 50 -22 A 72 72 0 0 1 100.9 -0.9 Z" fill="#3dff9a" fillOpacity=".28" />
+        <path d="M50 50 L 100.9 -0.9" stroke="#9dffcb" strokeWidth="1.4" />
+      </g>
+      {[
+        [104, 18, 0],
+        [-6, 86, 1.1],
+        [20, -10, 2.2],
+        [112, 92, 3.1],
+      ].map(([x, y, d]) => (
+        <circle key={`${x}`} cx={x} cy={y} r="2.6" fill="#9dffcb" className="hz-ad-blip" style={{ animationDelay: `${d}s` }} />
+      ))}
+    </Art>
+  );
+}
+
+function MasterKey({ flip }: { flip?: boolean }) {
+  // Drawn lying flat (bow at 0,0, pointing right), then tilted so the two keys cross under the chin.
+  return (
+    <g transform={flip ? "translate(100 0) scale(-1 1)" : undefined}>
+      <g transform="translate(4 120) rotate(-32) scale(1.25)">
+        <circle cx="0" cy="0" r="8" fill="#ffd36e" stroke="#a8781a" strokeWidth="1.4" />
+        <circle cx="0" cy="0" r="3.2" fill={AD_RED} stroke="#7a0f1c" strokeWidth=".8" />
+        <rect x="7" y="-2.2" width="40" height="4.4" rx="1.6" fill="#ffd36e" stroke="#a8781a" strokeWidth="1" />
+        <path d="M36 2.2 v6 h3.5 v-3 h3 v4.5 h4 v-7.5 Z" fill="#ffd36e" stroke="#a8781a" strokeWidth="1" strokeLinejoin="round" />
+      </g>
+    </g>
+  );
+}
+
+/** Two crossed golden master keys under the chin, on a red ribbon. */
+function MasterKeys() {
+  return (
+    <Art k="ad-keys" className="hz-art-sway">
+      <MasterKey />
+      <MasterKey flip />
+      <path d="M38 98 L 50 104 L 62 98 L 60 110 L 50 106 L 40 110 Z" fill={AD_RED} stroke="#7a0f1c" strokeWidth="1.2" strokeLinejoin="round" />
+      <circle cx="50" cy="102" r="4.4" fill="#ffd36e" stroke="#a8781a" strokeWidth="1" className="hz-art-glow" />
+    </Art>
+  );
+}
+
+/** Angular steel wings with red-tipped plates, beating slowly. */
+function SentinelWings() {
+  const feathers = [
+    "M4 40 L -30 6 L -22 30 Z",
+    "M4 48 L -40 28 L -28 48 Z",
+    "M4 56 L -42 52 L -28 66 Z",
+    "M6 64 L -36 76 L -20 80 Z",
+  ];
+  const wing = (
+    <g className="hz-wing-l">
+      {feathers.map((d, i) => (
+        <path key={i} d={d} fill={i % 2 ? "#aeb8cc" : AD_STEEL} stroke={AD_DARK} strokeWidth="1.6" strokeLinejoin="round" />
+      ))}
+      <path d="M-30 6 L -26 14 M-40 28 L -35 34 M-42 52 L -36 57 M-36 76 L -30 77" stroke={AD_RED} strokeWidth="3" strokeLinecap="round" />
+    </g>
+  );
+  return (
+    <Art k="ad-wings" z={0}>
+      {wing}
+      <g transform="translate(100 0) scale(-1 1)">{wing}</g>
+    </Art>
+  );
+}
+
+/** A floating ring of small steel hexagons above the head, with a red core gem. */
+function WardenHalo() {
+  const hexes = Array.from({ length: 10 }, (_, i) => {
+    const a = (i / 10) * Math.PI * 2;
+    const x = 50 + 30 * Math.cos(a);
+    const y = -10 + 8 * Math.sin(a);
+    const pts = Array.from({ length: 6 }, (_, j) => {
+      const b = (j / 6) * Math.PI * 2 + Math.PI / 6;
+      return `${(x + 4.4 * Math.cos(b)).toFixed(1)},${(y + 4.4 * Math.sin(b)).toFixed(1)}`;
+    }).join(" ");
+    return { pts, front: Math.sin(a) > 0, i };
+  });
+  return (
+    <Art k="ad-halo" className="hz-art-bob">
+      <ellipse cx="50" cy="-10" rx="30" ry="8" fill="none" stroke={AD_RED} strokeWidth="1.6" strokeOpacity=".7" className="hz-ad-glow" />
+      {hexes.map((h) => (
+        <polygon
+          key={h.i}
+          points={h.pts}
+          fill={h.i % 3 === 0 ? AD_RED : AD_STEEL}
+          stroke={AD_DARK}
+          strokeWidth="1"
+          opacity={h.front ? 1 : 0.6}
+          className="hz-ad-blip"
+          style={{ animationDelay: `${(h.i * 0.25).toFixed(2)}s` }}
+        />
+      ))}
+      <path d="M50 -24 L 54 -18 L 50 -12 L 46 -18 Z" fill="#ffd36e" stroke="#a8781a" strokeWidth="1" className="hz-art-glow" />
+    </Art>
+  );
+}
+
+/** A big steel hammer that taps down by the shoulder, throwing out sparks. */
+function JudgeHammer() {
+  return (
+    <Art k="ad-hammer">
+      <g className="hz-ad-tap">
+        <rect x="84" y="-2" width="6" height="48" rx="2" fill="#6b4a2b" stroke={AD_DARK} strokeWidth="1.4" transform="rotate(30 87 44)" />
+        <g transform="rotate(30 87 44)">
+          <rect x="70" y="-14" width="34" height="18" rx="3" fill={AD_STEEL} stroke={AD_DARK} strokeWidth="1.8" />
+          <rect x="70" y="-14" width="7" height="18" rx="2" fill={AD_RED} stroke={AD_DARK} strokeWidth="1.2" />
+          <rect x="97" y="-14" width="7" height="18" rx="2" fill={AD_RED} stroke={AD_DARK} strokeWidth="1.2" />
+          <path d="M80 -9 H 94" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeOpacity=".8" />
+        </g>
+      </g>
+      <g className="hz-ad-spark" stroke="#ffd36e" strokeWidth="2" strokeLinecap="round">
+        <path d="M112 30 l 8 -4 M114 38 l 9 1 M108 22 l 3 -8" />
+      </g>
+    </Art>
+  );
+}
+
 const EXTRAS: Record<string, (s: number) => ReactNode> = {
   neon: (s) => orb(5, ["#0ff", "#f0f"], 4, s * 0.16),
   circuit: (s) => orb(4, ["#0f8"], 6, s * 0.14, true),
@@ -716,6 +882,12 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   hk_wisp: (s) => [<SoulflameWisps key="hw" />, back("hz-hk-aura")],
   hk_spire: (s) => [<PaleSpireCrown key="hc" />, orb(6, ["#eaf6ff", "#9fd8ff"], 8, s * 0.12, false, 56)],
   hk_silk: () => <SilkweaverWeb key="hk" />,
+  ad_aegis: (s) => [<AegisShield key="aa" />, orb(4, ["#ff4d4d", "#fff"], 6, s * 0.12, false, 56)],
+  ad_radar: () => <OverwatchRadar key="ar" />,
+  ad_keys: (s) => [<MasterKeys key="ak" />, orb(5, ["#ffd36e", "#fff6c8"], 7, s * 0.12, true, 56)],
+  ad_wings: (s) => [<SentinelWings key="aw" />, rise("•", 4, s * 0.14, "#ff4d4d", 51)],
+  ad_halo: () => <WardenHalo key="ah" />,
+  ad_hammer: () => <JudgeHammer key="aj" />,
   mn_goggles: () => <Goggles key="g2" />,
   mn_cyclops: () => <Goggles key="g1" single />,
   mn_scarf: () => (
