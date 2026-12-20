@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { emojisAsText } from "@/lib/horizon/emojis";
 import { useNavigate } from "@tanstack/react-router";
 import { Hash, Loader2, MessagesSquare, Paperclip, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -179,7 +180,7 @@ export function MessageSearch({
                           </div>
                           {r.content && (
                             <p className="line-clamp-4 whitespace-pre-wrap break-words text-sm">
-                              {highlightParts(r.content, parsed.words).map((part, i) => (
+                              {highlightParts(emojisAsText(r.content), parsed.words).map((part, i) => (
                                 <span key={i} className={cn(part.hit && "rounded bg-sun/30 px-0.5 font-semibold text-foreground")}>{part.text}</span>
                               ))}
                             </p>

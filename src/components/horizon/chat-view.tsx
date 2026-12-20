@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BarChart3, CornerUpLeft, FileText, Flag, Paperclip, Pencil, Pin, PinOff, Reply, SendHorizonal, Trash2, X } from "lucide-react";
+import { BarChart3, CornerUpLeft, FileText, Flag, Paperclip, Pencil, Pin, PinOff, Reply, SendHorizonal, SmilePlus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,9 @@ import { GIF_TYPE, isGifNotAllowedYet, isGiphyLink, type GifResult } from "@/lib
 import { STICKER_TYPE, type Sticker } from "@/lib/horizon/stickers";
 import { attachmentLabel } from "@/lib/horizon/message-preview";
 import { GifStickerPicker } from "./gif-sticker-picker";
+import { CustomEmoji, EmojiPicker, useMyEmojiList } from "./emoji-picker";
+import { activeEmojiQuery, emojiIdsIn, emojisAsText, encodeEmojis, isEmojiOnly, matchEmojis, splitEmojis, useEmojisById, type ServerEmoji } from "@/lib/horizon/emojis";
+import { groupReactions, toggleReaction, useReactions, type ReactionGroup, type ReactionPick } from "@/lib/horizon/reactions";
 import { PollCard, PollCreateDialog } from "./polls";
 import { createPoll, POLL_TYPE, usePolls, type PollDraft } from "@/lib/horizon/polls";
 import { onJumpRequest, peekJump, takeJump } from "@/lib/horizon/search";
@@ -86,6 +89,9 @@ export function ChatView({
   const [flashId, setFlashId] = useState<string | null>(null);
   const [reporting, setReporting] = useState<{ id: string; name: string } | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
+  const [emojiQuery, setEmojiQuery] = useState<{ query: string; start: number } | null>(null);
+  const [emojiIndex, setEmojiIndex] = useState(0);
+  const myEmojis = useMyEmojiList();
   // A forum post's mentions count toward its forum channel.
   const mentionKey: MentionKey = target.kind === "post" ? `channel:${target.channelId}` : `${target.kind}:${target.id}`;
   const { typingLine, notifyTyping, notifyStopped } = useTyping(`${target.kind}:${target.id}`, uid, me?.display_name || me?.username || "Someone");
@@ -120,6 +126,49 @@ export function ChatView({
     const next = caret == null ? null : activeMentionQuery(value, caret);
     setMention(next);
     if (next?.query !== mention?.query) setMentionIndex(0);
+    const nextEmoji = caret == null ? null : activeEmojiQuery(value, caret);
+    setEmojiQuery(nextEmoji);
+    if (nextEmoji?.query !== emojiQuery?.query) setEmojiIndex(0);
+  }
+
+  // The :word must still be in the box as typed (not already finished by picking an emoji).
+  const emojiQueryLive =
+    !!emojiQuery &&
+    text.slice(emojiQuery.start, emojiQuery.start + emojiQuery.query.length + 1).toLowerCase() === `:${emojiQuery.query}` &&
+    !/[A-Za-z0-9_:]/.test(text.charAt(emojiQuery.start + emojiQuery.query.length + 1));
+  const emojiSuggestions = emojiQuery && emojiQueryLive && !mention ? matchEmojis(myEmojis.emojis, emojiQuery.query, serverId) : [];
+
+  /** Finishes the :name being typed with the picked emoji. */
+  function pickEmojiSuggestion(e: ServerEmoji) {
+    const el = inputRef.current;
+    if (!emojiQuery || !el) return;
+    const caret = el.selectionStart ?? text.length;
+    const insert = `:${e.name}: `;
+    const next = text.slice(0, emojiQuery.start) + insert + text.slice(caret);
+    setText(next.slice(0, 2000));
+    setEmojiQuery(null);
+    const at = emojiQuery.start + insert.length;
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(at, at);
+    });
+  }
+
+  /** Puts an emoji from the 😀 picker where the caret is. Custom ones go in as :name:. */
+  function insertEmoji(p: ReactionPick, e?: ServerEmoji) {
+    const el = inputRef.current;
+    const piece = "custom" in p ? `:${e?.name ?? ""}:` : p.emoji;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    const before = text.slice(0, start);
+    const pad = before && !/\s$/.test(before) && "custom" in p ? " " : "";
+    const insert = pad + piece + ("custom" in p ? " " : "");
+    setText((text.slice(0, start) + insert + text.slice(end)).slice(0, 2000));
+    const at = start + insert.length;
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(at, at);
+    });
   }
 
   function pickMention(name: string) {
@@ -230,7 +279,7 @@ export function ChatView({
         att = { attachment_url: url, attachment_name: file.name.slice(0, 200), attachment_type: file.type || null, attachment_size: file.size };
       } catch (e) { setSending(false); toast.error(errMsg(e)); return; }
     }
-    const error = await insertMessage({ ...row, ...att, author_id: uid, content: content.slice(0, 2000) });
+    const error = await insertMessage({ ...row, ...att, author_id: uid, content: encodeEmojis(content, myEmojis.emojis, serverId).slice(0, 2000) });
     setSending(false);
     if (error) { toast.error(moderationErrorText(error) ?? errMsg(error)); return; }
     setReplyingTo(null);
@@ -239,6 +288,7 @@ export function ChatView({
       toast("Only the server owner and admins can ping @everyone, so nobody was pinged.");
     setText("");
     setMention(null);
+    setEmojiQuery(null);
     setFile(null);
     qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
   }
@@ -323,11 +373,11 @@ export function ChatView({
   async function saveEdit(m: MessageRow) {
     if (!editing || savingEdit) return;
     const content = editing.text.trim();
-    if (content === m.content.trim()) { setEditing(null); return; }
+    if (content === emojisAsText(m.content).trim()) { setEditing(null); return; }
     if (!content && !m.attachment_url) { toast.error("A message can't be empty. Delete it instead."); return; }
     setSavingEdit(true);
     try {
-      await editMessage(m.id, content.slice(0, 2000));
+      await editMessage(m.id, encodeEmojis(content, myEmojis.emojis, serverId).slice(0, 2000));
       setEditing(null);
       qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
     } catch (e) {
@@ -343,6 +393,25 @@ export function ChatView({
   for (const q of quoted.data ?? []) if (!byId.has(q.id)) byId.set(q.id, q);
   const polls = usePolls(list.filter((m) => m.attachment_type === POLL_TYPE).map((m) => m.id));
   const pollById = new Map((polls.data ?? []).map((p) => [p.message_id, p]));
+  const reactions = useReactions(list.map((m) => m.id));
+  // Custom emojis used in messages or reactions here that aren't from your own servers.
+  const knownEmojis = new Map(myEmojis.emojis.map((e) => [e.id, e]));
+  const unknownEmojiIds = [
+    ...emojiIdsIn([...list.map((m) => m.content), ...[...byId.values()].map((m) => m.content)]),
+    ...[...(reactions.data?.byMessage.values() ?? [])].flat().flatMap((r) => (r.emoji_id ? [r.emoji_id] : [])),
+  ].filter((id) => !knownEmojis.has(id));
+  const otherEmojis = useEmojisById(unknownEmojiIds);
+  for (const e of otherEmojis.data ?? []) knownEmojis.set(e.id, e);
+
+  async function react(m: MessageRow, pick: ReactionPick, mine: boolean) {
+    try {
+      await toggleReaction(m.id, uid, pick, mine);
+      qc.invalidateQueries({ queryKey: ["reactions"] });
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  }
+
   const nameFor = (m: MessageRow) => botFor(m.bot_id, customBots)?.name ?? m.author?.display_name ?? "Someone";
 
   return (
@@ -465,7 +534,7 @@ export function ChatView({
                   <PollCard question={m.content} poll={pollById.get(m.id)} loading={polls.isLoading} uid={uid} />
                 ) : (
                   <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
-                    <MessageText content={m.content} myUsername={me.username} lookup={byUsername} onOpen={openProfile} everyoneWorks={!m.bot_id && mayPingEveryone(m.author_id)} />
+                    <MessageText content={m.content} myUsername={me.username} lookup={byUsername} onOpen={openProfile} everyoneWorks={!m.bot_id && mayPingEveryone(m.author_id)} emojis={knownEmojis} />
                     {m.edited_at && (
                       <span className="ml-1 text-[11px] text-muted-foreground" title={`Edited ${fmtTime(m.edited_at)}`}>(edited)</span>
                     )}
@@ -473,10 +542,35 @@ export function ChatView({
                   </div>
                 )}
                 {m.attachment_url && <Attachment m={m} />}
+                <Reactions
+                  groups={groupReactions(reactions.data?.byMessage.get(m.id) ?? [], uid)}
+                  emojis={knownEmojis}
+                  onToggle={(g) => react(m, g.emojiId ? { custom: { id: g.emojiId } } : { emoji: g.key }, g.mine)}
+                />
               </div>
               </div>
               {!isEditing && (
-                <div className="absolute right-2 top-1 hidden gap-1 group-hover:flex group-focus-within:flex">
+                <div className="absolute right-2 top-1 hidden gap-1 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex">
+                  <EmojiPicker
+                    serverId={serverId}
+                    side="left"
+                    label="Add reaction"
+                    onPick={(p) => {
+                      const key = "custom" in p ? p.custom.id : p.emoji;
+                      const mine = (reactions.data?.byMessage.get(m.id) ?? []).some((r) => r.user_id === uid && r.emoji === key);
+                      void react(m, p, mine);
+                    }}
+                    trigger={
+                      <button
+                        type="button"
+                        className="rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-foreground"
+                        title="Add reaction"
+                        aria-label="Add reaction"
+                      >
+                        <SmilePlus className="h-3.5 w-3.5" />
+                      </button>
+                    }
+                  />
                   <button
                     onClick={() => startReply(m)}
                     className="rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-foreground"
@@ -487,7 +581,7 @@ export function ChatView({
                   </button>
                   {canEdit && (
                     <button
-                      onClick={() => setEditing({ id: m.id, text: m.content })}
+                      onClick={() => setEditing({ id: m.id, text: emojisAsText(m.content) })}
                       className="rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-foreground"
                       title="Edit message"
                       aria-label="Edit message"
@@ -531,7 +625,7 @@ export function ChatView({
         })}
       </div>
       <div className="relative px-3 pb-3 md:px-4 md:pb-4">
-        {typingLine && optionCount === 0 && (
+        {typingLine && optionCount === 0 && emojiSuggestions.length === 0 && (
           <div aria-live="polite" className="pointer-events-none absolute bottom-full left-4 z-10 mb-0.5 flex items-center gap-1.5 rounded-full bg-background/85 px-2.5 py-0.5 text-xs font-medium text-muted-foreground backdrop-blur md:left-5">
             <span className="flex gap-0.5" aria-hidden>
               <span className="h-1 w-1 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s]" />
@@ -539,6 +633,26 @@ export function ChatView({
               <span className="h-1 w-1 animate-bounce rounded-full bg-muted-foreground" />
             </span>
             <span className="truncate">{typingLine}</span>
+          </div>
+        )}
+        {emojiSuggestions.length > 0 && (
+          <div role="listbox" aria-label="Pick an emoji" className="absolute inset-x-3 bottom-full z-20 mb-1 overflow-hidden rounded-2xl border border-border bg-panel p-1.5 shadow-lg md:inset-x-4">
+            <div className="px-2 pb-1 pt-0.5 text-[11px] font-bold tracking-wider text-muted-foreground">EMOJIS MATCHING :{emojiQuery?.query}</div>
+            {emojiSuggestions.map((e, i) => (
+              <button
+                key={e.id}
+                role="option"
+                aria-selected={i === emojiIndex}
+                onMouseDown={(ev) => ev.preventDefault()}
+                onClick={() => pickEmojiSuggestion(e)}
+                onMouseEnter={() => setEmojiIndex(i)}
+                className={cn("flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-sm", i === emojiIndex ? "bg-accent" : "hover:bg-accent/60")}
+              >
+                <CustomEmoji emoji={e} size={24} />
+                <span className="font-semibold">:{e.name}:</span>
+                {e.server?.name && <span className="truncate text-xs text-muted-foreground">{e.server.name}</span>}
+              </button>
+            ))}
           </div>
         )}
         {optionCount > 0 && (
@@ -580,7 +694,7 @@ export function ChatView({
             <CornerUpLeft className="h-4 w-4 flex-none text-primary" />
             <span className="min-w-0 flex-1 truncate text-muted-foreground">
               Replying to <span className="font-semibold text-foreground">{nameFor(replyingTo)}</span>
-              {replyingTo.content && <span className="ml-1.5">{replyingTo.content}</span>}
+              {replyingTo.content && <span className="ml-1.5">{emojisAsText(replyingTo.content)}</span>}
             </span>
             <button onClick={() => setReplyingTo(null)} aria-label="Cancel reply" title="Cancel reply" className="text-muted-foreground hover:text-destructive"><X className="h-4 w-4" /></button>
           </div>
@@ -623,6 +737,7 @@ export function ChatView({
             <BarChart3 className="h-4 w-4" />
           </button>
           <GifStickerPicker onPickGif={sendGif} onPickSticker={sendSticker} serverId={serverId} disabled={sending} />
+          <EmojiPicker onPick={insertEmoji} serverId={serverId} label="Emoji" />
           <textarea
             ref={inputRef}
             rows={1}
@@ -635,8 +750,28 @@ export function ChatView({
               else notifyStopped();
             }}
             onSelect={(e) => updateMention(e.currentTarget.value, e.currentTarget.selectionStart)}
-            onBlur={() => setMention(null)}
+            onBlur={() => { setMention(null); setEmojiQuery(null); }}
             onKeyDown={(e) => {
+              if (emojiSuggestions.length) {
+                const n = emojiSuggestions.length;
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  const step = e.key === "ArrowDown" ? 1 : -1;
+                  setEmojiIndex((i) => (i + step + n) % n);
+                  return;
+                }
+                if (e.key === "Enter" || e.key === "Tab") {
+                  e.preventDefault();
+                  const pick = emojiSuggestions[Math.min(emojiIndex, n - 1)];
+                  if (pick) pickEmojiSuggestion(pick);
+                  return;
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setEmojiQuery(null);
+                  return;
+                }
+              }
               if (optionCount) {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
@@ -702,7 +837,25 @@ function PinnedTag() {
   );
 }
 
-function MessageText({ content, myUsername, lookup, onOpen, everyoneWorks }: { content: string; myUsername: string; lookup: Map<string, HUser>; onOpen: (id: string) => void; everyoneWorks: boolean }) {
+function MessageText({ content, myUsername, lookup, onOpen, everyoneWorks, emojis }: { content: string; myUsername: string; lookup: Map<string, HUser>; onOpen: (id: string) => void; everyoneWorks: boolean; emojis: Map<string, ServerEmoji> }) {
+  if (!content) return null;
+  if (!content.includes("<")) return <MentionText content={content} myUsername={myUsername} lookup={lookup} onOpen={onOpen} everyoneWorks={everyoneWorks} />;
+  const big = isEmojiOnly(content);
+  return (
+    <>
+      {splitEmojis(content).map((part, i) => {
+        if (part.type === "text")
+          return big ? null : <MentionText key={i} content={part.text} myUsername={myUsername} lookup={lookup} onOpen={onOpen} everyoneWorks={everyoneWorks} />;
+        const e = emojis.get(part.id);
+        // Deleted (or still loading) emojis show as their name.
+        if (!e) return <span key={i}>:{part.name}:</span>;
+        return <CustomEmoji key={i} emoji={e} size={big ? "big" : "inline"} className={big ? "mr-1" : "mx-px"} />;
+      })}
+    </>
+  );
+}
+
+function MentionText({ content, myUsername, lookup, onOpen, everyoneWorks }: { content: string; myUsername: string; lookup: Map<string, HUser>; onOpen: (id: string) => void; everyoneWorks: boolean }) {
   if (!content || !content.includes("@")) return <>{content}</>;
   return (
     <>
@@ -727,6 +880,35 @@ function MessageText({ content, myUsername, lookup, onOpen, everyoneWorks }: { c
         );
       })}
     </>
+  );
+}
+
+/** The reaction chips under a message. Click one to add or take back your reaction. */
+function Reactions({ groups, emojis, onToggle }: { groups: ReactionGroup[]; emojis: Map<string, ServerEmoji>; onToggle: (g: ReactionGroup) => void }) {
+  if (!groups.length) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {groups.map((g) => {
+        const custom = g.emojiId ? emojis.get(g.emojiId) : undefined;
+        const label = custom ? `:${custom.name}:` : g.emojiId ? ":emoji:" : g.key;
+        return (
+          <button
+            key={g.key}
+            type="button"
+            onClick={() => onToggle(g)}
+            aria-pressed={g.mine}
+            title={`${label} · ${g.count} ${g.count === 1 ? "reaction" : "reactions"}${g.mine ? " (click to remove yours)" : ""}`}
+            className={cn(
+              "flex h-7 items-center gap-1 rounded-lg border px-1.5 text-sm transition",
+              g.mine ? "border-primary/60 bg-primary/15 text-primary" : "border-border bg-sunk hover:border-muted-foreground/50",
+            )}
+          >
+            {custom ? <CustomEmoji emoji={custom} size={18} /> : g.emojiId ? <span className="text-xs">:?:</span> : <span className="text-base leading-none">{g.key}</span>}
+            <span className="text-xs font-semibold tabular-nums">{g.count}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -756,7 +938,7 @@ function ReplyQuote({
     );
   const preview = parent.attachment_type === POLL_TYPE
     ? `📊 ${parent.content}`
-    : parent.content?.trim() || (parent.attachment_url ? attachmentLabel(parent) : "");
+    : emojisAsText(parent.content ?? "").trim() || (parent.attachment_url ? attachmentLabel(parent) : "");
   return (
     <button type="button" onClick={onJump} className={cn(shell, "w-full text-left hover:text-foreground")} title="Jump to message" aria-label={`Replying to ${name}: ${preview}`}>
       {curve}

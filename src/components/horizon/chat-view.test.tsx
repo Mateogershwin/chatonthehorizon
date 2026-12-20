@@ -57,6 +57,31 @@ vi.mock("./cosmetics", () => ({
 }));
 const insert = vi.fn();
 vi.mock("@/lib/horizon/typing", () => ({ useTyping: () => ({ typingLine: "", notifyTyping: vi.fn(), notifyStopped: vi.fn() }) }));
+const partyCat = {
+  id: "11111111-2222-4333-8444-555555555555",
+  server_id: "srv",
+  name: "party_cat",
+  image_url: "https://x.supabase.co/storage/v1/object/sign/media/u/emoji.png",
+  animated: false,
+  server: { id: "srv", name: "Test Server" },
+};
+const reactionRows: { message_id: string; user_id: string; emoji: string; emoji_id: string | null; created_at: string }[] = [];
+const toggleReaction = vi.fn();
+vi.mock("./emoji-picker", () => ({
+  EmojiPicker: () => null,
+  CustomEmoji: ({ emoji }: { emoji: { name: string } }) => <img alt={`:${emoji.name}:`} />,
+  useMyEmojiList: () => ({ ready: true, emojis: [partyCat], isLoading: false }),
+}));
+vi.mock("@/lib/horizon/reactions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/horizon/reactions")>()),
+  useReactions: () => ({
+    data: {
+      ready: true,
+      byMessage: new Map(reactionRows.length ? [[reactionRows[0]!.message_id, reactionRows]] : []),
+    },
+  }),
+  toggleReaction: (...args: unknown[]) => toggleReaction(...args),
+}));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => ({ insert: (...args: unknown[]) => insert(...args) }) } }));
 
 describe("bot messages", () => {
@@ -283,5 +308,54 @@ describe("search jumps", () => {
     await waitFor(() => expect(scroll).toHaveBeenCalled());
     expect(peekJump()).toBeNull();
     expect(document.querySelector('[data-message-id="member-message"]')?.className).toContain("ring-2");
+  });
+});
+
+describe("custom emojis and reactions", () => {
+  it("turns :name: into a custom emoji when sending and shows it as a picture", async () => {
+    insert.mockResolvedValue({ error: null });
+    insert.mockClear();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" serverId="srv" />
+      </QueryClientProvider>,
+    );
+    const box = screen.getByPlaceholderText("Message") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "yay :par", selectionStart: 8 } });
+    const option = screen.getByRole("option");
+    expect(option).toHaveTextContent(":party_cat:");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box.value).toBe("yay :party_cat: ");
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() =>
+      expect(insert).toHaveBeenCalledWith(
+        expect.objectContaining({ content: `yay <:party_cat:${partyCat.id}>` }),
+      ),
+    );
+  });
+
+  it("shows custom emojis in messages and reaction chips you can click", async () => {
+    messages.push({ ...messages[0]!, id: "emoji-msg", content: `nice <:party_cat:${partyCat.id}>` });
+    reactionRows.push(
+      { message_id: "emoji-msg", user_id: "sam", emoji: "👍", emoji_id: null, created_at: "2026-12-04T08:00:00Z" },
+      { message_id: "emoji-msg", user_id: "member", emoji: "👍", emoji_id: null, created_at: "2026-12-04T08:00:01Z" },
+      { message_id: "emoji-msg", user_id: "sam", emoji: partyCat.id, emoji_id: partyCat.id, created_at: "2026-12-04T08:00:02Z" },
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" serverId="srv" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByAltText(":party_cat:").length).toBe(2);
+    const thumbs = screen.getByRole("button", { pressed: true });
+    expect(thumbs).toHaveTextContent("👍2");
+    fireEvent.click(thumbs);
+    await waitFor(() => expect(toggleReaction).toHaveBeenCalledWith("emoji-msg", "member", { emoji: "👍" }, true));
+    fireEvent.click(screen.getByRole("button", { pressed: false, name: /party_cat/ }));
+    await waitFor(() =>
+      expect(toggleReaction).toHaveBeenCalledWith("emoji-msg", "member", { custom: { id: partyCat.id } }, false),
+    );
+    messages.pop();
+    reactionRows.length = 0;
   });
 });

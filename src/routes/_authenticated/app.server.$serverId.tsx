@@ -25,6 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ServerBotsManager } from "@/components/horizon/server-bots";
 import { ServerStickersManager } from "@/components/horizon/server-stickers";
+import { ServerEmojisManager } from "@/components/horizon/server-emojis";
 import { ServerModeration } from "@/components/horizon/moderation";
 import { SERVER_EMOJIS } from "@/lib/server-settings";
 import { ServerEventsButton } from "@/components/horizon/server-events";
@@ -340,9 +341,9 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
   }
 
   const perks = [
-    { level: 1, boosts: 2, title: "Level 1", perks: ["+50 Custom Server Emojis", "128 Kbps Audio Quality", "Animated (GIF) Server Icon"] },
-    { level: 2, boosts: 7, title: "Level 2", perks: ["+100 Custom Server Emojis", "256 Kbps Audio Quality", "Animated (GIF) Server Banner", "50 MB Upload Limit"] },
-    { level: 3, boosts: 14, title: "Level 3", perks: ["+250 Custom Server Emojis", "384 Kbps Studio Audio", "Custom Vanity Invite URL", "100 MB Upload Limit"] },
+    { level: 1, boosts: 2, title: "Level 1", perks: ["100 Custom Emoji Slots (+50)", "128 Kbps Audio Quality", "Animated (GIF) Server Icon"] },
+    { level: 2, boosts: 7, title: "Level 2", perks: ["150 Custom Emoji Slots (+100)", "256 Kbps Audio Quality", "Animated (GIF) Server Banner", "50 MB Upload Limit"] },
+    { level: 3, boosts: 14, title: "Level 3", perks: ["300 Custom Emoji Slots (+250)", "384 Kbps Studio Audio", "Custom Vanity Invite URL", "100 MB Upload Limit"] },
   ];
 
   return (
@@ -605,9 +606,10 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
             {!s.is_official && <div className="border-t border-border pt-4">{isOwner ? <Button variant="destructive" onClick={del}><Trash2 /> Delete server</Button> : <Button variant="destructive" onClick={leave}><LogOut /> Leave server</Button>}</div>}
           </TabsContent>
           <TabsContent value="emojis" className="space-y-4 pt-3">
-            <div className="flex items-center gap-3"><span className="grid h-14 w-14 place-items-center rounded-lg bg-sunk text-3xl">{emoji}</span><div><h3 className="font-bold">Server emoji</h3><span className="text-xs text-muted-foreground">{SERVER_EMOJIS.length} emojis</span></div></div>
+            <ServerEmojisManager serverId={serverId} uid={uid} canManage={canManageServer} boostCount={s.boost_count ?? 0} onOpenBoost={() => { onOpenChange(false); onOpenBoost(); }} />
+            <div className="flex items-center gap-3 border-t border-border pt-4"><span className="grid h-14 w-14 place-items-center rounded-lg bg-sunk text-3xl">{emoji}</span><div><h3 className="font-bold">Server icon emoji</h3><span className="text-xs text-muted-foreground">{SERVER_EMOJIS.length} emojis</span></div></div>
             <div className="grid max-h-64 grid-cols-6 gap-1 overflow-y-auto sm:grid-cols-12">{SERVER_EMOJIS.map((choice) => <Button key={choice} variant={emoji === choice ? "default" : "ghost"} className="h-10 w-full p-0 text-2xl" aria-label={`Server emoji ${choice}`} aria-pressed={emoji === choice} disabled={!canManageServer} onClick={() => setEmoji(choice)}>{choice}</Button>)}</div>
-            <div className="space-y-1.5"><Label htmlFor="server-emoji">Custom emoji</Label><Input id="server-emoji" value={emoji} disabled={!canManageServer} maxLength={16} onChange={(e) => setEmoji(e.target.value)} /></div>
+            <div className="space-y-1.5"><Label htmlFor="server-emoji">Or type any emoji</Label><Input id="server-emoji" value={emoji} disabled={!canManageServer} maxLength={16} onChange={(e) => setEmoji(e.target.value)} /></div>
             {canManageServer && <Button onClick={save} disabled={busy || !name.trim()}>{busy ? "Saving…" : "Save changes"}</Button>}
           </TabsContent>
           <TabsContent value="welcome" className="pt-3"><ServerWelcomeSettings serverId={serverId} uid={uid} data={data} /></TabsContent>
