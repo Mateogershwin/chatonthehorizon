@@ -340,6 +340,307 @@ function TreeTopStar() {
   );
 }
 
+// ---------- Gothic bug-kingdom art (original designs) ----------
+const INK = "#15131c";
+const PALE = "#ece8dc";
+
+/** Pale moth wings with eye spots that slowly beat behind the avatar. */
+function MothWings() {
+  const wing = (
+    <g className="hz-wing-l">
+      <path
+        d="M6 44 C -8 34, -34 10, -42 -10 C -30 -20, -2 -8, 10 32 Z"
+        fill={PALE}
+        stroke={INK}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M4 54 C -18 54, -36 70, -32 86 C -22 98, -2 82, 6 62 Z"
+        fill="#d9d3c3"
+        stroke={INK}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M6 40 C -4 24, -16 8, -32 -8 M6 42 C -10 34, -24 22, -38 4 M4 60 C -8 66, -18 74, -26 84"
+        fill="none"
+        stroke="#8a8474"
+        strokeWidth=".9"
+        strokeLinecap="round"
+      />
+      <circle cx="-18" cy="6" r="6" fill={INK} />
+      <circle cx="-18" cy="6" r="2.4" fill="#cfe6ff" className="hz-hk-soul" />
+      <circle cx="-18" cy="80" r="3" fill={INK} />
+    </g>
+  );
+  return (
+    <Art k="hk-moth" z={0}>
+      {wing}
+      <g transform="translate(100 0) scale(-1 1)">{wing}</g>
+    </Art>
+  );
+}
+
+/** A crooked staff with a caged lantern that sways and flickers with a pale soul light. */
+function WandererLantern() {
+  return (
+    <Art k="hk-lantern">
+      <g transform="translate(12 2)">
+        <path
+          d="M100 124 C 104 96, 114 64, 112 30 C 111 20, 106 14, 98 14"
+          fill="none"
+          stroke={INK}
+          strokeWidth="4.4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M100 124 C 104 96, 114 64, 112 30 C 111 20, 106 14, 98 14"
+          fill="none"
+          stroke="#4a4458"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+        <g transform="translate(98 14) scale(1.45) translate(-98 -14)">
+          <g className="hz-hk-swing">
+            <path d="M98 14 L98 24" stroke={INK} strokeWidth="1.4" />
+            <path
+              d="M90 28 L98 22 L106 28 Z"
+              fill="#2a2633"
+              stroke={INK}
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <rect
+              x="90"
+              y="28"
+              width="16"
+              height="20"
+              rx="4"
+              fill="#cfe6ff33"
+              stroke={INK}
+              strokeWidth="1.8"
+            />
+            <circle cx="98" cy="38" r="5" fill="#eaf6ff" className="hz-hk-soul hz-hk-flicker" />
+            <path d="M94 28 L94 48 M102 28 L102 48" stroke={INK} strokeWidth="1.1" />
+            <path
+              d="M91 48 L105 48 L98 54 Z"
+              fill="#2a2633"
+              stroke={INK}
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+          </g>
+        </g>
+      </g>
+    </Art>
+  );
+}
+
+/** Tall branched chitin horns rising from the brow. */
+function ChitinAntlers() {
+  const horn =
+    "M0 0 C 0 -14, -6 -26, -4 -42 M-1 -14 C -8 -16, -14 -22, -16 -30 M-3 -28 C -10 -30, -14 -34, -14 -42";
+  return (
+    <Art k="hk-antlers" className="hz-art-bob">
+      {[36, 64].map((x) => (
+        <g key={x} transform={`translate(${x} 6) scale(${x < 50 ? 1 : -1} 1)`}>
+          <path d={horn} fill="none" stroke={INK} strokeWidth="7" strokeLinecap="round" />
+          <path d={horn} fill="none" stroke={PALE} strokeWidth="4" strokeLinecap="round" />
+        </g>
+      ))}
+    </Art>
+  );
+}
+
+const THORN_VINE = (() => {
+  let d = "";
+  for (let i = 0; i <= 72; i++) {
+    const a = (i / 72) * Math.PI * 2;
+    const r = 56 + 3 * Math.sin(a * 7);
+    d += `${i ? "L" : "M"}${(50 + r * Math.cos(a)).toFixed(1)} ${(50 + r * Math.sin(a)).toFixed(1)} `;
+  }
+  const thorns = Array.from({ length: 20 }, (_, i) => {
+    const a = (i / 20) * Math.PI * 2 + 0.1;
+    const r = 56 + 3 * Math.sin(a * 7);
+    const p = (rr: number, da: number) =>
+      `${(50 + rr * Math.cos(a + da)).toFixed(1)} ${(50 + rr * Math.sin(a + da)).toFixed(1)}`;
+    const out = i % 2 ? 1 : -1;
+    return `M${p(r, -0.05)} L${p(r + out * 9, 0.06)} L${p(r, 0.05)} Z`;
+  }).join(" ");
+  const leaves = [20, 95, 160, 230, 300].map((deg) => {
+    const a = (deg * Math.PI) / 180;
+    return { x: 50 + 59 * Math.cos(a), y: 50 + 59 * Math.sin(a), rot: deg + 45 };
+  });
+  return { d: `${d}Z`, thorns, leaves };
+})();
+
+/** A dark thorned vine wound around the avatar, with a few dim leaves. */
+function ThornrootRing() {
+  return (
+    <Art k="hk-thorns">
+      <path d={THORN_VINE.d} fill="none" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <path
+        d={THORN_VINE.d}
+        fill="none"
+        stroke="#3b4a3c"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d={THORN_VINE.thorns} fill={INK} />
+      {THORN_VINE.leaves.map((l, i) => (
+        <ellipse
+          key={i}
+          cx={l.x.toFixed(1)}
+          cy={l.y.toFixed(1)}
+          rx="6"
+          ry="2.6"
+          fill="#5d7a62"
+          stroke={INK}
+          strokeWidth="1"
+          transform={`rotate(${l.rot} ${l.x.toFixed(1)} ${l.y.toFixed(1)})`}
+        />
+      ))}
+    </Art>
+  );
+}
+
+/** A cluster of glowing-spotted toadstools at the avatar's feet. */
+function SporecapGrove() {
+  const cap = (x: number, y: number, w: number, h: number, k: number) => (
+    <g key={k}>
+      <path
+        d={`M${x - w * 0.18} ${y} C ${x - w * 0.14} ${y + h * 0.9}, ${x + w * 0.14} ${y + h * 0.9}, ${x + w * 0.18} ${y} Z`}
+        fill="#d8d2c2"
+        stroke={INK}
+        strokeWidth="1.4"
+      />
+      <path
+        d={`M${x - w / 2} ${y + 1} C ${x - w / 2} ${y - h}, ${x + w / 2} ${y - h}, ${x + w / 2} ${y + 1} Z`}
+        fill="#2f5e57"
+        stroke={INK}
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <circle
+        cx={x - w * 0.18}
+        cy={y - h * 0.4}
+        r={w * 0.07}
+        fill="#9fffe0"
+        className="hz-hk-spore"
+      />
+      <circle
+        cx={x + w * 0.15}
+        cy={y - h * 0.55}
+        r={w * 0.06}
+        fill="#9fffe0"
+        className="hz-hk-spore"
+      />
+    </g>
+  );
+  return (
+    <Art k="hk-spores">
+      {cap(6, 100, 22, 16, 1)}
+      {cap(22, 108, 30, 22, 2)}
+      {cap(84, 106, 18, 13, 3)}
+    </Art>
+  );
+}
+
+/** Three pale soul flames circling the avatar. */
+function SoulflameWisps() {
+  const flame = "M0 8 C -6 2, -5 -6, 0 -14 C 2 -8, 7 -4, 5 3 C 4 7, 2 8, 0 8 Z";
+  return (
+    <Art k="hk-wisps">
+      <g className="hz-hk-orbit">
+        <circle cx="50" cy="50" r="64" fill="none" />
+        {[0, 120, 240].map((deg) => (
+          <g key={deg} transform={`rotate(${deg} 50 50) translate(50 -12)`}>
+            <path
+              d={flame}
+              fill="#eaf6ff"
+              stroke="#7fb2ff"
+              strokeWidth=".8"
+              className="hz-hk-soul hz-hk-flicker"
+              style={{ animationDelay: `${-deg / 200}s` }}
+            />
+          </g>
+        ))}
+      </g>
+    </Art>
+  );
+}
+
+const SPIRES = [
+  [22, -6],
+  [32, -20],
+  [41, -10],
+  [50, -32],
+  [59, -10],
+  [68, -20],
+  [78, -6],
+] as const;
+
+/** A thin, pale crown of uneven spires with a soft glow. */
+function PaleSpireCrown() {
+  const d = `M18 10 ${SPIRES.map(([x, y]) => `L${x - 3} 6 L${x} ${y} L${x + 3} 6`).join(" ")} L82 10 Q50 4 18 10 Z`;
+  return (
+    <Art k="hk-spire" className="hz-art-bob">
+      <path
+        d={d}
+        fill="#e4e8f2"
+        stroke={INK}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+        className="hz-hk-soul"
+      />
+      <circle cx="50" cy="2" r="2.6" fill="#9fd8ff" />
+    </Art>
+  );
+}
+
+/** A cobweb in the corner and a small spider dangling on its silk. */
+function SilkweaverWeb() {
+  const c = [-14, -14] as const;
+  const spokes = [0, 22, 45, 68, 90].map((deg) => (deg * Math.PI) / 180);
+  const at = (a: number, r: number) =>
+    `${(c[0] + r * Math.cos(a)).toFixed(1)} ${(c[1] + r * Math.sin(a)).toFixed(1)}`;
+  const step = Math.PI / 8;
+  const rings = [14, 26, 38]
+    .map(
+      (r) =>
+        `M${at(0, r)} ${spokes
+          .slice(1)
+          .map((a) => `Q${at(a - step / 2, r - 4)} ${at(a, r)}`)
+          .join(" ")}`,
+    )
+    .join(" ");
+  return (
+    <Art k="hk-silk">
+      <path
+        d={spokes.map((a) => `M${c[0]} ${c[1]} L${at(a, 46)}`).join(" ")}
+        stroke="#c9c6d6"
+        strokeWidth=".9"
+        fill="none"
+        opacity=".85"
+      />
+      <path d={rings} stroke="#c9c6d6" strokeWidth=".9" fill="none" opacity=".85" />
+      <g className="hz-hk-dangle">
+        <path d="M94 -24 L94 14" stroke="#c9c6d6" strokeWidth=".8" />
+        <path
+          d="M88 14 L82 10 M88 17 L81 17 M88 20 L82 24 M89 22 L85 28 M100 14 L106 10 M100 17 L107 17 M100 20 L106 24 M99 22 L103 28"
+          stroke={INK}
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+        <ellipse cx="94" cy="19" rx="6" ry="7" fill={INK} />
+        <circle cx="92" cy="15" r="1.2" fill="#cfe6ff" />
+        <circle cx="96" cy="15" r="1.2" fill="#cfe6ff" />
+      </g>
+    </Art>
+  );
+}
+
 const EXTRAS: Record<string, (s: number) => ReactNode> = {
   neon: (s) => orb(5, ["#0ff", "#f0f"], 4, s * 0.16),
   circuit: (s) => orb(4, ["#0f8"], 6, s * 0.14, true),
@@ -407,6 +708,14 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   ],
   hk_grimm: (s) => [orbitEmoji("🦇", 5, s, "gc"), rise("•", 5, s * 0.18, "#ff3b3b", 24)],
   hk_lumafly: (s) => [orb(7, ["#ffe066", "#fff6b0"], 6, s * 0.13, false, 58), rise("•", 4, s * 0.16, "#ffe066", 25)],
+  hk_mothwing: (s) => [<MothWings key="hm" />, rise("·", 5, s * 0.2, "#e8e4d8", 41)],
+  hk_lantern: (s) => [<WandererLantern key="hl" />, orb(4, ["#cfe6ff", "#fff"], 9, s * 0.11, false, 58)],
+  hk_antlers: (s) => [<ChitinAntlers key="ha" />, rise("●", 4, s * 0.12, "#2a2440", 42)],
+  hk_thorns: (s) => [<ThornrootRing key="ht" />, rise("•", 3, s * 0.12, "#8aa58f", 43)],
+  hk_spores: (s) => [<SporecapGrove key="hs" />, rise("•", 7, s * 0.13, "#9fffe0", 44)],
+  hk_wisp: (s) => [<SoulflameWisps key="hw" />, back("hz-hk-aura")],
+  hk_spire: (s) => [<PaleSpireCrown key="hc" />, orb(6, ["#eaf6ff", "#9fd8ff"], 8, s * 0.12, false, 56)],
+  hk_silk: () => <SilkweaverWeb key="hk" />,
   mn_goggles: () => <Goggles key="g2" />,
   mn_cyclops: () => <Goggles key="g1" single />,
   mn_scarf: () => (
