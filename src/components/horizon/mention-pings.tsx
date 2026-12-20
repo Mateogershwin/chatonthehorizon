@@ -10,6 +10,8 @@ import {
   canMentionEveryone,
   mentionsEveryone,
   mentionsUser,
+  titleWithCount,
+  useTotalUnread,
   type MentionKey,
 } from "@/lib/horizon/mentions";
 
@@ -78,6 +80,7 @@ function lookupChannel(channelId: string) {
  * when it opens again.
  */
 export function useMentionPings(uid: string, username: string) {
+  useUnreadTabTitle();
   const navigate = useNavigate();
   const nameRef = useRef(username);
   nameRef.current = username;
@@ -219,6 +222,35 @@ export function useMentionPings(uid: string, username: string) {
       caughtUp.current = null;
     };
   }, [uid, username]);
+}
+
+/**
+ * Puts the unread count in the browser tab, like "(1) Horizon". Pages set their own
+ * titles when you move around, so the count is put back whenever the title changes.
+ */
+function useUnreadTabTitle() {
+  const total = useTotalUnread();
+  const totalRef = useRef(total);
+  totalRef.current = total;
+
+  useEffect(() => {
+    const apply = () => {
+      const next = titleWithCount(document.title, totalRef.current);
+      if (next !== document.title) document.title = next;
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { subtree: true, childList: true, characterData: true });
+    return () => {
+      observer.disconnect();
+      document.title = titleWithCount(document.title, 0);
+    };
+  }, []);
+
+  useEffect(() => {
+    const next = titleWithCount(document.title, total);
+    if (next !== document.title) document.title = next;
+  }, [total]);
 }
 
 /** @everyone only pings members of that server, and only when the owner or an Administrator sent it. */

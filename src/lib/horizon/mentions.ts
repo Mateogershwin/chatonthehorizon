@@ -309,3 +309,32 @@ export function isViewingChat(key: MentionKey) {
     viewing === key && typeof document !== "undefined" && document.visibilityState === "visible"
   );
 }
+
+/** Everything that shows a red number: DMs, plus each server by its notification choice. */
+export function totalUnreadCount(map: UnreadMap, notifyFor: (serverId: string) => ServerNotify) {
+  let total = 0;
+  for (const [k, v] of Object.entries(map)) {
+    if (k.startsWith("conversation:")) total += messagesOf(v);
+    else if (v.serverId) {
+      const mode = notifyFor(v.serverId);
+      if (mode === "all") total += messagesOf(v);
+      else if (mode === "mentions") total += v.count;
+    }
+  }
+  return total;
+}
+
+export function useTotalUnread(): number {
+  const map = useUnreadMap();
+  const n = useNotifyMap();
+  return totalUnreadCount(map, (id) => n[id] ?? "all");
+}
+
+const TITLE_COUNT_RE = /^\(\d+\+?\) /;
+
+/** "Horizon" → "(1) Horizon". Replaces an old count and drops it at zero. */
+export function titleWithCount(title: string, count: number): string {
+  const base = title.replace(TITLE_COUNT_RE, "");
+  if (count <= 0) return base;
+  return `(${count > 99 ? "99+" : count}) ${base}`;
+}
