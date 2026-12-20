@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { ChatView } from "./chat-view";
@@ -41,7 +41,10 @@ vi.mock("@/lib/horizon/data", () => ({
   editMessage: (...args: unknown[]) => editMessage(...args),
   useQuotedMessages: () => ({ data: [], isLoading: false }),
   isMissingReplyColumn: () => false,
+  JUMP_TO_MESSAGE_EVENT: "horizon:jump-to-message",
+  setMessagePinned: (...args: unknown[]) => setMessagePinned(...args),
 }));
+const setMessagePinned = vi.fn();
 const editMessage = vi.fn();
 vi.mock("./app-context", () => ({
   useHorizon: () => ({ uid: "member", me: { id: "member", username: "member" }, openProfile: vi.fn(), roles: { isMod: false } }),
@@ -210,9 +213,65 @@ describe("GIFs and stickers", () => {
   });
 });
 
+describe("pinned messages", () => {
+  it("lets anyone in a DM pin a message and shows the PINNED tag", async () => {
+    messages.splice(0, messages.length, { ...messages[0]!, id: "pin-me", content: "Remember this", pinned_at: null });
+    setMessagePinned.mockResolvedValue(undefined);
+    const { rerender } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "conversation", id: "dm" }} placeholder="Message" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pin message" }));
+    await waitFor(() => expect(setMessagePinned).toHaveBeenCalledWith("pin-me", true));
+
+    messages[0] = { ...messages[0]!, pinned_at: "2026-12-20T10:00:00.000Z" };
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "conversation", id: "dm2" }} placeholder="Message" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTitle("Pinned message")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Unpin message" })).toBeVisible();
+  });
+
+  it("only shows the pin button in a server channel to people who can manage messages", () => {
+    messages.splice(0, messages.length, { ...messages[0]!, id: "chan-msg", content: "Hi", pinned_at: null });
+    const { rerender } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole("button", { name: "Pin message" })).toBeNull();
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" canModerate />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Pin message" })).toBeInTheDocument();
+  });
+
+  it("jumps to a message when the pinned list asks", () => {
+    messages.splice(0, messages.length, { ...messages[0]!, id: "far", content: "Pinned one" });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "conversation", id: "dm" }} placeholder="Message" />
+      </QueryClientProvider>,
+    );
+    const row = screen.getByText("Pinned one").closest("[data-message-id]") as HTMLElement;
+    row.scrollIntoView = vi.fn();
+    act(() => {
+      window.dispatchEvent(new CustomEvent("horizon:jump-to-message", { detail: "far" }));
+    });
+    expect(row.scrollIntoView).toHaveBeenCalled();
+    expect(row).toHaveClass("ring-primary/60");
+  });
+});
+
 describe("search jumps", () => {
   it("scrolls to a search result once the chat has it", async () => {
     const { requestJump, peekJump } = await import("@/lib/horizon/search");
+    messages.splice(0, messages.length, { ...messages[0]!, id: "member-message", content: "Find me" });
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     requestJump({ targetId: "general", messageId: "member-message", createdAt: messages[0]!.created_at });

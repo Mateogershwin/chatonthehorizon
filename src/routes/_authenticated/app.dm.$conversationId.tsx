@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { GroupDialog, HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
 import { ChatView, MemberList } from "@/components/horizon/chat-view";
+import { PinnedMessagesButton } from "@/components/horizon/pinned-messages";
 import { Avatar } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
 import { conversationTitle, errMsg, useConversations } from "@/lib/horizon/data";
@@ -106,6 +107,7 @@ function DmPage() {
           )}
 
           <div className="ml-auto flex items-center gap-1.5">
+            <PinnedMessagesButton key={conversationId} target={{ kind: "conversation", id: conversationId }} canUnpin />
             <SearchButton onClick={() => setSearchOpen(true)} />
             {c.is_group && (
               <>

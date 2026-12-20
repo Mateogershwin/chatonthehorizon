@@ -406,6 +406,9 @@ export interface MessageRow {
   edited_at?: string | null;
   /** The message this one replies to. Missing until docs/database/message_replies.sql is run. */
   reply_to_id?: string | null;
+  /** When the message was pinned. Missing until docs/database/pinned_messages.sql is run. */
+  pinned_at?: string | null;
+  pinned_by?: string | null;
   author: HUser;
 }
 
@@ -428,6 +431,7 @@ export function useMessages(target: ChatTarget, since: string | null = null) {
       .channel(`msgs-${target.id}-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `${col}=eq.${target.id}` }, () => {
         qc.invalidateQueries({ queryKey: key });
+        qc.invalidateQueries({ queryKey: ["pinned-messages", target.kind, target.id] });
       })
       .subscribe();
     return () => {
@@ -487,6 +491,58 @@ export async function editMessage(id: string, content: string) {
   // The function doesn't exist until the database update has been run.
   if (error.code === "PGRST202" || error.code === "42883") throw new Error("Editing messages is almost ready. It needs a quick database update first.");
   throw error;
+}
+
+/** Most pins one channel or chat can hold (the database enforces the same limit). */
+export const MAX_PINS = 50;
+
+/** True when the pin columns or function aren't in the database yet (docs/database/pinned_messages.sql not run). */
+export function isMissingPins(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  if (error.code === "PGRST202" || error.code === "42883") return true;
+  return (error.code === "PGRST204" || error.code === "42703" || error.code === "PGRST100") && /pinned_/.test(error.message ?? "");
+}
+
+export class PinsNotReadyError extends Error {
+  constructor() {
+    super("Pinned messages are almost ready. They need a quick database update first.");
+  }
+}
+
+/** The pinned messages in a server channel or DM/group, newest pin first. */
+export function usePinnedMessages(target: { kind: "channel" | "conversation"; id: string }, enabled = true) {
+  const col = target.kind === "channel" ? "channel_id" : "conversation_id";
+  return useQuery({
+    queryKey: ["pinned-messages", target.kind, target.id],
+    enabled,
+    retry: (count, e) => !(e instanceof PinsNotReadyError) && count < 2,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("messages")
+        .select(`*, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
+        .eq(col, target.id)
+        .is("post_id" as never, null)
+        .not("pinned_at" as never, "is", null)
+        .order("pinned_at" as never, { ascending: false })
+        .limit(MAX_PINS);
+      if (error) throw isMissingPins(error) ? new PinsNotReadyError() : error;
+      return (data ?? []) as unknown as MessageRow[];
+    },
+  });
+}
+
+/** Pins or unpins a message. The database checks who is allowed to. */
+export async function setMessagePinned(id: string, pinned: boolean) {
+  const { error } = await supabase.rpc("set_message_pinned" as never, { _message: id, _pinned: pinned } as never);
+  if (!error) return;
+  if (isMissingPins(error)) throw new PinsNotReadyError();
+  throw error;
+}
+
+/** Asks the open chat to scroll to a message and make it glow (used by the pinned messages list). */
+export const JUMP_TO_MESSAGE_EVENT = "horizon:jump-to-message";
+export function requestJumpToMessage(id: string) {
+  window.dispatchEvent(new CustomEvent(JUMP_TO_MESSAGE_EVENT, { detail: id }));
 }
 
 /** Keeps friend + conversation + server lists fresh across users. */
