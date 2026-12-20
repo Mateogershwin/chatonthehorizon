@@ -1,5 +1,7 @@
--- Shop badges: removes the Master of Glomes and King of Glomes badges, and adds
--- badges anyone can buy with Glomes in the Glome Shop (Shop > Badges).
+-- Shop badges: removes the old Master of Glomes and King of Glomes badges, and adds
+-- badges anyone can buy with Glomes in the Glome Shop (Shop > Badges):
+-- seven Glome ranks (Recruit to Master) and five limited Christmas badges.
+-- Already ran an earlier copy of this file? Just run this one too.
 -- Paste this whole file into the Supabase SQL Editor and press Run. Safe to run more than once.
 
 -- 1. Stop handing out the Glome milestone badges.
@@ -20,7 +22,9 @@ ALTER TABLE public.user_badges DROP CONSTRAINT IF EXISTS user_badges_badge_check
 ALTER TABLE public.user_badges ADD CONSTRAINT user_badges_badge_check CHECK (badge = ANY (ARRAY[
   'owner', 'coowner', 'devmode', 'bug', 'art', 'og', 'admin', 'dev', 'staff',
   'plus', 'plus_admin', 'verified_blue', 'verified_gold',
-  'shop_sprout', 'shop_heart', 'shop_bolt', 'shop_moon', 'shop_flame', 'shop_diamond'
+  'shop_sprout', 'shop_heart', 'shop_bolt', 'shop_moon', 'shop_flame', 'shop_diamond',
+  'rank_recruit', 'rank_scout', 'rank_knight', 'rank_captain', 'rank_champion', 'rank_legend', 'rank_master',
+  'xmas_snowflake', 'xmas_candy', 'xmas_tree', 'xmas_gift', 'xmas_star'
 ]::text[]));
 
 -- 4. New accounts for the owner no longer get the Glome badges.
@@ -108,23 +112,34 @@ GRANT ALL ON public.shop_badges TO service_role;
 ALTER TABLE public.shop_badges ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Shop badges are public" ON public.shop_badges;
 CREATE POLICY "Shop badges are public" ON public.shop_badges FOR SELECT TO authenticated, anon USING (true);
-INSERT INTO public.shop_badges (badge, price, rarity) VALUES
-  ('shop_sprout', 300, 'Rare'),
-  ('shop_heart', 500, 'Rare'),
-  ('shop_bolt', 800, 'Epic'),
-  ('shop_moon', 1200, 'Epic'),
-  ('shop_flame', 2000, 'Legendary'),
-  ('shop_diamond', 3500, 'Legendary')
-ON CONFLICT (badge) DO UPDATE SET price = EXCLUDED.price, rarity = EXCLUDED.rarity;
+ALTER TABLE public.shop_badges ADD COLUMN IF NOT EXISTS available_until timestamptz;
+-- The first neon set (shop_*) is no longer sold.
+DELETE FROM public.shop_badges WHERE badge LIKE 'shop\_%';
+INSERT INTO public.shop_badges (badge, price, rarity, available_until) VALUES
+  ('rank_recruit', 250, 'Rare', NULL),
+  ('rank_scout', 600, 'Rare', NULL),
+  ('rank_knight', 1200, 'Epic', NULL),
+  ('rank_captain', 2000, 'Epic', NULL),
+  ('rank_champion', 3500, 'Legendary', NULL),
+  ('rank_legend', 5000, 'Legendary', NULL),
+  ('rank_master', 8000, 'Legendary', NULL),
+  -- Christmas: on sale until the Christmas collection ends (same date as the Christmas items).
+  ('xmas_snowflake', 400, 'Rare', '2027-01-07 00:00+00'),
+  ('xmas_candy', 600, 'Rare', '2027-01-07 00:00+00'),
+  ('xmas_tree', 900, 'Epic', '2027-01-07 00:00+00'),
+  ('xmas_gift', 1200, 'Epic', '2027-01-07 00:00+00'),
+  ('xmas_star', 2000, 'Legendary', '2027-01-07 00:00+00')
+ON CONFLICT (badge) DO UPDATE SET price = EXCLUDED.price, rarity = EXCLUDED.rarity, available_until = EXCLUDED.available_until;
 
 -- 7. Buying a badge: takes the Glomes and gives the badge in one step. Free for the owner.
 CREATE OR REPLACE FUNCTION public.buy_badge(_badge text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE p int;
+DECLARE p int; ends timestamptz;
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Please sign in first'; END IF;
-  SELECT price INTO p FROM public.shop_badges WHERE badge = _badge;
+  SELECT price, available_until INTO p, ends FROM public.shop_badges WHERE badge = _badge;
   IF p IS NULL THEN RAISE EXCEPTION 'That badge isn''t for sale'; END IF;
+  IF ends IS NOT NULL AND now() >= ends THEN RAISE EXCEPTION 'That badge has left the shop'; END IF;
   IF EXISTS (SELECT 1 FROM public.user_badges WHERE user_id = auth.uid() AND badge = _badge) THEN RETURN; END IF;
   IF NOT public.has_role(auth.uid(), 'owner') THEN
     UPDATE public.wallets SET glomes = glomes - p WHERE user_id = auth.uid() AND glomes >= p;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { badgeForUser, equippedPlusTier, findBadge, GRANTABLE_BADGES, PLUS_BASE_TIER, PLUS_TIERS, plusTierFor, POWER_BADGES, SHOP_BADGES } from "./badges";
+import { badgeForUser, equippedPlusTier, findBadge, GRANTABLE_BADGES, PLUS_BASE_TIER, PLUS_TIERS, plusTierFor, POWER_BADGES, SHOP_BADGES, shopBadgeOnSale } from "./badges";
+import { BADGE_ORDER } from "@/lib/horizon/data";
 
 const granted = "2026-01-15T12:00:00.000Z";
 const at = (date: string) => new Date(`${date}T12:00:00.000Z`);
@@ -51,8 +52,18 @@ describe("shop badges", () => {
     expect(findBadge("glome_king")).toBeUndefined();
   });
   it("lists buyable badges cheapest first, each with a price", () => {
-    expect(SHOP_BADGES.map((b) => b.id)).toEqual(["shop_sprout", "shop_heart", "shop_bolt", "shop_moon", "shop_flame", "shop_diamond"]);
+    expect(SHOP_BADGES.filter((b) => b.shop.shelf === "rank").map((b) => b.id)).toEqual(["rank_recruit", "rank_scout", "rank_knight", "rank_captain", "rank_champion", "rank_legend", "rank_master"]);
     expect(SHOP_BADGES.every((b) => b.shop.price > 0)).toBe(true);
+  });
+  it("sells Christmas badges only until the Christmas collection ends", () => {
+    const xmas = SHOP_BADGES.filter((b) => b.shop.shelf === "xmas");
+    expect(xmas).toHaveLength(5);
+    expect(xmas.every((b) => shopBadgeOnSale(b, new Date("2026-12-25T12:00:00Z")))).toBe(true);
+    expect(xmas.some((b) => shopBadgeOnSale(b, new Date("2027-01-07T00:00:00Z")))).toBe(false);
+    expect(shopBadgeOnSale(findBadge("rank_recruit")!, new Date("2030-01-01T00:00:00Z"))).toBe(true);
+  });
+  it("puts every shop badge in the badge order", () => {
+    expect(SHOP_BADGES.every((b) => BADGE_ORDER.includes(b.id))).toBe(true);
   });
   it("can't be handed out by admins", () => {
     expect(SHOP_BADGES.some((b) => GRANTABLE_BADGES.includes(b.id) || POWER_BADGES.includes(b.id))).toBe(false);
