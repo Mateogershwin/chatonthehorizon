@@ -75,3 +75,8 @@ says "almost ready". Safe to run more than once.
 
 `message_search.sql` is optional. Message search (the magnifying glass in channels and DMs) works without it;
 it adds indexes so searching stays fast once servers have lots of messages. Safe to run more than once.
+
+`server_emojis.sql` switches on custom server emojis and message reactions. Servers add emojis in
+Server settings > Emojis (50 slots, 100 at Boost Level 1, 150 at Level 2, 300 at Level 3). Members use them
+in messages by typing `:name:` or with the 😀 button, and react to messages with any emoji. Until it is run,
+the Emojis tab says "almost ready" and reacting shows a short note. Safe to run more than once.

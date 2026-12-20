@@ -9,6 +9,7 @@ import { SERVER_BOTS } from "@/lib/server-settings";
 import { customBotIdFromMessage, type CustomBot } from "@/lib/custom-bots";
 import { Avatar, StyledName } from "./cosmetics";
 import { attachmentLabel } from "@/lib/horizon/message-preview";
+import { emojisAsText } from "@/lib/horizon/emojis";
 
 function fmtDate(iso: string) {
   return new Date(iso).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -90,7 +91,7 @@ export function PinnedMessagesButton({
           )}
           {list.map((m) => {
             const bot = botName(m.bot_id, customBots);
-            const preview = m.content?.trim() || (m.attachment_url ? attachmentLabel(m) : "");
+            const preview = emojisAsText(m.content ?? "").trim() || (m.attachment_url ? attachmentLabel(m) : "");
             return (
               <div key={m.id} className="group relative mb-1 rounded-xl border border-border bg-sunk/60 p-2.5 hover:bg-accent/40">
                 <button

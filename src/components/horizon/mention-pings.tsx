@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { emojisAsText } from "@/lib/horizon/emojis";
 import { supabase } from "@/integrations/supabase/client";
 import { pushIsOnHere } from "@/lib/pwa";
 import {
@@ -109,7 +110,7 @@ export function useMentionPings(uid: string, username: string) {
     const serverId = channel?.serverId ?? null;
     if (serverId && getServerNotify(serverId) === "none") return;
 
-    const content = m.content ?? "";
+    const content = emojisAsText(m.content ?? "");
     let everyone = false;
     let mention = !!content && mentionsUser(content, nameRef.current);
     if (!mention && serverId && !m.bot_id && mentionsEveryone(content)) {
