@@ -11,6 +11,7 @@ import { findNameplate } from "@/lib/cosmetics";
 import { getCommunityCosmetic, useCommunityCosmeticsVersion } from "@/lib/community-cosmetics";
 import { SERVER_BOTS } from "@/lib/server-settings";
 import { customBotIdFromMessage, type CustomBot } from "@/lib/custom-bots";
+import { useTyping } from "@/lib/horizon/typing";
 import { activeMentionQuery, canMentionEveryone, clearUnreadMentions, EVERYONE, insertMention, matchMembers, mentionsEveryone, mentionsUser, setViewingChat, splitMentions, type MentionKey } from "@/lib/horizon/mentions";
 
 function fmtTime(iso: string) {
@@ -71,6 +72,7 @@ export function ChatView({
   const [flashId, setFlashId] = useState<string | null>(null);
   // A forum post's mentions count toward its forum channel.
   const mentionKey: MentionKey = target.kind === "post" ? `channel:${target.channelId}` : `${target.kind}:${target.id}`;
+  const { typingLine, notifyTyping, notifyStopped } = useTyping(`${target.kind}:${target.id}`, uid, me?.display_name || me?.username || "Someone");
 
   // While this chat is open, mentions here count as read.
   useEffect(() => {
@@ -192,6 +194,7 @@ export function ChatView({
     setSending(false);
     if (error) { toast.error(errMsg(error)); return; }
     setReplyingTo(null);
+    notifyStopped();
     if (mentionsEveryone(content) && isServerChat && !iCanPingEveryone)
       toast("Only the server owner and admins can ping @everyone, so nobody was pinged.");
     setText("");
@@ -387,6 +390,16 @@ export function ChatView({
         })}
       </div>
       <div className="relative px-3 pb-3 md:px-4 md:pb-4">
+        {typingLine && optionCount === 0 && (
+          <div aria-live="polite" className="pointer-events-none absolute bottom-full left-4 z-10 mb-0.5 flex items-center gap-1.5 rounded-full bg-background/85 px-2.5 py-0.5 text-xs font-medium text-muted-foreground backdrop-blur md:left-5">
+            <span className="flex gap-0.5" aria-hidden>
+              <span className="h-1 w-1 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s]" />
+              <span className="h-1 w-1 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s]" />
+              <span className="h-1 w-1 animate-bounce rounded-full bg-muted-foreground" />
+            </span>
+            <span className="truncate">{typingLine}</span>
+          </div>
+        )}
         {optionCount > 0 && (
           <div role="listbox" aria-label="Mention someone" className="absolute inset-x-3 bottom-full z-20 mb-1 overflow-hidden rounded-2xl border border-border bg-panel p-1.5 shadow-lg md:inset-x-4">
             <div className="px-2 pb-1 pt-0.5 text-[11px] font-bold tracking-wider text-muted-foreground">MEMBERS</div>
@@ -468,6 +481,8 @@ export function ChatView({
             onChange={(e) => {
               setText(e.target.value);
               updateMention(e.target.value, e.target.selectionStart);
+              if (e.target.value.trim()) notifyTyping();
+              else notifyStopped();
             }}
             onSelect={(e) => updateMention(e.currentTarget.value, e.currentTarget.selectionStart)}
             onBlur={() => setMention(null)}

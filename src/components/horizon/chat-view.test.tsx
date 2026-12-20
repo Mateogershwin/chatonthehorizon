@@ -53,6 +53,7 @@ vi.mock("./cosmetics", () => ({
   StyledName: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
 }));
 const insert = vi.fn();
+vi.mock("@/lib/horizon/typing", () => ({ useTyping: () => ({ typingLine: "", notifyTyping: vi.fn(), notifyStopped: vi.fn() }) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => ({ insert: (...args: unknown[]) => insert(...args) }) } }));
 
 describe("bot messages", () => {
