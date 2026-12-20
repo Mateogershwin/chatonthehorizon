@@ -85,3 +85,7 @@ the Emojis tab says "almost ready" and reacting shows a short note. Safe to run 
 on sale or not, owner exclusive), seeing what a member owns, taking items away, and resetting what someone
 is wearing. It also makes buying and gifting refuse items that are off sale. Giving items works without it.
 Safe to run more than once.
+
+`admin_decorations.sql` locks the admin-only avatar decorations (Aegis Shield, Overwatch Radar, Master Keys,
+Sentinel Wings, Warden's Halo, Judge's Hammer) to admins in the database, and takes them off anyone who stops
+being an admin. The app already hides them from everyone else. Safe to run more than once.

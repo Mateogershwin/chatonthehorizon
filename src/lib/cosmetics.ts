@@ -2,7 +2,7 @@
 // card materials and name styles.
 // Prices here are for display only; the database (shop_items) is the source of truth for purchases.
 
-export type Rarity = "Free" | "Rare" | "Epic" | "Legendary" | "Exclusive";
+export type Rarity = "Free" | "Rare" | "Epic" | "Legendary" | "Exclusive" | "Admin";
 export type ItemKind = "deco" | "fx" | "plate" | "frame" | "mat" | "name";
 export const ITEM_KINDS: ItemKind[] = ["deco", "fx", "plate", "frame", "mat", "name"];
 export const isItemKind = (v: string): v is ItemKind => (ITEM_KINDS as string[]).includes(v);
@@ -22,7 +22,7 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   name: "Name style",
 };
 
-export type Collection = "xmas" | "hk" | "mn" | "mk" | "owner" | "classic";
+export type Collection = "xmas" | "hk" | "mn" | "mk" | "owner" | "admin" | "classic";
 export const COLLECTIONS: { id: Collection | "all"; name: string }[] = [
   { id: "all", name: "Everything" },
   { id: "xmas", name: "Christmas" },
@@ -30,6 +30,7 @@ export const COLLECTIONS: { id: Collection | "all"; name: string }[] = [
   { id: "mn", name: "Minions" },
   { id: "mk", name: "Mario & Kirby" },
   { id: "owner", name: "Owner exclusives" },
+  { id: "admin", name: "Admin only" },
   { id: "classic", name: "Horizon classics" },
 ];
 
@@ -127,6 +128,13 @@ export const DECORATIONS: Decoration[] = [
   { id: "xm_wreath", name: "Holly Wreath", ring: "repeating-conic-gradient(#0b5d1e 0 12deg,#2e9e4f 12deg 24deg)", anim: "" },
   { id: "xm_antlers", name: "Reindeer Antlers", ring: "conic-gradient(#6b3e1e,#c08a4a,#6b3e1e)", anim: "" },
   { id: "xm_star", name: "Tree-Top Star", ring: "conic-gradient(#0b5d1e,#ffd700,#0b5d1e,#ffd700,#0b5d1e)", anim: spin(6) },
+  // Admin only (ids start with "ad_"): only Horizon admins can wear these
+  { id: "ad_aegis", name: "Aegis Shield", ring: "conic-gradient(#b3122e,#c9d2e3,#ff4d4d,#c9d2e3,#b3122e)", anim: spin(5) },
+  { id: "ad_radar", name: "Overwatch Radar", ring: "conic-gradient(#0f2a1e,#3dff9a,#0f2a1e,#9dffcb,#0f2a1e)", anim: spin(3.2) },
+  { id: "ad_keys", name: "Master Keys", ring: "conic-gradient(#a8781a,#ffd36e,#b3122e,#ffd36e,#a8781a)", anim: spin(7) },
+  { id: "ad_wings", name: "Sentinel Wings", ring: "conic-gradient(#1b1f2b,#c9d2e3,#ff4d4d,#c9d2e3,#1b1f2b)", anim: spin(4) },
+  { id: "ad_halo", name: "Warden's Halo", ring: "repeating-conic-gradient(#ff4d4d 0 18deg,#1b1f2b 18deg 36deg)", anim: spin(9) },
+  { id: "ad_hammer", name: "Judge's Hammer", ring: "conic-gradient(#6b4a2b,#c9d2e3,#ff4d4d,#c9d2e3,#6b4a2b)", anim: pulse(1.8) },
   // Owner exclusives
   { id: "crown", name: "Crown of the Horizon", ring: "conic-gradient(#7a4a00,#ffd700,#ff8a00,#fff6c8,#ffd700,#7a4a00)", anim: spin(2.8) },
   { id: "halo", name: "Founder's Halo", ring: "conic-gradient(#fff,#ffe9a8,#fff,#ffd27a,#fff)", anim: pulse(2.4) },
@@ -378,7 +386,11 @@ export const getShopVersion = () => shopVersion;
 /** The live row for an item, if the database has one. */
 export const shopRow = (kind: ItemKind, id: string) => shopRows.get(itemKey(kind, id));
 
+/** Admin-only avatar decorations: never sold, only admins (and owner-powered users) can wear them. */
+export const isAdminOnly = (kind: ItemKind, id: string) => kind === "deco" && id.startsWith("ad_");
+
 export function itemInfo(kind: ItemKind, id: string): { rarity: Rarity; price: number; exclusive: boolean; hidden: boolean } {
+  if (isAdminOnly(kind, id)) return { rarity: "Admin", price: 0, exclusive: false, hidden: true };
   const row = shopRows.get(itemKey(kind, id));
   if (row) {
     if (row.exclusive) return { rarity: "Exclusive", price: 0, exclusive: true, hidden: !!row.hidden };
@@ -398,6 +410,7 @@ export const isPremium = (kind: ItemKind, id: string) => {
 };
 
 export function collectionOf(kind: ItemKind, id: string): Collection {
+  if (isAdminOnly(kind, id)) return "admin";
   if (itemInfo(kind, id).exclusive) return "owner";
   if (id.startsWith("xm_")) return "xmas";
   if (id.startsWith("hk_")) return "hk";
@@ -410,9 +423,10 @@ export function collectionOf(kind: ItemKind, id: string): Collection {
 export function canUseItem(
   kind: ItemKind,
   id: string,
-  opts: { isOwner: boolean; owned: Iterable<string> },
+  opts: { isOwner: boolean; isAdmin?: boolean; owned: Iterable<string> },
 ): boolean {
   if (opts.isOwner) return true;
+  if (isAdminOnly(kind, id)) return !!opts.isAdmin;
   const info = itemInfo(kind, id);
   if (!info.exclusive && info.price === 0) return true;
   const key = itemKey(kind, id);
@@ -442,6 +456,7 @@ export const RARITY_CLASS: Record<Rarity, string> = {
   Epic: "text-rarity-epic",
   Legendary: "text-rarity-legendary",
   Exclusive: "text-badge-owner",
+  Admin: "text-badge-admin",
 };
 
 /** Deterministic pseudo-random so SSR and client render the same sparkle positions. */

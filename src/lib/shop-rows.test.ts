@@ -26,3 +26,19 @@ describe("live shop rows", () => {
     expect(canUseItem("deco", "neon", { isOwner: false, owned: ["deco:neon"] })).toBe(true);
   });
 });
+
+describe("admin-only decorations", () => {
+  it("only admins and the owner can wear them", async () => {
+    const { isAdminOnly, DECORATIONS } = await import("./cosmetics");
+    const ids = DECORATIONS.filter((d) => isAdminOnly("deco", d.id)).map((d) => d.id);
+    expect(ids.length).toBe(6);
+    for (const id of ids) {
+      expect(canUseItem("deco", id, { isOwner: false, owned: [] })).toBe(false);
+      expect(canUseItem("deco", id, { isOwner: false, owned: [`deco:${id}`] })).toBe(false);
+      expect(canUseItem("deco", id, { isOwner: false, isAdmin: true, owned: [] })).toBe(true);
+      expect(canUseItem("deco", id, { isOwner: true, owned: [] })).toBe(true);
+      expect(itemInfo("deco", id).price).toBe(0);
+      expect(collectionOf("deco", id)).toBe("admin");
+    }
+  });
+});
