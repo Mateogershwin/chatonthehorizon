@@ -136,42 +136,77 @@ export function matchMembers<T extends { id: string; username: string; display_n
     .map((x) => x.m);
 }
 
-// ---------- Unread mentions ----------
-// Kept in the browser so the red @ counts survive a refresh.
+// ---------- Unread counts ----------
+// Kept in the browser so the red counts survive a refresh.
+// `count` is unread @mentions (the name is kept so older saved counts still load);
+// `messages` is every unread message, mentions included.
 
 export type MentionKey = `channel:${string}` | `conversation:${string}`;
-type UnreadMap = Record<string, { count: number; serverId?: string | null }>;
+type UnreadEntry = { count: number; messages?: number; serverId?: string | null };
+type UnreadMap = Record<string, UnreadEntry>;
+
+/** What a server's badge counts: every new message, only @mentions, or nothing. */
+export type ServerNotify = "all" | "mentions" | "none";
+export const SERVER_NOTIFY_OPTIONS: { value: ServerNotify; label: string; hint: string }[] = [
+  { value: "all", label: "All messages", hint: "Count every new message." },
+  { value: "mentions", label: "Only @mentions", hint: "Only count it when someone pings you." },
+  { value: "none", label: "Nothing", hint: "Mute this server. No counts, no pings." },
+];
+type NotifyMap = Record<string, ServerNotify>;
 
 let storageKey = "horizon-mentions";
+let notifyKey = "horizon-server-notify";
 let unread: UnreadMap = {};
+let notify: NotifyMap = {};
 const listeners = new Set<() => void>();
 
-function emit() {
+function save(key: string, value: unknown) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(unread));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     /* storage can be unavailable (private mode) — counts just won't persist */
   }
+}
+
+function emit() {
+  save(storageKey, unread);
   listeners.forEach((l) => l());
+}
+
+function read<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null") as T | null;
+  } catch {
+    return null;
+  }
 }
 
 export function loadUnreadMentions(uid: string) {
   storageKey = `horizon-mentions-${uid}`;
-  try {
-    unread = JSON.parse(localStorage.getItem(storageKey) ?? "{}") as UnreadMap;
-  } catch {
-    unread = {};
-  }
+  notifyKey = `horizon-server-notify-${uid}`;
+  unread = read<UnreadMap>(storageKey) ?? {};
+  notify = read<NotifyMap>(notifyKey) ?? {};
   listeners.forEach((l) => l());
 }
 
-export function addUnreadMention(key: MentionKey, serverId?: string | null) {
+/** Counts one new unread message in a chat. `mention` is true when it pinged you. */
+export function addUnread(key: MentionKey, serverId: string | null | undefined, mention: boolean) {
   const prev = unread[key];
+  const prevMessages = prev?.messages ?? prev?.count ?? 0;
   unread = {
     ...unread,
-    [key]: { count: (prev?.count ?? 0) + 1, serverId: serverId ?? prev?.serverId ?? null },
+    [key]: {
+      count: (prev?.count ?? 0) + (mention ? 1 : 0),
+      messages: prevMessages + 1,
+      serverId: serverId ?? prev?.serverId ?? null,
+    },
   };
   emit();
+}
+
+/** Counts a new @mention (kept for callers that only know about mentions). */
+export function addUnreadMention(key: MentionKey, serverId?: string | null) {
+  addUnread(key, serverId, true);
 }
 
 export function clearUnreadMentions(key: MentionKey) {
@@ -179,6 +214,16 @@ export function clearUnreadMentions(key: MentionKey) {
   const { [key]: _gone, ...rest } = unread;
   unread = rest;
   emit();
+}
+
+export function getServerNotify(serverId: string): ServerNotify {
+  return notify[serverId] ?? "all";
+}
+
+export function setServerNotify(serverId: string, value: ServerNotify) {
+  notify = { ...notify, [serverId]: value };
+  save(notifyKey, notify);
+  listeners.forEach((l) => l());
 }
 
 function subscribe(l: () => void) {
@@ -194,14 +239,63 @@ function useUnreadMap() {
   );
 }
 
+function useNotifyMap() {
+  return useSyncExternalStore(
+    subscribe,
+    () => notify,
+    () => notify,
+  );
+}
+
+export function useServerNotify(serverId: string): ServerNotify {
+  return useNotifyMap()[serverId] ?? "all";
+}
+
+function messagesOf(e: UnreadEntry | undefined) {
+  return Math.max(e?.messages ?? 0, e?.count ?? 0);
+}
+
 export function useUnreadMentions(key: MentionKey): number {
   return useUnreadMap()[key]?.count ?? 0;
 }
 
+/** Every unread message in a chat, @mentions included. */
+export function useUnreadMessages(key: MentionKey): number {
+  return messagesOf(useUnreadMap()[key]);
+}
+
+/** Unread @mentions across a whole server. */
 export function useServerUnreadMentions(serverId: string): number {
   const map = useUnreadMap();
   let total = 0;
   for (const v of Object.values(map)) if (v.serverId === serverId) total += v.count;
+  return total;
+}
+
+/**
+ * The number on a server's icon, following that server's notification choice:
+ * every unread message, only @mentions, or nothing when muted.
+ */
+export function serverBadgeCount(map: UnreadMap, serverId: string, mode: ServerNotify): number {
+  if (mode === "none") return 0;
+  let total = 0;
+  for (const v of Object.values(map)) {
+    if (v.serverId !== serverId) continue;
+    total += mode === "all" ? messagesOf(v) : v.count;
+  }
+  return total;
+}
+
+export function useServerBadgeCount(serverId: string): number {
+  return serverBadgeCount(useUnreadMap(), serverId, useServerNotify(serverId));
+}
+
+/** Unread messages across every DM and group chat, for the Home button. */
+export function useUnreadDMTotal(): number {
+  const map = useUnreadMap();
+  let total = 0;
+  for (const [k, v] of Object.entries(map))
+    if (k.startsWith("conversation:")) total += messagesOf(v);
   return total;
 }
 

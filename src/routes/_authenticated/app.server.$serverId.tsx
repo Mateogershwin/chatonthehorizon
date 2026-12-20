@@ -1,5 +1,6 @@
 import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
-import { MentionBadge } from "@/components/horizon/mention-badge";
+import { ChannelUnreadBadge } from "@/components/horizon/mention-badge";
+import { ServerNotifyMenu } from "@/components/horizon/server-notify-menu";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Copy, Hash, LogOut, MicOff, HeadphoneOff, MessagesSquare, Plus, Rocket, Settings, Sparkles, Trash2, Video, Volume2 } from "lucide-react";
@@ -102,6 +103,7 @@ function ServerLayout() {
               <span className="min-w-0 flex-1 truncate font-display font-bold">{s.name}</span>
               <ChevronDown className="h-4 w-4 flex-none text-muted-foreground" />
             </button>
+            <ServerNotifyMenu serverId={serverId} />
             <button
               onClick={() => setBoostOpen(true)}
               className={cn(
@@ -134,7 +136,7 @@ function ServerLayout() {
               >
                 <Hash className="h-4 w-4 opacity-70" />
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                <MentionBadge mentionKey={`channel:${c.id}`} />
+                <ChannelUnreadBadge serverId={serverId} channelId={c.id} />
               </Link>
             );
           })}
@@ -156,7 +158,7 @@ function ServerLayout() {
               >
                 <MessagesSquare className="h-4 w-4 opacity-70" />
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                <MentionBadge mentionKey={`channel:${c.id}`} />
+                <ChannelUnreadBadge serverId={serverId} channelId={c.id} />
               </Link>
             );
           })}
