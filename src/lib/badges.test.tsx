@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { badgeForUser, equippedPlusTier, PLUS_BASE_TIER, PLUS_TIERS, plusTierFor } from "./badges";
+import { badgeForUser, equippedPlusTier, findBadge, GRANTABLE_BADGES, PLUS_BASE_TIER, PLUS_TIERS, plusTierFor, POWER_BADGES, SHOP_BADGES } from "./badges";
 
 const granted = "2026-01-15T12:00:00.000Z";
 const at = (date: string) => new Date(`${date}T12:00:00.000Z`);
@@ -42,5 +42,19 @@ describe("owner PLUS selection", () => {
   });
   it("keeps automatic milestones when no selection is saved", () => {
     expect(equippedPlusTier({ user_badges: [{ badge: "plus", expires_at: null, granted_at: granted }] }, at("2026-04-15")).id).toBe("silver");
+  });
+});
+
+describe("shop badges", () => {
+  it("no longer has the Glome milestone badges", () => {
+    expect(findBadge("glome_master")).toBeUndefined();
+    expect(findBadge("glome_king")).toBeUndefined();
+  });
+  it("lists buyable badges cheapest first, each with a price", () => {
+    expect(SHOP_BADGES.map((b) => b.id)).toEqual(["shop_sprout", "shop_heart", "shop_bolt", "shop_moon", "shop_flame", "shop_diamond"]);
+    expect(SHOP_BADGES.every((b) => b.shop.price > 0)).toBe(true);
+  });
+  it("can't be handed out by admins", () => {
+    expect(SHOP_BADGES.some((b) => GRANTABLE_BADGES.includes(b.id) || POWER_BADGES.includes(b.id))).toBe(false);
   });
 });

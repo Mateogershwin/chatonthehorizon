@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gift, Sparkles, Store } from "lucide-react";
+import { Gift, Store } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,7 @@ import { ItemPreview, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
 import { catalog, collectionOf, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
-import { PlusBadgeIcon, plusTierFor } from "@/lib/badges";
+import { PlusBadgeIcon, plusTierFor, SHOP_BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 
 export const Route = createFileRoute("/_authenticated/app/shop")({
@@ -29,7 +29,7 @@ export const Route = createFileRoute("/_authenticated/app/shop")({
   component: ShopPage,
 });
 
-type Tab = ItemKind | "plus" | "gifts";
+type Tab = ItemKind | "badges" | "plus" | "gifts";
 const TABS: [Tab, string][] = [
   ["deco", "Decorations"],
   ["fx", "Effects"],
@@ -37,6 +37,7 @@ const TABS: [Tab, string][] = [
   ["frame", "Frames"],
   ["mat", "Materials"],
   ["name", "Name Styles"],
+  ["badges", "Badges"],
   ["plus", "HorizonPLUS"],
   ["gifts", "Gifts"],
 ];
@@ -153,6 +154,7 @@ function ShopPage() {
               </div>
             </>
           )}
+          {tab === "badges" && <BadgesTab />}
           {tab === "plus" && <PlusTab onGift={() => setGift({ item: "plus", label: "HorizonPLUS", price: PLUS_PRICE })} />}
           {tab === "gifts" && <GiftsTab />}
         </div>
@@ -233,6 +235,68 @@ function ChristmasShelf({ kind, onBuy }: { kind: ItemKind; onBuy: (kind: ItemKin
         })}
       </div>
     </section>
+  );
+}
+
+/** Badges anyone can buy with Glomes. They show next to your name like earned badges. */
+function BadgesTab() {
+  const { uid, me, isOwner } = useHorizon();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  const mine = activeBadges(me);
+
+  async function buyBadge(id: string, name: string) {
+    setBusy(id);
+    const { error } = await supabase.rpc("buy_badge" as never, { _badge: id } as never);
+    setBusy(null);
+    if (error) {
+      toast.error(/buy_badge|schema cache|PGRST202/i.test(`${error.message} ${error.code}`) ? "Badges are almost ready. Check back soon!" : errMsg(error));
+      return;
+    }
+    toast.success(`${name} badge unlocked! It now shows on your profile.`);
+    await Promise.all([qc.invalidateQueries({ queryKey: ["wallet", uid] }), qc.invalidateQueries({ queryKey: ["profile", uid] })]);
+  }
+
+  return (
+    <>
+      <p className="mb-4 text-sm text-muted-foreground">Buy a badge once and keep it forever. It shows next to your name and on your profile.</p>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+        {SHOP_BADGES.map((b) => {
+          const has = mine.includes(b.id);
+          return (
+            <div key={b.id} className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-sunk p-4 text-center">
+              <span className={cn("text-[10px] font-extrabold tracking-widest", RARITY_CLASS[b.shop.rarity])}>{b.shop.rarity.toUpperCase()}</span>
+              <div className={cn("flex min-h-[72px] w-full items-center justify-center", b.colorClass)}>{b.icon("h-12 w-12")}</div>
+              <b className="text-sm">{b.name}</b>
+              <span className="text-xs text-muted-foreground">{b.description}</span>
+              <span className="flex items-center gap-1 text-sm font-bold text-sun">
+                {isOwner ? (
+                  <>
+                    <s className="text-muted-foreground">
+                      <GlomeIcon /> {b.shop.price}
+                    </s>{" "}
+                    FREE
+                  </>
+                ) : (
+                  <>
+                    <GlomeIcon /> {b.shop.price}
+                  </>
+                )}
+              </span>
+              {has ? (
+                <Button size="sm" variant="panel" disabled>
+                  Owned
+                </Button>
+              ) : (
+                <Button size="sm" variant="sun" disabled={busy === b.id} onClick={() => buyBadge(b.id, b.name)}>
+                  Buy
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
