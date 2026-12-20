@@ -3,7 +3,7 @@ import { ChannelUnreadBadge } from "@/components/horizon/mention-badge";
 import { ServerNotifyMenu } from "@/components/horizon/server-notify-menu";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Copy, Hash, LogOut, MicOff, HeadphoneOff, MessagesSquare, Plus, Rocket, Settings, Sparkles, Trash2, Video, Volume2 } from "lucide-react";
+import { ChevronDown, Hash, LogOut, MicOff, HeadphoneOff, MessagesSquare, Plus, Rocket, Settings, Sparkles, Trash2, Video, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,9 @@ import { MainPanel, SideColumn, TopBar } from "@/components/horizon/shell";
 import { Avatar, ServerIcon } from "@/components/horizon/cosmetics";
 import { membersIn, useVoice, useVoiceRoster, VOICE_LIMIT } from "@/components/horizon/voice-channels";
 import { useHorizon } from "@/components/horizon/app-context";
+import { ServerInviteLinks } from "@/components/horizon/server-invite-links";
 import { BOOST_LEVELS, BOOST_PRICE, boostLevel, errMsg, serverHasPermission, uploadImage, useServer, useWallet, type ChannelKind, type ChannelRow, type HUser } from "@/lib/horizon/data";
+import { animatedArtBlocked } from "@/lib/horizon/server-art";
 import { isForumSetupMissing } from "@/lib/horizon/forum";
 import { ServerRolesManager } from "@/components/horizon/server-roles";
 import { Switch } from "@/components/ui/switch";
@@ -339,7 +341,7 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
   }
 
   const perks = [
-    { level: 1, boosts: 2, title: "Level 1", perks: ["100 Custom Emoji Slots (+50)", "128 Kbps Audio Quality", "Animated Server Icon"] },
+    { level: 1, boosts: 2, title: "Level 1", perks: ["100 Custom Emoji Slots (+50)", "128 Kbps Audio Quality", "Animated (GIF) Server Icon"] },
     { level: 2, boosts: 7, title: "Level 2", perks: ["150 Custom Emoji Slots (+100)", "256 Kbps Audio Quality", "Animated (GIF) Server Banner", "50 MB Upload Limit"] },
     { level: 3, boosts: 14, title: "Level 3", perks: ["300 Custom Emoji Slots (+250)", "384 Kbps Studio Audio", "Custom Vanity Invite URL", "100 MB Upload Limit"] },
   ];
@@ -444,7 +446,8 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
 function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
   open: boolean; onOpenChange: (v: boolean) => void; onOpenBoost: () => void; serverId: string;
 }) {
-  const { uid } = useHorizon();
+  const { uid, roles } = useHorizon();
+  const isSiteOwner = roles.isOwner;
   const server = useServer(serverId);
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -486,6 +489,8 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
 
   async function uploadIcon(file?: File) {
     if (!file || busy) return;
+    const blocked = animatedArtBlocked("icon", file, data?.server.boost_count ?? 0);
+    if (blocked) { toast.error(blocked); return; }
     setBusy(true);
     try {
       const url = await uploadImage(uid, file, "server", 256);
@@ -498,10 +503,8 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
 
   async function uploadBanner(file?: File) {
     if (!file || busy) return;
-    if (file.type === "image/gif" && boostLevel(data?.server.boost_count ?? 0) < 2) {
-      toast.error("Animated GIF banners unlock at Boost Level 2. Pick a still image, or boost the server.");
-      return;
-    }
+    const blocked = animatedArtBlocked("banner", file, data?.server.boost_count ?? 0);
+    if (blocked) { toast.error(blocked); return; }
     setBusy(true);
     try {
       const url = await uploadImage(uid, file, "banner", 1200);
@@ -568,8 +571,9 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
             {canManageServer ? <>
               <div className="flex items-center gap-4">
                 <div className="grid h-16 w-16 flex-none place-items-center overflow-hidden rounded-lg bg-sunk [&_span]:text-3xl [&_svg]:h-10 [&_svg]:w-10"><ServerIcon server={{ ...s, icon_emoji: emoji }} /></div>
-                <Button size="sm" variant="panel" asChild disabled={busy}><label className="cursor-pointer">Upload icon<input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => uploadIcon(e.target.files?.[0])} /></label></Button>
+                <Button size="sm" variant="panel" asChild disabled={busy}><label className="cursor-pointer">Upload icon<input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => { void uploadIcon(e.target.files?.[0]); e.target.value = ""; }} /></label></Button>
                 {s.icon_url && <Button size="sm" variant="ghost" onClick={removeIcon} disabled={busy}>Remove icon</Button>}
+                <span className="text-xs text-muted-foreground">Square images work best. Animated GIF icons need Boost Level 1.</span>
               </div>
               <div className="space-y-2">
                 <Label>Banner</Label>
@@ -596,7 +600,7 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
               </div>
               <Button onClick={save} disabled={busy || !name.trim()}>{busy ? "Saving…" : "Save changes"}</Button>
             </> : <div><h3 className="font-bold">{s.name}</h3><p className="mt-2 text-sm text-muted-foreground">{s.description || "No description"}</p><p className="mt-2 text-xs text-muted-foreground">{s.discoverable ? "Public server" : "Invite only"}</p></div>}
-            {data.invite && <div className="flex items-center gap-3 border-t border-border pt-4"><div className="min-w-0 flex-1"><Label>Invite code</Label><code className="mt-1 block break-all text-lg font-bold text-sun">{data.invite}</code></div><Button size="sm" variant="panel" onClick={() => { navigator.clipboard.writeText(data.invite ?? ""); toast.success("Invite code copied"); }}><Copy /> Copy</Button></div>}
+            <ServerInviteLinks key={data.vanity ?? ""} serverId={serverId} data={data} isOwner={isOwner} isSiteOwner={isSiteOwner} onOpenBoost={() => { onOpenChange(false); onOpenBoost(); }} />
             <Button variant="panel" onClick={() => { onOpenChange(false); onOpenBoost(); }}><Rocket /> Server Boosting</Button>
             {canManageChannels && <section className="border-t border-border pt-4"><h3 className="mb-2 text-sm font-bold">Channels</h3>{data.channels.map((channel) => <div key={channel.id} className="flex items-center gap-2 py-1">{channel.kind === "voice" ? <Volume2 className="h-4 w-4 text-muted-foreground" /> : channel.kind === "forum" ? <MessagesSquare className="h-4 w-4 text-muted-foreground" /> : <Hash className="h-4 w-4 text-muted-foreground" />}<span className="min-w-0 flex-1 truncate text-sm">{channel.name}</span><Button size="icon" variant="ghost" aria-label={`Delete ${channel.name}`} onClick={() => deleteChannel(channel.id)}><Trash2 className="h-4 w-4" /></Button></div>)}</section>}
             {!s.is_official && <div className="border-t border-border pt-4">{isOwner ? <Button variant="destructive" onClick={del}><Trash2 /> Delete server</Button> : <Button variant="destructive" onClick={leave}><LogOut /> Leave server</Button>}</div>}
