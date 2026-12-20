@@ -22,6 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ServerBotsManager } from "@/components/horizon/server-bots";
+import { ServerStickersManager } from "@/components/horizon/server-stickers";
 import { SERVER_EMOJIS } from "@/lib/server-settings";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId")({
@@ -499,9 +500,10 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
       <DialogContent className="max-h-[90dvh] overflow-y-auto border-border bg-panel sm:max-w-2xl">
         <DialogHeader><DialogTitle className="flex items-center gap-2"><Settings className="h-5 w-5" /> {s.name} settings</DialogTitle></DialogHeader>
         <Tabs defaultValue="overview">
-          <TabsList className="grid h-auto w-full grid-cols-4">
+          <TabsList className="grid h-auto w-full grid-cols-5">
             <TabsTrigger value="overview" className="px-2">Overview</TabsTrigger>
             <TabsTrigger value="emojis" className="px-2">Emojis</TabsTrigger>
+            <TabsTrigger value="stickers" className="px-2">Stickers</TabsTrigger>
             <TabsTrigger value="roles" className="px-2">Roles</TabsTrigger>
             <TabsTrigger value="bots" className="px-2">Bots</TabsTrigger>
           </TabsList>
@@ -534,6 +536,7 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
             <div className="space-y-1.5"><Label htmlFor="server-emoji">Custom emoji</Label><Input id="server-emoji" value={emoji} disabled={!canManageServer} maxLength={16} onChange={(e) => setEmoji(e.target.value)} /></div>
             {canManageServer && <Button onClick={save} disabled={busy || !name.trim()}>{busy ? "Saving…" : "Save changes"}</Button>}
           </TabsContent>
+          <TabsContent value="stickers" className="pt-3"><ServerStickersManager serverId={serverId} uid={uid} canManage={canManageServer} /></TabsContent>
           <TabsContent value="roles" className="pt-3"><ServerRolesManager serverId={serverId} data={data} /></TabsContent>
           <TabsContent value="bots" className="pt-3"><ServerBotsManager serverId={serverId} data={data} /></TabsContent>
         </Tabs>

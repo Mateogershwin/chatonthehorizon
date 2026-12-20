@@ -12,6 +12,9 @@ import { getCommunityCosmetic, useCommunityCosmeticsVersion } from "@/lib/commun
 import { SERVER_BOTS } from "@/lib/server-settings";
 import { customBotIdFromMessage, type CustomBot } from "@/lib/custom-bots";
 import { useTyping } from "@/lib/horizon/typing";
+import { GIF_TYPE, isGifNotAllowedYet, isGiphyLink, type GifResult } from "@/lib/horizon/gifs";
+import { STICKER_TYPE, type Sticker } from "@/lib/horizon/stickers";
+import { GifStickerPicker } from "./gif-sticker-picker";
 import { activeMentionQuery, canMentionEveryone, clearUnreadMentions, EVERYONE, insertMention, matchMembers, mentionsEveryone, mentionsUser, setViewingChat, splitMentions, type MentionKey } from "@/lib/horizon/mentions";
 
 function fmtTime(iso: string) {
@@ -42,6 +45,7 @@ export function ChatView({
   customBots = [],
   members = [],
   serverOwnerId,
+  serverId,
 }: {
   target: ChatTarget;
   placeholder: string;
@@ -54,6 +58,8 @@ export function ChatView({
   members?: HUser[] | undefined;
   /** Set in server channels: the owner and Administrators can ping @everyone. */
   serverOwnerId?: string | null | undefined;
+  /** Set in server chats, so that server's stickers come first in the sticker picker. */
+  serverId?: string | null | undefined;
 }) {
   const { uid, me, openProfile, roles } = useHorizon();
   const messages = useMessages(target);
@@ -170,10 +176,7 @@ export function ChatView({
     if ((!content && !file) || sending) return;
     setSending(true);
     stickToBottom.current = true;
-    const row =
-      target.kind === "channel" ? { channel_id: target.id }
-      : target.kind === "post" ? { channel_id: target.channelId, post_id: target.id }
-      : { conversation_id: target.id };
+    const row = targetRow();
     let att = {};
     if (file) {
       try {
@@ -181,16 +184,7 @@ export function ChatView({
         att = { attachment_url: url, attachment_name: file.name.slice(0, 200), attachment_type: file.type || null, attachment_size: file.size };
       } catch (e) { setSending(false); toast.error(errMsg(e)); return; }
     }
-    const base = { ...row, ...att, author_id: uid, content: content.slice(0, 2000) };
-    const replyTo = replyingTo && list.some((x) => x.id === replyingTo.id) ? replyingTo.id : null;
-    // reply_to_id isn't in the generated table types until the database update is run.
-    const insert = (payload: typeof base & { reply_to_id?: string }) => supabase.from("messages").insert(payload as never);
-    let { error } = await insert(replyTo ? { ...base, reply_to_id: replyTo } : base);
-    if (error && replyTo && isMissingReplyColumn(error)) {
-      // The database update for replies hasn't been run yet, so send it as a normal message.
-      ({ error } = await insert(base));
-      if (!error) toast("Replies are almost ready. They need a quick database update, so this was sent as a normal message.");
-    }
+    const error = await insertMessage({ ...row, ...att, author_id: uid, content: content.slice(0, 2000) });
     setSending(false);
     if (error) { toast.error(errMsg(error)); return; }
     setReplyingTo(null);
@@ -201,6 +195,52 @@ export function ChatView({
     setMention(null);
     setFile(null);
     qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
+  }
+
+  function targetRow() {
+    return target.kind === "channel" ? { channel_id: target.id }
+      : target.kind === "post" ? { channel_id: target.channelId, post_id: target.id }
+      : { conversation_id: target.id };
+  }
+
+  /** Sends one message, as a reply when one is being written. Returns the error, if any. */
+  async function insertMessage(base: Record<string, unknown>) {
+    const replyTo = replyingTo && list.some((x) => x.id === replyingTo.id) ? replyingTo.id : null;
+    // reply_to_id isn't in the generated table types until the database update is run.
+    const insert = (payload: Record<string, unknown>) => supabase.from("messages").insert(payload as never);
+    let { error } = await insert(replyTo ? { ...base, reply_to_id: replyTo } : base);
+    if (error && replyTo && isMissingReplyColumn(error)) {
+      // The database update for replies hasn't been run yet, so send it as a normal message.
+      ({ error } = await insert(base));
+      if (!error) toast("Replies are almost ready. They need a quick database update, so this was sent as a normal message.");
+    }
+    return error;
+  }
+
+  /** Sends a GIF or sticker straight away as its own message. Whatever is typed stays in the box. */
+  async function sendMedia(att: { attachment_url: string; attachment_name: string; attachment_type: string }, kind: "gif" | "sticker") {
+    if (sending) return;
+    setSending(true);
+    stickToBottom.current = true;
+    const error = await insertMessage({ ...targetRow(), ...att, attachment_size: null, author_id: uid, content: "" });
+    setSending(false);
+    if (error) {
+      if (kind === "gif" && isGifNotAllowedYet(error)) toast("GIFs are almost ready. They need a quick database update first.");
+      else toast.error(errMsg(error));
+      return;
+    }
+    setReplyingTo(null);
+    qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  function sendGif(g: GifResult) {
+    if (!isGiphyLink(g.url)) { toast.error("That GIF can't be sent"); return; }
+    void sendMedia({ attachment_url: g.url, attachment_name: g.title.slice(0, 200), attachment_type: GIF_TYPE }, "gif");
+  }
+
+  function sendSticker(st: Sticker) {
+    void sendMedia({ attachment_url: st.image_url, attachment_name: st.name.slice(0, 200), attachment_type: STICKER_TYPE }, "sticker");
   }
 
   async function remove(m: MessageRow) {
@@ -473,6 +513,7 @@ export function ChatView({
           >
             <Paperclip className="h-4 w-4" />
           </button>
+          <GifStickerPicker onPickGif={sendGif} onPickSticker={sendSticker} serverId={serverId} disabled={sending} />
           <textarea
             ref={inputRef}
             rows={1}
@@ -589,7 +630,7 @@ function ReplyQuote({
         <span className="italic">{loading ? "Loading message…" : "Original message was deleted"}</span>
       </div>
     );
-  const preview = parent.content?.trim() || (parent.attachment_url ? `📎 ${parent.attachment_name ?? "Attachment"}` : "");
+  const preview = parent.content?.trim() || (parent.attachment_url ? attachmentLabel(parent) : "");
   return (
     <button type="button" onClick={onJump} className={cn(shell, "w-full text-left hover:text-foreground")} title="Jump to message" aria-label={`Replying to ${name}: ${preview}`}>
       {curve}
@@ -605,9 +646,20 @@ function fmtSize(n: number) {
   return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** Short text for an attachment in a reply quote. */
+function attachmentLabel(m: MessageRow) {
+  if (m.attachment_type === STICKER_TYPE) return `Sticker: ${m.attachment_name ?? ""}`.trim();
+  if (m.attachment_type === GIF_TYPE && isGiphyLink(m.attachment_url)) return "GIF";
+  return `📎 ${m.attachment_name ?? "Attachment"}`;
+}
+
 function Attachment({ m }: { m: MessageRow }) {
   const url = m.attachment_url!;
   const type = m.attachment_type ?? "";
+  if (type === STICKER_TYPE)
+    return <img src={url} alt={m.attachment_name ?? "sticker"} title={m.attachment_name ?? undefined} className="mt-1.5 block h-36 w-36 object-contain" loading="lazy" />;
+  if (type === GIF_TYPE && isGiphyLink(url))
+    return <img src={url} alt={m.attachment_name ?? "GIF"} title={m.attachment_name ?? undefined} className="mt-1.5 block max-h-72 max-w-full rounded-xl object-contain sm:max-w-sm" loading="lazy" />;
   if (type.startsWith("image/"))
     return (
       <a href={url} target="_blank" rel="noreferrer" className="mt-1.5 block w-fit">
