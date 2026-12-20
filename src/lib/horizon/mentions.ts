@@ -224,6 +224,23 @@ export function setServerNotify(serverId: string, value: ServerNotify) {
   notify = { ...notify, [serverId]: value };
   save(notifyKey, notify);
   listeners.forEach((l) => l());
+  notifyListeners.forEach((l) => l());
+}
+
+/** Servers set to "Nothing" (muted). Push notifications skip these too. */
+export function getMutedServers(): string[] {
+  return Object.entries(notify)
+    .filter(([, v]) => v === "none")
+    .map(([id]) => id);
+}
+
+const notifyListeners = new Set<() => void>();
+/** Runs `l` whenever a server's notification setting changes. Returns an unsubscribe. */
+export function onServerNotifyChange(l: () => void) {
+  notifyListeners.add(l);
+  return () => {
+    notifyListeners.delete(l);
+  };
 }
 
 function subscribe(l: () => void) {

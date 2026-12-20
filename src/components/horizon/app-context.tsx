@@ -7,6 +7,7 @@ import { useThemeSync } from "./theme-picker";
 import { loadCommunityCosmetics } from "@/lib/community-cosmetics";
 import { useMentionPings } from "./mention-pings";
 import type { RoleFlags } from "@/lib/roles";
+import { keepPushInSync } from "@/lib/pwa";
 
 interface HorizonCtx {
   uid: string;
@@ -41,6 +42,9 @@ export function HorizonProvider({ uid, email, children }: { uid: string; email: 
   const location = useLocation();
   useLiveLists(uid);
   useMentionPings(uid, profile.data?.username ?? "");
+  // Keep this device's push notifications pointed at whoever is signed in, with muted
+  // servers up to date (after the mention settings above have loaded).
+  useEffect(() => keepPushInSync(), [uid]);
 
   useEffect(() => setSideOpen(false), [location.pathname]);
   useThemeSync(uid);

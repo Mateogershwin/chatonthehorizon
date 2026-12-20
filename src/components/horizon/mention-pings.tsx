@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { pushIsOnHere } from "@/lib/pwa";
 import {
   addUnread,
   getServerNotify,
@@ -148,7 +149,9 @@ export function useMentionPings(uid: string, username: string) {
     if (
       typeof Notification !== "undefined" &&
       Notification.permission === "granted" &&
-      document.visibilityState !== "visible"
+      document.visibilityState !== "visible" &&
+      // With push on, the push notification covers this, so don't show it twice.
+      !pushIsOnHere()
     ) {
       try {
         const n = new Notification(

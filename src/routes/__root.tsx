@@ -18,6 +18,7 @@ import { MaintenanceScreen } from "@/components/MaintenanceScreen";
 import { MAINTENANCE_MODE } from "@/lib/maintenance";
 import { DomainMovedScreen } from "@/components/DomainMovedScreen";
 import { isOldDomain } from "@/lib/domain-move";
+import { registerServiceWorker } from "@/lib/pwa";
 
 function NotFoundComponent() {
   return (
@@ -88,6 +89,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: "#0f1017" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "Horizon" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "black" },
       { title: "Horizon — chat your way" },
       { name: "description", content: "Horizon is a chat app with servers, friends, group chats and wild profile customisation." },
       { property: "og:title", content: "Horizon — chat your way" },
@@ -111,6 +116,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", type: "image/png", href: "/favicon.png" },
+      // Installable app (PWA): app name, icons and "open in its own window".
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
     ],
   }),
   shellComponent: RootShell,
@@ -149,6 +157,13 @@ function RootComponent() {
     });
     return () => data.subscription.unsubscribe();
   }, [router, queryClient]);
+
+  // Service worker: makes Horizon installable and delivers push notifications.
+  // It caches nothing, so a new deploy is always picked up (see public/sw.js).
+  useEffect(() => {
+    if (isOldDomain() || MAINTENANCE_MODE) return;
+    void registerServiceWorker((path) => router.history.push(path));
+  }, [router]);
 
   if (onOldDomain) return <DomainMovedScreen />;
 
