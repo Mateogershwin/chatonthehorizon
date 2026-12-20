@@ -7,6 +7,7 @@ import {
   matchMembers,
   mentionsUser,
   parseMentions,
+  serverBadgeCount,
   splitMentions,
 } from "./mentions";
 
@@ -80,5 +81,26 @@ describe("mentions", () => {
     expect(canMentionEveryone(server, "ada")).toBe(true);
     expect(canMentionEveryone(server, "mo")).toBe(false);
     expect(canMentionEveryone(server, "random")).toBe(false);
+  });
+});
+
+describe("server badge count", () => {
+  const map = {
+    "channel:a": { count: 1, messages: 4, serverId: "s1" },
+    "channel:b": { count: 0, messages: 2, serverId: "s1" },
+    "channel:c": { count: 3, messages: 3, serverId: "s2" },
+    "conversation:d": { count: 0, messages: 5, serverId: null },
+  };
+  it("counts every message on All messages", () => {
+    expect(serverBadgeCount(map, "s1", "all")).toBe(6);
+  });
+  it("counts only pings on Only @mentions", () => {
+    expect(serverBadgeCount(map, "s1", "mentions")).toBe(1);
+  });
+  it("shows nothing when muted", () => {
+    expect(serverBadgeCount(map, "s2", "none")).toBe(0);
+  });
+  it("treats older saved mention-only counts as messages too", () => {
+    expect(serverBadgeCount({ "channel:x": { count: 2, serverId: "s3" } }, "s3", "all")).toBe(2);
   });
 });
