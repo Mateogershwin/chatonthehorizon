@@ -26,6 +26,7 @@ import { ServerStickersManager } from "@/components/horizon/server-stickers";
 import { ServerModeration } from "@/components/horizon/moderation";
 import { SERVER_EMOJIS } from "@/lib/server-settings";
 import { ServerEventsButton } from "@/components/horizon/server-events";
+import { ServerWelcomeGate, ServerWelcomeSettings } from "@/components/horizon/server-welcome";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId")({
   head: () => ({ meta: [
@@ -131,6 +132,18 @@ function ServerLayout() {
             aria-label={`${s.name} banner`}
           />
         )}
+        <ServerWelcomeGate
+          serverId={serverId}
+          uid={uid}
+          data={server.data}
+          onLeave={async () => {
+            const { error } = await supabase.from("server_members").delete().eq("server_id", serverId).eq("user_id", uid);
+            if (error) { toast.error(errMsg(error)); return; }
+            navigate({ to: "/app" });
+            qc.invalidateQueries({ queryKey: ["servers", uid] });
+            qc.invalidateQueries({ queryKey: ["discover-servers"] });
+          }}
+        />
         <ServerEventsButton
           serverId={serverId}
           data={server.data}
@@ -541,8 +554,9 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
       <DialogContent className="max-h-[90dvh] overflow-y-auto border-border bg-panel sm:max-w-2xl">
         <DialogHeader><DialogTitle className="flex items-center gap-2"><Settings className="h-5 w-5" /> {s.name} settings</DialogTitle></DialogHeader>
         <Tabs defaultValue="overview">
-          <TabsList className="grid h-auto w-full grid-cols-3 sm:grid-cols-6">
+          <TabsList className="grid h-auto w-full grid-cols-4 sm:grid-cols-7">
             <TabsTrigger value="overview" className="px-2">Overview</TabsTrigger>
+            <TabsTrigger value="welcome" className="px-2">Welcome</TabsTrigger>
             <TabsTrigger value="emojis" className="px-2">Emojis</TabsTrigger>
             <TabsTrigger value="stickers" className="px-2">Stickers</TabsTrigger>
             <TabsTrigger value="roles" className="px-2">Roles</TabsTrigger>
@@ -592,6 +606,7 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
             <div className="space-y-1.5"><Label htmlFor="server-emoji">Custom emoji</Label><Input id="server-emoji" value={emoji} disabled={!canManageServer} maxLength={16} onChange={(e) => setEmoji(e.target.value)} /></div>
             {canManageServer && <Button onClick={save} disabled={busy || !name.trim()}>{busy ? "Saving…" : "Save changes"}</Button>}
           </TabsContent>
+          <TabsContent value="welcome" className="pt-3"><ServerWelcomeSettings serverId={serverId} uid={uid} data={data} /></TabsContent>
           <TabsContent value="stickers" className="pt-3"><ServerStickersManager serverId={serverId} uid={uid} canManage={canManageServer} /></TabsContent>
           <TabsContent value="roles" className="pt-3"><ServerRolesManager serverId={serverId} data={data} /></TabsContent>
           <TabsContent value="bots" className="pt-3"><ServerBotsManager serverId={serverId} data={data} /></TabsContent>

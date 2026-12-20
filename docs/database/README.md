@@ -57,3 +57,8 @@ badges tab shows "almost ready" (the old Glome badges are already hidden on prof
 owner and anyone with Manage Server or the new Manage Events permission schedule events (in a voice channel or
 somewhere else), and members press "I'm interested". Until it is run, the Events screen says "almost ready".
 Server banners (Server settings > Overview) need no database change. Safe to run more than once.
+
+`server_welcome.sql` switches on the server welcome screen (Server settings > Welcome): a welcome message and
+up to 15 rules that members see once when they open the server. When "Members must accept the rules" is on,
+people can't send messages or start forum posts there until they tick "I agree". The owner and people with
+Manage Server are never blocked. Until it is run, the Welcome tab says "almost ready". Safe to run more than once.
