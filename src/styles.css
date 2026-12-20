@@ -1002,7 +1002,8 @@
 /* ---------- 3D Tilt & Glare ---------- */
 .hz-tilt {
   perspective: 1000px;
-  transform-style: preserve-3d;
+  /* No preserve-3d here: with it, Chrome hit-tests the tilted card against this flat
+     wrapper, so half the card (and its buttons) stopped taking mouse clicks. */
 }
 
 .hz-tilt-inner {
