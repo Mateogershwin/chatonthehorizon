@@ -7,6 +7,38 @@ import { useSyncExternalStore } from "react";
  */
 const MENTION_RE = /(^|[^a-zA-Z0-9_.@])@([a-zA-Z0-9_.]{2,32})/g;
 
+/** "@everyone" pings every member of a server. It is never treated as a username. */
+export const EVERYONE = "everyone";
+
+/** True when the text contains @everyone. */
+export function mentionsEveryone(content: string | null | undefined): boolean {
+  if (!content) return false;
+  for (const m of content.matchAll(MENTION_RE)) {
+    if (trimName(m[2] ?? "").toLowerCase() === EVERYONE) return true;
+  }
+  return false;
+}
+
+/**
+ * Only the server owner and people with a role that has Administrator can ping @everyone.
+ * Everyone else's "@everyone" is shown as plain text and pings nobody.
+ */
+export function canMentionEveryone(
+  server: {
+    ownerId: string | null | undefined;
+    roles: { id: string; permissions: string[] }[];
+    assignments: { role_id: string; user_id: string }[];
+  },
+  userId: string,
+): boolean {
+  if (server.ownerId && server.ownerId === userId) return true;
+  return server.assignments.some(
+    (a) =>
+      a.user_id === userId &&
+      !!server.roles.find((r) => r.id === a.role_id)?.permissions.includes("administrator"),
+  );
+}
+
 /** Usernames can contain dots, but a sentence-ending dot ("hi @sam.") is not part of the name. */
 function trimName(raw: string) {
   return raw.replace(/\.+$/, "");
@@ -17,7 +49,7 @@ export function parseMentions(content: string): string[] {
   const out = new Set<string>();
   for (const m of content.matchAll(MENTION_RE)) {
     const name = trimName(m[2] ?? "").toLowerCase();
-    if (name.length >= 2) out.add(name);
+    if (name.length >= 2 && name !== EVERYONE) out.add(name);
   }
   return [...out];
 }
@@ -28,7 +60,9 @@ export function mentionsUser(content: string, username: string | null | undefine
 }
 
 export type MessagePart =
-  { type: "text"; text: string } | { type: "mention"; text: string; username: string };
+  | { type: "text"; text: string }
+  | { type: "mention"; text: string; username: string }
+  | { type: "everyone"; text: string };
 
 /** Splits message text into plain text and @mention pieces for display. */
 export function splitMentions(content: string): MessagePart[] {
@@ -40,7 +74,12 @@ export function splitMentions(content: string): MessagePart[] {
     const start = (m.index ?? 0) + (m[1] ?? "").length;
     const end = start + 1 + name.length;
     if (start > last) parts.push({ type: "text", text: content.slice(last, start) });
-    parts.push({ type: "mention", text: content.slice(start, end), username: name.toLowerCase() });
+    const text = content.slice(start, end);
+    parts.push(
+      name.toLowerCase() === EVERYONE
+        ? { type: "everyone", text }
+        : { type: "mention", text, username: name.toLowerCase() },
+    );
     last = end;
   }
   if (last < content.length) parts.push({ type: "text", text: content.slice(last) });

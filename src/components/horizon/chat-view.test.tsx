@@ -91,6 +91,35 @@ describe("mentions", () => {
     expect(box.value).toBe("hi @sam ");
     messages.pop();
   });
+
+  it("offers @everyone to the server owner and highlights it", () => {
+    messages.push({ ...messages[0]!, id: "all", content: "meeting @everyone", author_id: "member" });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" serverOwnerId="member" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("@everyone")).toHaveClass("text-sun");
+    const box = screen.getByPlaceholderText("Message") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "@ev", selectionStart: 3 } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box.value).toBe("@everyone ");
+    messages.pop();
+  });
+
+  it("does not offer @everyone to regular members or highlight theirs", () => {
+    messages.push({ ...messages[0]!, id: "all", content: "meeting @everyone", author_id: "member" });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" serverOwnerId="someone-else" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("@everyone")).not.toHaveClass("text-sun");
+    const box = screen.getByPlaceholderText("Message") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "@ev", selectionStart: 3 } });
+    expect(screen.queryByRole("option")).toBeNull();
+    messages.pop();
+  });
 });
 
 describe("editing", () => {
