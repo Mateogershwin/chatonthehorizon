@@ -48,6 +48,16 @@ describe("Horizon cosmetics", () => {
     expect(limitedOnSale(Date.parse("2027-01-07T00:00:00Z"))).toBe(false);
   });
 
+  it("sells eight original gothic bug-kingdom decorations in the Hollow Knight shelf", () => {
+    const ids = ["hk_mothwing", "hk_lantern", "hk_antlers", "hk_thorns", "hk_spores", "hk_wisp", "hk_spire", "hk_silk"];
+    for (const id of ids) {
+      expect(DECORATIONS.some((d) => d.id === id)).toBe(true);
+      expect(collectionOf("deco", id)).toBe("hk");
+      expect(itemInfo("deco", id).price).toBeGreaterThan(0);
+      expect(isLimited("deco", id)).toBe(false);
+    }
+  });
+
   it("prices HorizonPLUS at 2000 Glomes", () => {
     expect(PLUS_PRICE).toBe(2000);
   });

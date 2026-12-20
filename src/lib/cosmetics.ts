@@ -102,6 +102,14 @@ export const DECORATIONS: Decoration[] = [
   { id: "hk_nail", name: "Pure Nail", ring: "conic-gradient(#e8f0ff,#8899bb,#fff,#8899bb,#e8f0ff)", anim: spin(4) },
   { id: "hk_grimm", name: "Grimmchild Familiar", ring: "conic-gradient(#2a0000,#ff1a1a,#2a0000,#ff6b6b,#2a0000)", anim: spin(2.4) },
   { id: "hk_lumafly", name: "Lumafly Lantern", ring: "conic-gradient(#6b4e1a,#e6c27a,#fff1b8,#e6c27a,#6b4e1a)", anim: pulse(2.6), emoji: "🏮" },
+  { id: "hk_mothwing", name: "Pale Moth Wings", ring: "conic-gradient(#e8e4d8,#6d6a80,#1a1824,#6d6a80,#e8e4d8)", anim: spin(8) },
+  { id: "hk_lantern", name: "Wanderer's Lantern", ring: "conic-gradient(#0d1420,#9fd8ff,#0d1420,#2d4560,#0d1420)", anim: pulse(2.8) },
+  { id: "hk_antlers", name: "Chitin Antlers", ring: "conic-gradient(#f2f0ea,#2a2833,#f2f0ea,#2a2833,#f2f0ea)", anim: "" },
+  { id: "hk_thorns", name: "Thornroot Ring", ring: "repeating-conic-gradient(#14131b 0 10deg,#3b4a3c 10deg 20deg)", anim: spin(14) },
+  { id: "hk_spores", name: "Sporecap Grove", ring: "conic-gradient(#0f2a26,#3c8c7a,#9fffe0,#3c8c7a,#0f2a26)", anim: pulse(3) },
+  { id: "hk_wisp", name: "Soulflame Wisps", ring: "conic-gradient(#0b1020,#cfe6ff,#0b1020,#7fb2ff,#0b1020)", anim: spin(3) },
+  { id: "hk_spire", name: "Pale Spire Crown", ring: "conic-gradient(#3a3d4d,#f4f6ff,#9aa3bf,#f4f6ff,#3a3d4d)", anim: spin(6) },
+  { id: "hk_silk", name: "Silkweaver's Web", ring: "conic-gradient(#1a1824,#c9c6d6,#1a1824)", anim: "" },
   // Minions
   { id: "mn_goggles", name: "Classic Minion Goggles", ring: "conic-gradient(#ffd400,#fff07a,#ffd400,#2d5aa0,#ffd400)", anim: spin(5) },
   { id: "mn_cyclops", name: "Cyclops Goggle", ring: "conic-gradient(#ffd400,#2d5aa0,#ffd400)", anim: spin(4) },
@@ -304,6 +312,10 @@ set("plate", ["founder", "rainbow", "gilded"], "Legendary", 1400);
 set("frame", ["candy", "toxic", "cyber", "void", "sunset"], "Rare", 400);
 set("frame", ["aurora", "galaxy", "bloodmoon", "prism"], "Epic", 800);
 set("frame", ["gold", "solar", "phoenix"], "Legendary", 1400);
+// Gothic bug-kingdom decorations (original designs). Must have matching shop_items rows (docs/database/hollow_decorations.sql).
+set("deco", ["hk_thorns", "hk_spores", "hk_silk"], "Rare", 500);
+set("deco", ["hk_lantern", "hk_antlers", "hk_wisp"], "Epic", 900);
+set("deco", ["hk_mothwing", "hk_spire"], "Legendary", 1500);
 // Christmas collection: limited, on sale until XMAS_ENDS. Must have matching shop_items rows.
 set("deco", ["xm_wreath"], "Rare", 500);
 set("deco", ["xm_santa", "xm_antlers"], "Epic", 900);
