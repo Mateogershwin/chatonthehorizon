@@ -671,7 +671,6 @@ export function NameTags({ user }: { user: HUser }) {
   const badges = activeBadges(user);
   return (
     <>
-      {badges.includes("plus") && <PlusTag />}
       {(["verified_gold", "verified_blue"] as const).map((id) => {
         if (!badges.includes(id)) return null;
         const badge = findBadge(id);
@@ -682,6 +681,7 @@ export function NameTags({ user }: { user: HUser }) {
           </span>
         );
       })}
+      {badges.includes("plus") && <PlusTag />}
       <ServerTagChip server={user.tag_server} />
     </>
   );
@@ -710,8 +710,26 @@ export function BadgeIcons({ user, className }: { user: HUser; className?: strin
   );
 }
 
+/** Discord-style badge box right after the name on a profile: shop badges as icons, name on hover. */
+export function ProfileBadgeBox({ user, className }: { user: HUser; className?: string }) {
+  const badges = shownBadges(user)
+    .map((id) => findBadge(id))
+    .filter((b): b is NonNullable<typeof b> => !!b?.shop);
+  if (!badges.length) return null;
+  return (
+    <div className={cn("inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border/60 bg-sunk/85 p-0.5 backdrop-blur", className)}>
+      {badges.map((b) => (
+        <span key={b.id} title={`${b.name}: ${b.description}`} className={cn("grid h-6 w-6 place-items-center", b.colorClass)}>
+          {b.icon("h-5 w-5")}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function BadgeList({ user }: { user: HUser }) {
-  const badges = shownBadges(user);
+  // Shop badges sit in the badge box next to the name instead.
+  const badges = shownBadges(user).filter((id) => !findBadge(id)?.shop);
   if (!badges.length) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -818,6 +836,7 @@ export function ProfileCard({
             <h3 className="hz-card-name mt-2 flex flex-wrap items-center text-xl font-bold">
               <StyledName style={user.name_style}>{user.display_name}</StyledName>
               <NameTags user={user} />
+              <ProfileBadgeBox user={user} className="ml-2" />
             </h3>
             <div className="text-sm text-muted-foreground">@{user.username}</div>
             <div className="mt-2">
