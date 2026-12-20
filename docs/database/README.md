@@ -27,3 +27,9 @@ database. Until it is run, those show as locked and the original rewards keep wo
 
 `message_replies.sql` switches on replies: the Reply button on a message adds a quote of it above your message.
 Until it is run, replies are sent as normal messages with a short note. Safe to run more than once.
+
+`push_notifications.sql` switches on push notifications: DMs, group chats and @mentions reach people's phones
+and PCs even when Horizon is closed. It also needs three Vercel environment variables, `VAPID_PUBLIC_KEY`,
+`VAPID_PRIVATE_KEY` and `PUSH_SECRET` (generate the keys with `npx web-push generate-vapid-keys`), and the
+same `PUSH_SECRET` pasted into the SETTINGS line at the bottom of the file. Until then, Settings > Account shows
+"almost ready". Uses Supabase's `pg_net` extension. Safe to run more than once.
