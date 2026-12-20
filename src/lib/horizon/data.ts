@@ -278,6 +278,8 @@ export interface ServerData {
   channels: ChannelRow[];
   members: HUser[];
   invite: string | null;
+  /** Custom invite link name (Boost Level 3), once docs/database/custom_invite_links.sql is run. */
+  vanity?: string | null | undefined;
   boosts: BoostRow[];
   boosters: Set<string>;
   bots: string[];
@@ -316,7 +318,7 @@ export function useServer(serverId: string) {
           .single(),
         loadChannels(serverId),
         supabase.from("server_members").select(`user_id, profile:profiles!server_members_user_id_fkey(${PROFILE_SELECT})`).eq("server_id", serverId),
-        supabase.from("server_invites").select("code").eq("server_id", serverId).maybeSingle(),
+        supabase.from("server_invites").select("*").eq("server_id", serverId).maybeSingle(),
         supabase.from("server_boosts").select("user_id, expires_at").eq("server_id", serverId).gt("expires_at", new Date().toISOString()),
         supabase.from("server_bots").select("bot_id").eq("server_id", serverId),
         supabase.from("server_roles").select("id, server_id, name, color, position, permissions, server_member_roles(user_id)").eq("server_id", serverId).order("position", { ascending: false }),
@@ -333,6 +335,8 @@ export function useServer(serverId: string) {
         channels: (c.data ?? []) as ChannelRow[],
         members: (m.data ?? []).map((r) => (r as unknown as { profile: HUser }).profile).filter(Boolean),
         invite: inv.data?.code ?? null,
+        // undefined = the custom invite SQL hasn't been run yet.
+        vanity: inv.data && "vanity" in inv.data ? ((inv.data as { vanity: string | null }).vanity ?? null) : undefined,
         boosts,
         boosters: new Set(boosts.map((x) => x.user_id)),
         bots: (bots.data ?? []).map((x) => x.bot_id as string),

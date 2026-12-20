@@ -3,7 +3,7 @@ import { ChannelUnreadBadge } from "@/components/horizon/mention-badge";
 import { ServerNotifyMenu } from "@/components/horizon/server-notify-menu";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Copy, Hash, LogOut, MicOff, HeadphoneOff, MessagesSquare, Plus, Rocket, Settings, Sparkles, Trash2, Video, Volume2 } from "lucide-react";
+import { ChevronDown, Hash, LogOut, MicOff, HeadphoneOff, MessagesSquare, Plus, Rocket, Settings, Sparkles, Trash2, Video, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ import { MainPanel, SideColumn, TopBar } from "@/components/horizon/shell";
 import { Avatar, ServerIcon } from "@/components/horizon/cosmetics";
 import { membersIn, useVoice, useVoiceRoster, VOICE_LIMIT } from "@/components/horizon/voice-channels";
 import { useHorizon } from "@/components/horizon/app-context";
+import { ServerInviteLinks } from "@/components/horizon/server-invite-links";
 import { BOOST_LEVELS, BOOST_PRICE, boostLevel, errMsg, serverHasPermission, uploadImage, useServer, useWallet, type ChannelKind, type ChannelRow, type HUser } from "@/lib/horizon/data";
 import { animatedArtBlocked } from "@/lib/horizon/server-art";
 import { isForumSetupMissing } from "@/lib/horizon/forum";
@@ -444,7 +445,8 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
 function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
   open: boolean; onOpenChange: (v: boolean) => void; onOpenBoost: () => void; serverId: string;
 }) {
-  const { uid } = useHorizon();
+  const { uid, roles } = useHorizon();
+  const isSiteOwner = roles.isOwner;
   const server = useServer(serverId);
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -597,7 +599,7 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
               </div>
               <Button onClick={save} disabled={busy || !name.trim()}>{busy ? "Saving…" : "Save changes"}</Button>
             </> : <div><h3 className="font-bold">{s.name}</h3><p className="mt-2 text-sm text-muted-foreground">{s.description || "No description"}</p><p className="mt-2 text-xs text-muted-foreground">{s.discoverable ? "Public server" : "Invite only"}</p></div>}
-            {data.invite && <div className="flex items-center gap-3 border-t border-border pt-4"><div className="min-w-0 flex-1"><Label>Invite code</Label><code className="mt-1 block break-all text-lg font-bold text-sun">{data.invite}</code></div><Button size="sm" variant="panel" onClick={() => { navigator.clipboard.writeText(data.invite ?? ""); toast.success("Invite code copied"); }}><Copy /> Copy</Button></div>}
+            <ServerInviteLinks key={data.vanity ?? ""} serverId={serverId} data={data} isOwner={isOwner} isSiteOwner={isSiteOwner} onOpenBoost={() => { onOpenChange(false); onOpenBoost(); }} />
             <Button variant="panel" onClick={() => { onOpenChange(false); onOpenBoost(); }}><Rocket /> Server Boosting</Button>
             {canManageChannels && <section className="border-t border-border pt-4"><h3 className="mb-2 text-sm font-bold">Channels</h3>{data.channels.map((channel) => <div key={channel.id} className="flex items-center gap-2 py-1">{channel.kind === "voice" ? <Volume2 className="h-4 w-4 text-muted-foreground" /> : channel.kind === "forum" ? <MessagesSquare className="h-4 w-4 text-muted-foreground" /> : <Hash className="h-4 w-4 text-muted-foreground" />}<span className="min-w-0 flex-1 truncate text-sm">{channel.name}</span><Button size="icon" variant="ghost" aria-label={`Delete ${channel.name}`} onClick={() => deleteChannel(channel.id)}><Trash2 className="h-4 w-4" /></Button></div>)}</section>}
             {!s.is_official && <div className="border-t border-border pt-4">{isOwner ? <Button variant="destructive" onClick={del}><Trash2 /> Delete server</Button> : <Button variant="destructive" onClick={leave}><LogOut /> Leave server</Button>}</div>}

@@ -18,6 +18,11 @@ export const Route = createFileRoute("/auth")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  // ?invite=<code> sends people back to that invite link after signing in.
+  validateSearch: (search: Record<string, unknown>): { invite?: string } => {
+    const invite = search["invite"];
+    return typeof invite === "string" && /^[a-z0-9-]{1,40}$/.test(invite) ? { invite } : {};
+  },
   component: AuthPage,
 });
 
@@ -35,6 +40,7 @@ const loginToEmail = (login: string) => {
 
 function AuthPage() {
   const navigate = useNavigate();
+  const { invite } = Route.useSearch();
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -43,14 +49,16 @@ function AuthPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    const goNext = () =>
+      invite ? navigate({ to: "/$invite", params: { invite }, replace: true }) : navigate({ to: "/app", replace: true });
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/app", replace: true });
+      if (data.session) goNext();
     });
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN" && session) navigate({ to: "/app", replace: true });
+      if (event === "SIGNED_IN" && session) goNext();
     });
     return () => data.subscription.unsubscribe();
-  }, [navigate]);
+  }, [navigate, invite]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
