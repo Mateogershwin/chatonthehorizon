@@ -57,3 +57,8 @@ badges tab shows "almost ready" (the old Glome badges are already hidden on prof
 owner and anyone with Manage Server or the new Manage Events permission schedule events (in a voice channel or
 somewhere else), and members press "I'm interested". Until it is run, the Events screen says "almost ready".
 Server banners (Server settings > Overview) need no database change. Safe to run more than once.
+
+`polls.sql` switches on polls: the chart button next to the message box makes a poll with 2 to 10 answers,
+one or several picks, running from 1 hour to 2 weeks. Anyone who can read the chat can vote, and the poll's
+maker can end it early. Until it is run, making a poll says "almost ready" and nothing is posted.
+Safe to run more than once.

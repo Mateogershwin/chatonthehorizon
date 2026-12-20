@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CornerUpLeft, FileText, Flag, Paperclip, Pencil, Reply, SendHorizonal, Trash2, X } from "lucide-react";
+import { BarChart3, CornerUpLeft, FileText, Flag, Paperclip, Pencil, Reply, SendHorizonal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,8 @@ import { useTyping } from "@/lib/horizon/typing";
 import { GIF_TYPE, isGifNotAllowedYet, isGiphyLink, type GifResult } from "@/lib/horizon/gifs";
 import { STICKER_TYPE, type Sticker } from "@/lib/horizon/stickers";
 import { GifStickerPicker } from "./gif-sticker-picker";
+import { PollCard, PollCreateDialog } from "./polls";
+import { createPoll, POLL_TYPE, usePolls, type PollDraft } from "@/lib/horizon/polls";
 import { moderationErrorText } from "@/lib/horizon/moderation";
 import { ReportDialog } from "./moderation";
 import { activeMentionQuery, canMentionEveryone, clearUnreadMentions, EVERYONE, insertMention, matchMembers, mentionsEveryone, mentionsUser, setViewingChat, splitMentions, type MentionKey } from "@/lib/horizon/mentions";
@@ -79,6 +81,7 @@ export function ChatView({
   const [replyingTo, setReplyingTo] = useState<MessageRow | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [reporting, setReporting] = useState<{ id: string; name: string } | null>(null);
+  const [pollOpen, setPollOpen] = useState(false);
   // A forum post's mentions count toward its forum channel.
   const mentionKey: MentionKey = target.kind === "post" ? `channel:${target.channelId}` : `${target.kind}:${target.id}`;
   const { typingLine, notifyTyping, notifyStopped } = useTyping(`${target.kind}:${target.id}`, uid, me?.display_name || me?.username || "Someone");
@@ -246,6 +249,19 @@ export function ChatView({
     void sendMedia({ attachment_url: st.image_url, attachment_name: st.name.slice(0, 200), attachment_type: STICKER_TYPE }, "sticker");
   }
 
+  /** Posts a poll as its own message. Throws (after telling the person) if it couldn't be posted. */
+  async function postPoll(draft: PollDraft) {
+    stickToBottom.current = true;
+    try {
+      await createPoll({ ...targetRow(), author_id: uid }, draft);
+    } catch (e) {
+      toast.error(moderationErrorText(e) ?? errMsg(e));
+      throw e;
+    }
+    qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
+    qc.invalidateQueries({ queryKey: ["polls"] });
+  }
+
   async function remove(m: MessageRow) {
     const { error } = await supabase.from("messages").delete().eq("id", m.id);
     if (error) { toast.error(errMsg(error)); return; }
@@ -273,6 +289,8 @@ export function ChatView({
   const byId = new Map(list.map((m) => [m.id, m]));
   const quoted = useQuotedMessages(list.flatMap((m) => (m.reply_to_id && !byId.has(m.reply_to_id) ? [m.reply_to_id] : [])));
   for (const q of quoted.data ?? []) if (!byId.has(q.id)) byId.set(q.id, q);
+  const polls = usePolls(list.filter((m) => m.attachment_type === POLL_TYPE).map((m) => m.id));
+  const pollById = new Map((polls.data ?? []).map((p) => [p.message_id, p]));
   const nameFor = (m: MessageRow) => botFor(m.bot_id, customBots)?.name ?? m.author?.display_name ?? "Someone";
 
   return (
@@ -300,7 +318,8 @@ export function ChatView({
           const grouped =
             !m.reply_to_id && prev && prev.author_id === m.author_id && prev.bot_id === m.bot_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
           const role = bot ? null : highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.author_id);
-          const canEdit = !m.bot_id && m.author_id === uid;
+          const isPoll = m.attachment_type === POLL_TYPE;
+          const canEdit = !m.bot_id && m.author_id === uid && !isPoll;
           const canDelete = canEdit || canModerate || (target.kind !== "conversation" && roles.isMod);
           const isEditing = editing?.id === m.id;
           const repliesToMe = !!parent && !parent.bot_id && parent.author_id === uid && m.author_id !== uid;
@@ -386,6 +405,8 @@ export function ChatView({
                       <button type="button" onClick={() => setEditing(null)} className="font-semibold text-primary hover:underline">cancel</button>
                     </div>
                   </div>
+                ) : isPoll ? (
+                  <PollCard question={m.content} poll={pollById.get(m.id)} loading={polls.isLoading} uid={uid} />
                 ) : (
                   <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
                     <MessageText content={m.content} myUsername={me.username} lookup={byUsername} onOpen={openProfile} everyoneWorks={!m.bot_id && mayPingEveryone(m.author_id)} />
@@ -526,6 +547,14 @@ export function ChatView({
           >
             <Paperclip className="h-4 w-4" />
           </button>
+          <button
+            onClick={() => setPollOpen(true)}
+            className="grid h-10 w-10 flex-none place-items-center rounded-xl text-muted-foreground transition hover:bg-accent hover:text-foreground"
+            aria-label="Create poll"
+            title="Create a poll"
+          >
+            <BarChart3 className="h-4 w-4" />
+          </button>
           <GifStickerPicker onPickGif={sendGif} onPickSticker={sendSticker} serverId={serverId} disabled={sending} />
           <textarea
             ref={inputRef}
@@ -587,6 +616,7 @@ export function ChatView({
           </button>
         </div>
       </div>
+      <PollCreateDialog open={pollOpen} onOpenChange={setPollOpen} onPost={postPoll} />
       <ReportDialog
         messageId={reporting?.id ?? null}
         authorName={reporting?.name ?? ""}
@@ -649,7 +679,9 @@ function ReplyQuote({
         <span className="italic">{loading ? "Loading message…" : "Original message was deleted"}</span>
       </div>
     );
-  const preview = parent.content?.trim() || (parent.attachment_url ? attachmentLabel(parent) : "");
+  const preview = parent.attachment_type === POLL_TYPE
+    ? `📊 ${parent.content}`
+    : parent.content?.trim() || (parent.attachment_url ? attachmentLabel(parent) : "");
   return (
     <button type="button" onClick={onJump} className={cn(shell, "w-full text-left hover:text-foreground")} title="Jump to message" aria-label={`Replying to ${name}: ${preview}`}>
       {curve}
