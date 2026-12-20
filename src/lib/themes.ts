@@ -90,6 +90,12 @@ export const THEMES: ClientTheme[] = [
     blurb: "A bright, snowy light theme.",
     colors: { bg: "#eef2f9", accent: "#4f46e5", glow: "#f59e0b" },
   },
+  {
+    id: "retro",
+    name: "Retro Terminal",
+    blurb: "A 1980s green screen. All boxes, no circles.",
+    colors: { bg: "#020a02", accent: "#33ff33", glow: "#33ff33" },
+  },
 ];
 
 export const DEFAULT_CUSTOM: ThemeColors = { bg: "#151226", accent: "#ec4899", glow: "#22d3ee" };
