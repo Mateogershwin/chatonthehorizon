@@ -18,9 +18,9 @@ export function mediaError(error: unknown, device: "microphone" | "camera"): str
     return `Your ${device} didn't respond. Check for a permission prompt next to the address bar, or unplug it and plug it back in.`;
   if (name === "NotReadableError" || name === "AbortError")
     return device === "camera"
-      ? "Your camera couldn't start. Close other tabs or apps that might use it (another Horizon tab counts). On Windows, also check Settings > Privacy & security > Camera and turn on \"Let desktop apps access your camera\"."
+      ? `Your camera couldn't start (${name}). Your computer refused to open it: check Settings > Privacy & security > Camera ("Let desktop apps access your camera" on), and that no other app or browser window is using it. Try the Windows Camera app to see if it works there.`
       : `Your ${device} is busy. Close other apps using it, then try again.`;
-  return `Couldn't access your ${device}. Check your device and browser permissions.`;
+  return `Couldn't access your ${device}${name ? ` (${name})` : ""}. Check your device and browser permissions.`;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -64,19 +64,47 @@ export async function getCamera(): Promise<MediaStreamTrack> {
     [1200, true],
   ];
   let last: unknown = null;
+  const retryable = (error: unknown) => {
+    const name = error instanceof Error ? error.name : "";
+    return ["NotReadableError", "AbortError", "OverconstrainedError", "TimeoutError"].includes(name);
+  };
+  const tryOnce = async (video: MediaTrackConstraints | true) => {
+    const s = await askCamera(video);
+    const t = s.getVideoTracks()[0];
+    if (t) return t;
+    s.getTracks().forEach((x) => x.stop());
+    return null;
+  };
   for (const [wait, video] of attempts) {
     if (wait) await sleep(wait);
     try {
-      const s = await askCamera(video);
-      const t = s.getVideoTracks()[0];
+      const t = await tryOnce(video);
       if (t) return t;
-      s.getTracks().forEach((x) => x.stop());
     } catch (error) {
       last = error;
-      const name = error instanceof Error ? error.name : "";
-      if (!["NotReadableError", "AbortError", "OverconstrainedError"].includes(name)) throw error;
+      if (!retryable(error)) throw error;
+      // A camera that never answers won't answer a second time either.
+      if (error instanceof Error && error.name === "TimeoutError") break;
     }
   }
+  // The browser's default camera may be one that can't start, such as a virtual camera
+  // (OBS, NVIDIA Broadcast, Snap Camera) whose app isn't running. Try each other camera.
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(
+      (d) => d.kind === "videoinput" && d.deviceId,
+    );
+    for (const cam of cams) {
+      try {
+        const t = await tryOnce({ deviceId: { exact: cam.deviceId } });
+        if (t) return t;
+      } catch (error) {
+        last = error;
+      }
+    }
+  } catch {
+    /* can't list cameras; report the first error */
+  }
+  console.warn("camera failed", last);
   throw last ?? new Error("no camera");
 }
 
