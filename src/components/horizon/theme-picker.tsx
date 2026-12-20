@@ -104,6 +104,7 @@ export function ThemePicker({ uid }: { uid: string }) {
         {THEMES.map((t) => (
           <ThemeTile
             key={t.id}
+            retro={t.id === "retro"}
             name={t.name}
             blurb={t.blurb}
             colors={t.colors}
@@ -177,12 +178,15 @@ export function ThemePicker({ uid }: { uid: string }) {
 }
 
 function ThemeTile({
+  retro = false,
   name,
   blurb,
   colors,
   selected,
   onClick,
 }: {
+  /** Square, pixel-font preview for the Retro Terminal theme. */
+  retro?: boolean;
   name: string;
   blurb: string;
   colors: ThemeColors;
@@ -197,12 +201,15 @@ function ThemeTile({
       className={cn(
         "overflow-hidden rounded-2xl border-2 text-left transition hover:-translate-y-0.5",
         selected ? "border-primary" : "border-transparent",
+        retro && "rounded-none font-['VT323',monospace] [&_*]:rounded-none",
       )}
     >
       <div
         className="relative h-20"
         style={{
-          background: `radial-gradient(120px 70px at 20% 0%, ${colors.accent}55, transparent), radial-gradient(120px 70px at 100% 100%, ${colors.glow}40, transparent), ${colors.bg}`,
+          background: retro
+            ? `repeating-linear-gradient(to bottom, #0000004d 0 1px, transparent 1px 3px), ${colors.bg}`
+            : `radial-gradient(120px 70px at 20% 0%, ${colors.accent}55, transparent), radial-gradient(120px 70px at 100% 100%, ${colors.glow}40, transparent), ${colors.bg}`,
         }}
       >
         <span
@@ -215,9 +222,9 @@ function ThemeTile({
         />
         <span
           className="absolute left-2 top-2 text-[11px] font-bold"
-          style={{ color: textOn(colors.bg) }}
+          style={{ color: retro ? colors.accent : textOn(colors.bg) }}
         >
-          Aa
+          {retro ? "C:\\>_" : "Aa"}
         </span>
         {selected && (
           <span

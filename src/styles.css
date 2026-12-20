@@ -1315,3 +1315,86 @@
 @media (prefers-reduced-motion: reduce) {
   .hz-neon-tile .hz-neon { animation: none; }
 }
+
+/* Retro Terminal theme: a 1980s green-phosphor computer screen.
+   Everything is square (no rounded corners or circles), text is a pixel terminal font,
+   no soft gradients or shadows, thin green box borders and faint scanlines. */
+[data-theme="retro"] {
+  --font-sans: "VT323", "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "VT323", "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "VT323", "JetBrains Mono", ui-monospace, monospace;
+  --radius: 0px;
+
+  --hz-text: #33ff33;
+  --foreground: #33ff33;
+  --card-foreground: #33ff33;
+  --popover-foreground: #33ff33;
+  --secondary-foreground: #33ff33;
+  --accent-foreground: #33ff33;
+  --muted-foreground: #1fae1f;
+  --primary-foreground: #020a02;
+  --sunk: #031003;
+  --panel: #041404;
+  --card: #051805;
+  --popover: #020a02;
+  --secondary: #082408;
+  --muted: #061c06;
+  --accent: #0b330b;
+  --border: #1a7a1a;
+  --input: #1a7a1a;
+  --ring: #33ff33;
+
+  --sun: #33ff33;
+  --sun-glow: #33ff33;
+  --gradient-primary: linear-gradient(#33ff33, #33ff33);
+  --gradient-sun: linear-gradient(#33ff33, #33ff33);
+  --gradient-banner: linear-gradient(#0b330b, #0b330b);
+  --gradient-active: linear-gradient(#0b330b, #0b330b);
+  --gradient-app: linear-gradient(#020a02, #020a02);
+  --gradient-dusk: linear-gradient(#020a02, #020a02);
+  --shadow-sun: none;
+}
+
+[data-theme="retro"] body,
+[data-theme="retro"] body * {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: 0 0 2px color-mix(in oklch, #33ff33 60%, transparent);
+  letter-spacing: 0.02em;
+}
+
+[data-theme="retro"] body {
+  font-family: var(--font-sans);
+  font-size: 1.15rem;
+  font-synthesis: none;
+  background: #020a02 !important;
+}
+
+/* Boxes get hard green outlines, like a text-mode window. */
+[data-theme="retro"] :where(button, input, textarea, select, [role="dialog"], [role="menu"], [role="listbox"]) {
+  border-color: #1a7a1a;
+}
+
+[data-theme="retro"] ::selection {
+  background: #33ff33;
+  color: #020a02;
+}
+
+/* Faint CRT scanlines over everything; clicks pass straight through. */
+[data-theme="retro"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.18) 0 1px, transparent 1px 3px);
+}
+
+/* Block cursor and square scrollbars. */
+[data-theme="retro"] input,
+[data-theme="retro"] textarea {
+  caret-color: #33ff33;
+}
+[data-theme="retro"] * {
+  scrollbar-color: #1a7a1a #020a02;
+}
