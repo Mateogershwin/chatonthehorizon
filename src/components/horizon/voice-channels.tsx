@@ -27,7 +27,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { PeerLink, type SignalPayload } from "@/lib/horizon/rtc";
-import { CAMERA, getCallMedia, mediaError } from "@/lib/horizon/call-media";
+import { getCallMedia, getCamera, mediaError } from "@/lib/horizon/call-media";
 import { canFullscreen, toggleFullscreen, useIsFullscreen } from "@/lib/horizon/fullscreen";
 import { useHorizon } from "./app-context";
 import { VideoViewer, useTrackVideo } from "./video-viewer";
@@ -376,10 +376,9 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         setCamOn(false);
         updateMeta({ cam: false });
       } else {
-        const cam = await navigator.mediaDevices.getUserMedia({ audio: false, video: CAMERA });
-        const t = cam.getVideoTracks()[0];
-        if (!t || localRef.current !== stream) {
-          cam.getTracks().forEach((x) => x.stop());
+        const t = await getCamera();
+        if (localRef.current !== stream) {
+          t.stop();
           return;
         }
         camRef.current = t;
