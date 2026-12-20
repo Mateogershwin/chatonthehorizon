@@ -722,7 +722,7 @@ function CallPanel(props: {
         <div
           ref={setPanelEl}
           className={cn(
-            "fixed z-50 flex flex-col overflow-hidden border border-primary/40 bg-background/95 shadow-sun backdrop-blur",
+            "fixed z-50 flex flex-col overflow-hidden border border-primary/40 bg-background shadow-sun",
             big
               ? "inset-0 rounded-none"
               : "inset-2 rounded-3xl md:inset-auto md:bottom-4 md:right-4 md:h-[min(620px,calc(100dvh-2rem))] md:w-[min(720px,calc(100vw-2rem))]",
@@ -876,14 +876,14 @@ function Tile({
             e.stopPropagation();
             open();
           }}
-          className="absolute right-2 top-2 rounded-lg bg-background/75 p-1.5 backdrop-blur hover:bg-background"
+          className="absolute right-2 top-2 rounded-lg bg-background/80 p-1.5 hover:bg-background"
           aria-label={`Show ${name} full screen`}
           title="Full screen"
         >
           <Maximize2 className="h-4 w-4" />
         </button>
       )}
-      <div className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-lg bg-background/75 px-2 py-1 text-xs font-semibold backdrop-blur">
+      <div className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-lg bg-background/80 px-2 py-1 text-xs font-semibold">
         {muted && <MicOff className="h-3.5 w-3.5 text-dnd" />}
         {screen && track && <MonitorUp className="h-3.5 w-3.5 text-online" />}
         <span className="max-w-[12rem] truncate">{name}</span>

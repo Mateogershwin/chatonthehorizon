@@ -118,7 +118,7 @@ export function VideoViewer({
       />
       <button
         onClick={onClose}
-        className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-black/60 text-white ring-1 ring-white/30 backdrop-blur hover:bg-black/80"
+        className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-black/60 text-white ring-1 ring-white/30 hover:bg-black/80"
         style={{ marginTop: "env(safe-area-inset-top)" }}
         aria-label="Close full screen"
         title="Close"

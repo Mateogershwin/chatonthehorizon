@@ -1,5 +1,14 @@
 const AUDIO: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-export const CAMERA: MediaTrackConstraints = { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" };
+/**
+ * Everyone sends their camera to everyone else directly, so each extra person multiplies
+ * the work. 540p at up to 24 fps keeps calls smooth on ordinary laptops and phones.
+ */
+export const CAMERA: MediaTrackConstraints = {
+  width: { ideal: 960 },
+  height: { ideal: 540 },
+  frameRate: { ideal: 24, max: 30 },
+  facingMode: "user",
+};
 
 export function mediaError(error: unknown, device: "microphone" | "camera"): string {
   const name = error instanceof Error ? error.name : "";
