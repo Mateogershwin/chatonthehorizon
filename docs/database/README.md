@@ -58,6 +58,11 @@ owner and anyone with Manage Server or the new Manage Events permission schedule
 somewhere else), and members press "I'm interested". Until it is run, the Events screen says "almost ready".
 Server banners (Server settings > Overview) need no database change. Safe to run more than once.
 
+`server_welcome.sql` switches on the server welcome screen (Server settings > Welcome): a welcome message and
+up to 15 rules that members see once when they open the server. When "Members must accept the rules" is on,
+people can't send messages or start forum posts there until they tick "I agree". The owner and people with
+Manage Server are never blocked. Until it is run, the Welcome tab says "almost ready". Safe to run more than once.
+
 `pinned_messages.sql` switches on pinned messages: a pin button on messages and a Pinned messages list (the pin at the
 top of a chat) in server channels, DMs and group chats. In server channels, the owner, anyone with Manage Messages and
 Horizon staff can pin; in DMs and groups, anyone in the chat can. Up to 50 pins per chat. Until it is run, the list
