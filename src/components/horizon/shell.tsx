@@ -16,6 +16,7 @@ import { Avatar, GlomeIcon, NameTags, ServerIcon, StyledName, SunLogo } from "./
 import { useHorizon } from "./app-context";
 import { HomeUnreadBadge, ServerMentionBadge, UnreadBadge } from "./mention-badge";
 import { conversationTitle, errMsg, useConversations, useFriends, useMyServers, useWallet } from "@/lib/horizon/data";
+import { inviteCodeFromInput } from "@/lib/horizon/invites";
 import { VoiceStatusBar } from "./voice-channels";
 
 // ---------- Rail ----------
@@ -109,7 +110,7 @@ function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   async function join() {
     if (!code.trim()) return;
     setBusy(true);
-    const { data, error } = await supabase.rpc("join_server", { _code: code.trim() });
+    const { data, error } = await supabase.rpc("join_server", { _code: inviteCodeFromInput(code) });
     setBusy(false);
     if (error) { toast.error(errMsg(error)); return; }
     await qc.invalidateQueries({ queryKey: ["servers", uid] });
@@ -155,7 +156,7 @@ function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
           <TabsContent value="join" className="space-y-4 pt-3">
             <div className="space-y-1.5">
               <Label>Invite code</Label>
-              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. horizon" onKeyDown={(e) => e.key === "Enter" && join()} />
+              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Invite link or code, e.g. horizon" onKeyDown={(e) => e.key === "Enter" && join()} />
             </div>
             <Button onClick={join} disabled={busy} className="w-full">
               Join server
