@@ -1,3 +1,12 @@
+if (typeof window !== 'undefined' && window.location.hostname.includes('lovable.app')) {
+  const newDomain = 'https://' + 'horizon-chat-im' + '.vercel.app';
+  window.location.replace(
+    newDomain +
+      window.location.pathname +
+      window.location.search +
+      window.location.hash
+  );
+}
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
