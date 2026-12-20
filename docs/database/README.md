@@ -20,3 +20,7 @@ and `{pick:a|b}`; nothing users write is run as code. Safe to run more than once
 `forum_channels.sql` switches on forum channels: a server channel where members start posts with a title
 and others reply inside each post. Until it is run, the FORUMS section can't create forums.
 Safe to run more than once.
+
+`more_glome_rewards.sql` adds more ways to earn Glomes on the Earn page: check-in streak bonuses, a daily
+Glome spin, daily quests, achievements, and three more surveys and videos. Every payout is checked in the
+database. Until it is run, those show as locked and the original rewards keep working. Safe to run more than once.
