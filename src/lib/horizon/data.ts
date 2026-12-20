@@ -417,10 +417,14 @@ export type ChatTarget =
   | { kind: "channel" | "conversation"; id: string }
   | { kind: "post"; id: string; channelId: string };
 
-export function useMessages(target: ChatTarget) {
+/**
+ * The newest 150 messages of a chat. With `since` (set when jumping to an older search result),
+ * every message from that time on is loaded instead, up to 1,000.
+ */
+export function useMessages(target: ChatTarget, since: string | null = null) {
   const qc = useQueryClient();
   const col = target.kind === "channel" ? "channel_id" : target.kind === "post" ? "post_id" : "conversation_id";
-  const key = ["messages", target.kind, target.id];
+  const key = since ? ["messages", target.kind, target.id, since] : ["messages", target.kind, target.id];
 
   useEffect(() => {
     const channel = supabase
@@ -434,17 +438,19 @@ export function useMessages(target: ChatTarget) {
       supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target.id, target.kind]);
+  }, [target.id, target.kind, since]);
 
   return useQuery({
     queryKey: key,
     queryFn: async () => {
-      const { data, error } = await supabase
+      let q = supabase
         .from("messages")
         .select(`*, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
-        .eq(col, target.id)
+        .eq(col, target.id);
+      if (since) q = q.gte("created_at", since);
+      const { data, error } = await q
         .order("created_at", { ascending: false })
-        .limit(150);
+        .limit(since ? 1000 : 150);
       if (error) throw error;
       return ((data ?? []) as unknown as MessageRow[]).reverse();
     },

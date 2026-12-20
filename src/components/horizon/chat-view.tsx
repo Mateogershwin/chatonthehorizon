@@ -18,6 +18,7 @@ import { attachmentLabel } from "@/lib/horizon/message-preview";
 import { GifStickerPicker } from "./gif-sticker-picker";
 import { PollCard, PollCreateDialog } from "./polls";
 import { createPoll, POLL_TYPE, usePolls, type PollDraft } from "@/lib/horizon/polls";
+import { onJumpRequest, peekJump, takeJump } from "@/lib/horizon/search";
 import { moderationErrorText } from "@/lib/horizon/moderation";
 import { ReportDialog } from "./moderation";
 import { activeMentionQuery, canMentionEveryone, clearUnreadMentions, EVERYONE, insertMention, matchMembers, mentionsEveryone, mentionsUser, setViewingChat, splitMentions, type MentionKey } from "@/lib/horizon/mentions";
@@ -67,7 +68,9 @@ export function ChatView({
   serverId?: string | null | undefined;
 }) {
   const { uid, me, openProfile, roles } = useHorizon();
-  const messages = useMessages(target);
+  // Set when a search result is older than the loaded messages: loads everything from it onwards.
+  const [since, setSince] = useState<{ targetId: string; at: string } | null>(null);
+  const messages = useMessages(target, since?.targetId === target.id ? since.at : null);
   const qc = useQueryClient();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -189,6 +192,30 @@ export function ChatView({
     setFlashId(id);
     window.setTimeout(() => setFlashId((cur) => (cur === id ? null : cur)), 1600);
   }
+
+  // Jump to a search result once this chat has loaded it. If it's older than what's loaded, load back to it first.
+  const [jumpTick, setJumpTick] = useState(0);
+  useEffect(() => onJumpRequest(() => setJumpTick((n) => n + 1)), []);
+  const loadedBack = useRef<string | null>(null);
+  useEffect(() => {
+    if (!messages.data || messages.isFetching) return;
+    const want = peekJump();
+    if (!want || want.targetId !== target.id) return;
+    if (messages.data.some((m) => m.id === want.messageId)) {
+      takeJump(target.id);
+      loadedBack.current = null;
+      requestAnimationFrame(() => jumpTo(want.messageId));
+      return;
+    }
+    if (loadedBack.current !== want.messageId) {
+      loadedBack.current = want.messageId;
+      setSince({ targetId: target.id, at: want.createdAt });
+      return;
+    }
+    takeJump(target.id);
+    loadedBack.current = null;
+    toast("Couldn't find that message here. It may have been deleted.");
+  }, [messages.data, messages.isFetching, target.id, jumpTick]);
 
   async function send() {
     const content = text.trim();
