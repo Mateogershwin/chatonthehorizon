@@ -191,3 +191,21 @@ describe("replies", () => {
     expect(screen.getByText("Hi back").closest("[data-message-id]")).toHaveClass("bg-sun/10");
   });
 });
+
+describe("GIFs and stickers", () => {
+  it("shows stickers and GIPHY GIFs as pictures", () => {
+    messages.push(
+      { ...messages[0]!, id: "sticker", content: "", attachment_url: "https://x.supabase.co/storage/v1/object/sign/media/u/sticker-1.png?token=t", attachment_name: "happy cat", attachment_type: "sticker" },
+      { ...messages[0]!, id: "gif", content: "", attachment_url: "https://media2.giphy.com/media/abc/giphy.gif", attachment_name: "Dance GIF", attachment_type: "image/gif" },
+      { ...messages[0]!, id: "other", content: "", attachment_url: "https://evil.example.com/x.gif", attachment_name: "x.gif", attachment_type: "image/gif" },
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByAltText("happy cat")).toHaveClass("h-36");
+    expect(screen.getByAltText("Dance GIF")).toHaveAttribute("src", "https://media2.giphy.com/media/abc/giphy.gif");
+    expect(screen.getByLabelText("GIFs and stickers")).toBeVisible();
+  });
+});

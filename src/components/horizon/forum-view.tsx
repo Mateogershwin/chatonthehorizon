@@ -90,6 +90,7 @@ export function ForumView({
           customBots={customBots}
           members={members}
           serverOwnerId={serverOwnerId}
+          serverId={channel.server_id}
         />
       </>
     );
