@@ -710,8 +710,26 @@ export function BadgeIcons({ user, className }: { user: HUser; className?: strin
   );
 }
 
+/** Discord-style badge box beside the avatar on a profile: shop badges as icons, name on hover. */
+export function ProfileBadgeBox({ user, className }: { user: HUser; className?: string }) {
+  const badges = shownBadges(user)
+    .map((id) => findBadge(id))
+    .filter((b): b is NonNullable<typeof b> => !!b?.shop);
+  if (!badges.length) return null;
+  return (
+    <div className={cn("flex flex-wrap items-center justify-end gap-0.5 rounded-lg border border-border/60 bg-sunk/85 p-1 backdrop-blur", className)}>
+      {badges.map((b) => (
+        <span key={b.id} title={`${b.name}: ${b.description}`} className={cn("grid h-6 w-6 place-items-center", b.colorClass)}>
+          {b.icon("h-5 w-5")}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function BadgeList({ user }: { user: HUser }) {
-  const badges = shownBadges(user);
+  // Shop badges sit in the badge box beside the avatar instead.
+  const badges = shownBadges(user).filter((id) => !findBadge(id)?.shop);
   if (!badges.length) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -812,8 +830,11 @@ export function ProfileCard({
             style={user.banner_url ? { backgroundImage: `url(${user.banner_url})` } : undefined}
           />
           <div className="relative px-4 pb-4">
-            <div className="hz-pop -mt-11 inline-block rounded-full border-[5px] border-card bg-card">
-              <Avatar user={user} size={84} status={status} />
+            <div className="flex items-start justify-between gap-3">
+              <div className="hz-pop -mt-11 inline-block shrink-0 rounded-full border-[5px] border-card bg-card">
+                <Avatar user={user} size={84} status={status} />
+              </div>
+              <ProfileBadgeBox user={user} className="mt-2" />
             </div>
             <h3 className="hz-card-name mt-2 flex flex-wrap items-center text-xl font-bold">
               <StyledName style={user.name_style}>{user.display_name}</StyledName>
