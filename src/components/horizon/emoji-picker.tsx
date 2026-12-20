@@ -125,27 +125,9 @@ export function EmojiPicker({
   disabled?: boolean | undefined;
 }) {
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const mine = useMyEmojiList();
-  const q = query.trim().toLowerCase().replace(/^:|:$/g, "");
-  const custom = q ? mine.emojis.filter((e) => e.name.toLowerCase().includes(q)) : mine.emojis;
-  const groups = groupEmojis(custom, serverId);
-  const standard = STANDARD.filter((g) => !q || g.name.toLowerCase().includes(q));
-
-  function pick(p: ReactionPick, e?: ServerEmoji) {
-    setOpen(false);
-    setQuery("");
-    onPick(p, e);
-  }
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(v) => {
-        setOpen(v);
-        if (!v) setQuery("");
-      }}
-    >
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild disabled={disabled}>
         {trigger ?? (
           <button
@@ -164,71 +146,110 @@ export function EmojiPicker({
         align={align}
         className="w-[min(92vw,340px)] border-border bg-panel p-2"
       >
-        <div className="relative mb-2">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <input
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Find an emoji"
-            aria-label="Find an emoji"
-            className="h-9 w-full rounded-lg border border-border bg-sunk pl-8 pr-2 text-sm outline-none focus:border-primary"
-          />
-        </div>
-        <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
-          {groups.map((g) => (
-            <section key={g.serverId}>
-              <h4 className="mb-1 truncate px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                {g.name}
-              </h4>
-              <div className="grid grid-cols-8 gap-0.5">
-                {g.emojis.map((e) => (
-                  <button
-                    key={e.id}
-                    type="button"
-                    onClick={() => pick({ custom: e }, e)}
-                    className="grid h-9 w-9 place-items-center rounded-lg hover:bg-accent"
-                    aria-label={`:${e.name}:`}
-                    title={`:${e.name}:`}
-                  >
-                    <CustomEmoji emoji={e} size={28} />
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))}
-          {!mine.ready && !q && (
-            <p className="px-1 text-xs text-muted-foreground">
-              Custom server emojis are almost ready. They need a quick database update first.
-            </p>
-          )}
-          {standard.map((g) => (
-            <section key={g.name}>
-              <h4 className="mb-1 px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                {g.name}
-              </h4>
-              <div className="grid grid-cols-8 gap-0.5">
-                {g.emojis.split(" ").map((e) => (
-                  <button
-                    key={e}
-                    type="button"
-                    onClick={() => pick({ emoji: e })}
-                    className="grid h-9 w-9 place-items-center rounded-lg text-2xl leading-none hover:bg-accent"
-                    aria-label={e}
-                  >
-                    {e}
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))}
-          {!groups.length && !standard.length && (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              No emojis match "{query}"
-            </p>
-          )}
-        </div>
+        <EmojiGrid
+          serverId={serverId}
+          autoFocus
+          onPick={(p, e) => {
+            setOpen(false);
+            onPick(p, e);
+          }}
+        />
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The search box and emoji grid, without a popover around it (the phone message menu shows it in a sheet). */
+export function EmojiGrid({
+  onPick,
+  serverId,
+  autoFocus = false,
+  listClassName,
+}: {
+  onPick: (pick: ReactionPick, emoji?: ServerEmoji) => void;
+  serverId?: string | null | undefined;
+  /** Phones skip this so the keyboard doesn't jump up over the emojis. */
+  autoFocus?: boolean;
+  listClassName?: string;
+}) {
+  const [query, setQuery] = useState("");
+  const mine = useMyEmojiList();
+  const q = query.trim().toLowerCase().replace(/^:|:$/g, "");
+  const custom = q ? mine.emojis.filter((e) => e.name.toLowerCase().includes(q)) : mine.emojis;
+  const groups = groupEmojis(custom, serverId);
+  const standard = STANDARD.filter((g) => !q || g.name.toLowerCase().includes(q));
+
+  function pick(p: ReactionPick, e?: ServerEmoji) {
+    setQuery("");
+    onPick(p, e);
+  }
+
+  return (
+    <>
+      <div className="relative mb-2">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <input
+          autoFocus={autoFocus}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Find an emoji"
+          aria-label="Find an emoji"
+          className="h-9 w-full rounded-lg border border-border bg-sunk pl-8 pr-2 text-sm outline-none focus:border-primary"
+        />
+      </div>
+      <div className={cn("max-h-72 space-y-3 overflow-y-auto pr-1", listClassName)}>
+        {groups.map((g) => (
+          <section key={g.serverId}>
+            <h4 className="mb-1 truncate px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              {g.name}
+            </h4>
+            <div className="grid grid-cols-8 gap-0.5">
+              {g.emojis.map((e) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  onClick={() => pick({ custom: e }, e)}
+                  className="grid h-9 w-9 place-items-center rounded-lg hover:bg-accent"
+                  aria-label={`:${e.name}:`}
+                  title={`:${e.name}:`}
+                >
+                  <CustomEmoji emoji={e} size={28} />
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+        {!mine.ready && !q && (
+          <p className="px-1 text-xs text-muted-foreground">
+            Custom server emojis are almost ready. They need a quick database update first.
+          </p>
+        )}
+        {standard.map((g) => (
+          <section key={g.name}>
+            <h4 className="mb-1 px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              {g.name}
+            </h4>
+            <div className="grid grid-cols-8 gap-0.5">
+              {g.emojis.split(" ").map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  onClick={() => pick({ emoji: e })}
+                  className="grid h-9 w-9 place-items-center rounded-lg text-2xl leading-none hover:bg-accent"
+                  aria-label={e}
+                >
+                  {e}
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+        {!groups.length && !standard.length && (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            No emojis match "{query}"
+          </p>
+        )}
+      </div>
+    </>
   );
 }

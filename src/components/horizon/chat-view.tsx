@@ -24,6 +24,8 @@ import { createPoll, POLL_TYPE, usePolls, type PollDraft } from "@/lib/horizon/p
 import { onJumpRequest, peekJump, takeJump } from "@/lib/horizon/search";
 import { moderationErrorText } from "@/lib/horizon/moderation";
 import { ReportDialog } from "./moderation";
+import { MessageActionsSheet, type MessageActions } from "./message-actions-sheet";
+import { useLongPress } from "@/hooks/use-long-press";
 import { activeMentionQuery, canMentionEveryone, clearUnreadMentions, EVERYONE, insertMention, matchMembers, mentionsEveryone, mentionsUser, setViewingChat, splitMentions, type MentionKey } from "@/lib/horizon/mentions";
 
 function fmtTime(iso: string) {
@@ -88,6 +90,9 @@ export function ChatView({
   const [replyingTo, setReplyingTo] = useState<MessageRow | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [reporting, setReporting] = useState<{ id: string; name: string } | null>(null);
+  // The press-and-hold menu for phones (also right-click on a computer).
+  const [actionsFor, setActionsFor] = useState<MessageActions | null>(null);
+  const longPress = useLongPress();
   const [pollOpen, setPollOpen] = useState(false);
   const [emojiQuery, setEmojiQuery] = useState<{ query: string; start: number } | null>(null);
   const [emojiIndex, setEmojiIndex] = useState(0);
@@ -452,12 +457,42 @@ export function ChatView({
             (!!m.content &&
               (mentionsUser(m.content, me.username) || (!m.bot_id && mentionsEveryone(m.content) && mayPingEveryone(m.author_id))));
 
+          const myReactionKeys = (reactions.data?.byMessage.get(m.id) ?? []).filter((r) => r.user_id === uid).map((r) => r.emoji);
+          const reactWith = (p: ReactionPick) => {
+            const key = "custom" in p ? p.custom.id : p.emoji;
+            void react(m, p, myReactionKeys.includes(key));
+          };
+          const copyText = emojisAsText(m.content ?? "").trim();
+          const openActions = () =>
+            setActionsFor({
+              name: nameFor(m),
+              preview: copyText || (m.attachment_url ? attachmentLabel(m) : ""),
+              serverId,
+              myReactions: myReactionKeys,
+              onReact: reactWith,
+              onReply: () => startReply(m),
+              onCopy: copyText
+                ? () => {
+                    navigator.clipboard?.writeText(copyText).then(
+                      () => toast("Copied"),
+                      () => toast.error("Couldn't copy that"),
+                    );
+                  }
+                : undefined,
+              onEdit: canEdit ? () => setEditing({ id: m.id, text: emojisAsText(m.content) }) : undefined,
+              pinned: !!m.pinned_at,
+              onPin: canPin ? () => void togglePin(m) : undefined,
+              onReport: !m.bot_id && m.author_id !== uid ? () => setReporting({ id: m.id, name: nameFor(m) }) : undefined,
+              onDelete: canDelete ? () => void remove(m) : undefined,
+            });
+
           return (
             <div
               key={m.id}
               data-message-id={m.id}
+              {...(isEditing ? {} : longPress(openActions))}
               className={cn(
-                "group relative rounded-xl px-2 transition",
+                "group relative rounded-xl px-2 transition pointer-coarse:select-none [-webkit-touch-callout:none]",
                 pingsMe ? "border-l-[3px] border-sun bg-sun/10 hover:bg-sun/15" : "hover:bg-accent/40",
                 replyingTo?.id === m.id && "bg-primary/10 ring-1 ring-primary/40",
                 flashId === m.id && "bg-primary/20 ring-2 ring-primary/60",
@@ -555,11 +590,7 @@ export function ChatView({
                     serverId={serverId}
                     side="left"
                     label="Add reaction"
-                    onPick={(p) => {
-                      const key = "custom" in p ? p.custom.id : p.emoji;
-                      const mine = (reactions.data?.byMessage.get(m.id) ?? []).some((r) => r.user_id === uid && r.emoji === key);
-                      void react(m, p, mine);
-                    }}
+                    onPick={reactWith}
                     trigger={
                       <button
                         type="button"
@@ -819,6 +850,7 @@ export function ChatView({
         </div>
       </div>
       <PollCreateDialog open={pollOpen} onOpenChange={setPollOpen} onPost={postPoll} />
+      <MessageActionsSheet actions={actionsFor} onClose={() => setActionsFor(null)} />
       <ReportDialog
         messageId={reporting?.id ?? null}
         authorName={reporting?.name ?? ""}
