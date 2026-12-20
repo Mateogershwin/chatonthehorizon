@@ -115,10 +115,28 @@ export function ChatView({
     });
   }
 
+  // Jump to the newest message whenever one arrives (yours or someone else's) or you open a chat.
+  // Keyed on the last message id, since the list is capped at 150 and its length stops changing.
+  const lastId = messages.data?.at(-1)?.id;
+  const stickToBottom = useRef(true);
   useEffect(() => {
     const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.data?.length, target.id]);
+    if (!el) return;
+    stickToBottom.current = true;
+    el.scrollTop = el.scrollHeight;
+  }, [lastId, target.id]);
+
+  // Images and embeds load after the first scroll and push the newest message out of view.
+  // While you're at the bottom, stay there as they grow.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (stickToBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    for (const child of Array.from(el.children)) ro.observe(child);
+    return () => ro.disconnect();
+  }, [messages.data, target.id]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -128,6 +146,7 @@ export function ChatView({
     const content = text.trim();
     if ((!content && !file) || sending) return;
     setSending(true);
+    stickToBottom.current = true;
     const row =
       target.kind === "channel" ? { channel_id: target.id }
       : target.kind === "post" ? { channel_id: target.channelId, post_id: target.id }
@@ -177,7 +196,14 @@ export function ChatView({
 
   return (
     <>
-      <div ref={scroller} className="flex-1 overflow-y-auto px-3 py-4 md:px-5">
+      <div
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+        className="flex-1 overflow-y-auto px-3 py-4 md:px-5"
+      >
         {messages.isLoading && <div className="mt-10 text-center text-sm text-muted-foreground">Loading messages…</div>}
         {!messages.isLoading && !list.length && (
           <div className="mt-16 text-center text-muted-foreground">{empty ?? "No messages yet. Say hi 👋"}</div>
