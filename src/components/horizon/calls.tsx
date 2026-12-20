@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
-  Maximize2, Mic, MicOff, Minimize2, MonitorUp, MonitorX, Phone, PhoneOff, Video, VideoOff, Volume2, VolumeX,
+  Expand, Maximize2, Mic, MicOff, Minimize2, MonitorUp, MonitorX, Phone, PhoneOff, Shrink, Video, VideoOff, Volume2, VolumeX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -631,6 +631,46 @@ function CallPanel(props: {
 
   const selfVideo = props.screen ?? (props.camOn ? props.local?.getVideoTracks()[0] ?? null : null);
 
+  const tiles: TileProps[] = [
+    {
+      id: "me",
+      name: `${me.display_name} (you)`,
+      user: me,
+      track: selfVideo,
+      audio: props.local,
+      muted: props.muted,
+      mirror: !props.screen,
+      screen: !!props.screen,
+      tick: props.tick,
+    },
+    ...peopleIds.map((id): TileProps => {
+      const meta = present[id] ?? { muted: false, cam: false, sharing: false };
+      const s = remote[id] ?? null;
+      const v = s?.getVideoTracks().find((t) => t.readyState === "live" && !t.muted) ?? null;
+      return {
+        id,
+        name: userOf(id).display_name,
+        user: userOf(id),
+        track: meta.cam || meta.sharing ? v : null,
+        audio: s,
+        muted: meta.muted,
+        screen: meta.sharing,
+        tick: props.tick,
+      };
+    }),
+  ];
+  // Someone else's shared screen gets the big spot; your own share only does if nobody else is sharing.
+  const stage =
+    tiles.find((t) => t.id !== "me" && t.screen && t.track) ?? tiles.find((t) => t.id === "me" && t.screen && t.track) ?? null;
+  const others = stage ? tiles.filter((t) => t !== stage) : [];
+  // The panel fills the window while a screen is being watched, unless the user shrinks it.
+  const [expanded, setExpanded] = useState<boolean | null>(null);
+  const watching = !!stage && stage.id !== "me";
+  useEffect(() => {
+    if (!watching) setExpanded(null);
+  }, [watching]);
+  const big = expanded ?? watching;
+
   const controls = (
     <div className="flex flex-wrap items-center justify-center gap-2">
       <RoundBtn label={props.muted ? "Unmute" : "Mute"} onClick={props.onMute} active={props.muted} disabled={props.deafened}>
@@ -677,7 +717,14 @@ function CallPanel(props: {
           </button>
         </div>
       ) : (
-        <div className="fixed inset-2 z-50 flex flex-col overflow-hidden rounded-3xl border border-primary/40 bg-background/95 shadow-sun backdrop-blur md:inset-auto md:bottom-4 md:right-4 md:h-[min(620px,calc(100dvh-2rem))] md:w-[min(720px,calc(100vw-2rem))]">
+        <div
+          className={cn(
+            "fixed z-50 flex flex-col overflow-hidden border border-primary/40 bg-background/95 shadow-sun backdrop-blur",
+            big
+              ? "inset-0 rounded-none"
+              : "inset-2 rounded-3xl md:inset-auto md:bottom-4 md:right-4 md:h-[min(620px,calc(100dvh-2rem))] md:w-[min(720px,calc(100vw-2rem))]",
+          )}
+        >
           <div className="flex items-center gap-3 border-b border-border px-4 py-3">
             {call.kind === "video" ? <Video className="h-5 w-5 text-online" /> : <Phone className="h-5 w-5 text-online" />}
             <div className="min-w-0 flex-1 leading-tight">
@@ -686,47 +733,46 @@ function CallPanel(props: {
                 {status} · {peopleIds.length + 1} in call
               </div>
             </div>
+            <button
+              onClick={() => setExpanded(!big)}
+              className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
+              aria-label={big ? "Make call smaller" : "Make call bigger"}
+              title={big ? "Make call smaller" : "Make call bigger"}
+            >
+              {big ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
+            </button>
             <button onClick={() => props.onMinimize(true)} className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Minimise call">
               <Minimize2 className="h-4 w-4" />
             </button>
           </div>
-          <div
-            className={cn(
-              "grid flex-1 auto-rows-fr gap-2 overflow-y-auto p-3",
-              peopleIds.length === 0 ? "grid-cols-1" : peopleIds.length < 3 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2",
-            )}
-          >
-            <Tile
-              name={`${me.display_name} (you)`}
-              user={me}
-              track={selfVideo}
-              audio={props.local}
-              muted={props.muted}
-              mirror={!props.screen}
-              tick={props.tick}
-            />
-            {peopleIds.map((id) => {
-              const meta = present[id] ?? { muted: false, cam: false, sharing: false };
-              const s = remote[id] ?? null;
-              const v = s?.getVideoTracks().find((t) => t.readyState === "live" && !t.muted) ?? null;
-              return (
-                <Tile
-                  key={id}
-                  name={userOf(id).display_name}
-                  user={userOf(id)}
-                  track={meta.cam || meta.sharing ? v : null}
-                  audio={s}
-                  muted={meta.muted}
-                  tick={props.tick}
-                />
-              );
-            })}
-            {peopleIds.length === 0 && (
-              <p className="text-center text-sm text-muted-foreground">
-                {call.started_by === uid ? "Waiting for someone to pick up…" : "Connecting you to the call…"}
-              </p>
-            )}
-          </div>
+          {stage ? (
+            <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+              <Tile key={stage.id} {...stage} className="min-h-0 flex-1" />
+              {others.length > 0 && (
+                <div className="flex h-28 shrink-0 gap-2 overflow-x-auto">
+                  {others.map((t) => (
+                    <Tile key={t.id} {...t} className="aspect-video h-full min-h-0 shrink-0" />
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div
+              className={cn(
+                "grid flex-1 auto-rows-fr gap-2 overflow-y-auto p-3",
+                peopleIds.length === 0 ? "grid-cols-1" : peopleIds.length < 3 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2",
+              )}
+            >
+              {tiles.map((t) => (
+                <Tile key={t.id} {...t} className="min-h-[140px]" />
+              ))}
+              {peopleIds.length === 0 && (
+                <p className="text-center text-sm text-muted-foreground">
+                  {call.started_by === uid ? "Waiting for someone to pick up…" : "Connecting you to the call…"}
+                </p>
+              )}
+            </div>
+          )}
           <div className="border-t border-border p-3">{controls}</div>
         </div>
       )}
@@ -751,18 +797,24 @@ function RemoteAudio({ stream, muted, tick }: { stream: MediaStream | null; mute
   </>;
 }
 
-function Tile({
-  name, user, track, audio, muted, mirror, tick,
-}: {
+type TileProps = {
+  id: string;
   name: string;
   user: Pick<HUser, "display_name" | "avatar_url" | "decoration">;
   track: MediaStreamTrack | null;
   audio: MediaStream | null;
   muted: boolean;
   mirror?: boolean;
+  /** A shared screen: shown whole (letterboxed) instead of cropped to fill the tile. */
+  screen?: boolean;
   tick: number;
-}) {
+};
+
+function Tile({
+  name, user, track, audio, muted, mirror, screen, tick, className,
+}: TileProps & { className?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const speaking = useSpeaking(audio, !muted);
   useEffect(() => {
     const el = ref.current;
@@ -775,17 +827,50 @@ function Tile({
       el.srcObject = null;
     }
   }, [track, tick]);
+  const fullscreen = () => {
+    const box = boxRef.current;
+    const video = ref.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    if (document.fullscreenElement) return void document.exitFullscreen().catch(() => {});
+    if (box?.requestFullscreen) return void box.requestFullscreen().catch(() => video?.webkitEnterFullscreen?.());
+    video?.webkitEnterFullscreen?.(); // iPhone Safari only allows fullscreen on the video itself
+  };
   return (
     <div
+      ref={boxRef}
       className={cn(
-        "relative grid min-h-[140px] place-items-center overflow-hidden rounded-2xl border-2 bg-sunk transition",
+        "group relative grid place-items-center overflow-hidden rounded-2xl border-2 transition",
+        screen && track ? "bg-black" : "bg-sunk",
         speaking ? "border-online shadow-[0_0_18px_var(--online)]" : "border-transparent",
+        className,
       )}
     >
-      <video ref={ref} muted playsInline autoPlay className={cn("absolute inset-0 h-full w-full object-cover", !track && "hidden", mirror && "-scale-x-100")} />
+      <video
+        ref={ref}
+        muted
+        playsInline
+        autoPlay
+        onDoubleClick={track ? fullscreen : undefined}
+        className={cn(
+          "absolute inset-0 h-full w-full",
+          screen ? "object-contain" : "object-cover",
+          !track && "hidden",
+          mirror && "-scale-x-100",
+        )}
+      />
       {!track && <Avatar user={user} size={84} />}
+      {track && (
+        <button
+          onClick={fullscreen}
+          className="absolute right-2 top-2 rounded-lg bg-background/75 p-1.5 backdrop-blur hover:bg-background"
+          aria-label={`Show ${name} full screen`}
+          title="Full screen"
+        >
+          <Maximize2 className="h-4 w-4" />
+        </button>
+      )}
       <div className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-lg bg-background/75 px-2 py-1 text-xs font-semibold backdrop-blur">
         {muted && <MicOff className="h-3.5 w-3.5 text-dnd" />}
+        {screen && track && <MonitorUp className="h-3.5 w-3.5 text-online" />}
         <span className="max-w-[12rem] truncate">{name}</span>
       </div>
     </div>
