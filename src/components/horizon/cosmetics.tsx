@@ -705,28 +705,29 @@ function OverwatchRadar() {
   );
 }
 
-function MasterKey({ flip }: { flip?: boolean }) {
-  // Drawn lying flat (bow at 0,0, pointing right), then tilted so the two keys cross under the chin.
+function MasterKey({ angle }: { angle: number }) {
+  // Drawn hanging straight down from the key ring (bow at the top), then fanned out by angle.
   return (
-    <g transform={flip ? "translate(100 0) scale(-1 1)" : undefined}>
-      <g transform="translate(4 120) rotate(-32) scale(1.25)">
-        <circle cx="0" cy="0" r="8" fill="#ffd36e" stroke="#a8781a" strokeWidth="1.4" />
-        <circle cx="0" cy="0" r="3.2" fill={AD_RED} stroke="#7a0f1c" strokeWidth=".8" />
-        <rect x="7" y="-2.2" width="40" height="4.4" rx="1.6" fill="#ffd36e" stroke="#a8781a" strokeWidth="1" />
-        <path d="M36 2.2 v6 h3.5 v-3 h3 v4.5 h4 v-7.5 Z" fill="#ffd36e" stroke="#a8781a" strokeWidth="1" strokeLinejoin="round" />
-      </g>
+    <g transform={`rotate(${angle} 112 34)`}>
+      <circle cx="112" cy="50" r="7" fill="#ffd36e" stroke="#a8781a" strokeWidth="1.4" />
+      <circle cx="112" cy="50" r="2.8" fill={AD_RED} stroke="#7a0f1c" strokeWidth=".8" />
+      <rect x="110" y="56" width="4.4" height="34" rx="1.6" fill="#ffd36e" stroke="#a8781a" strokeWidth="1" />
+      <path d="M114.4 80 h6 v3.5 h-3 v3 h4.5 v4 h-7.5 Z" fill="#ffd36e" stroke="#a8781a" strokeWidth="1" strokeLinejoin="round" />
     </g>
   );
 }
 
-/** Two crossed golden master keys under the chin, on a red ribbon. */
+/** A ring of golden master keys hanging at the side of the avatar, swinging gently. */
 function MasterKeys() {
   return (
-    <Art k="ad-keys" className="hz-art-sway">
-      <MasterKey />
-      <MasterKey flip />
-      <path d="M38 98 L 50 104 L 62 98 L 60 110 L 50 106 L 40 110 Z" fill={AD_RED} stroke="#7a0f1c" strokeWidth="1.2" strokeLinejoin="round" />
-      <circle cx="50" cy="102" r="4.4" fill="#ffd36e" stroke="#a8781a" strokeWidth="1" className="hz-art-glow" />
+    <Art k="ad-keys">
+      <g className="hz-hk-swing">
+        <circle cx="112" cy="34" r="9" fill="none" stroke="#ffd36e" strokeWidth="3.4" />
+        <circle cx="112" cy="34" r="9" fill="none" stroke="#a8781a" strokeWidth=".8" />
+        <MasterKey angle={22} />
+        <MasterKey angle={-14} />
+        <circle cx="112" cy="25" r="3.4" fill="#ffd36e" stroke="#a8781a" strokeWidth="1" className="hz-art-glow" />
+      </g>
     </Art>
   );
 }
