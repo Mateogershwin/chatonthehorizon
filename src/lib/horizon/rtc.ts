@@ -1,9 +1,25 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
-/** Public STUN servers used to find a direct route between browsers. */
+/**
+ * Public STUN servers find a direct route between browsers. Some networks (school or
+ * work Wi-Fi, some mobile data) block direct routes; a TURN server relays the media
+ * then. Set VITE_TURN_URLS (comma separated), VITE_TURN_USERNAME and VITE_TURN_CREDENTIAL
+ * in Vercel to add one.
+ */
 export const ICE_SERVERS: RTCIceServer[] = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  ...turnServers(),
 ];
+
+function turnServers(): RTCIceServer[] {
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+  const urls = (env["VITE_TURN_URLS"] ?? "")
+    .split(",")
+    .map((u) => u.trim())
+    .filter(Boolean);
+  if (!urls.length) return [];
+  return [{ urls, username: env["VITE_TURN_USERNAME"] ?? "", credential: env["VITE_TURN_CREDENTIAL"] ?? "" }];
+}
 
 export interface SignalPayload {
   from: string;
@@ -26,6 +42,7 @@ export class PeerLink {
   private videoSender: RTCRtpSender | null = null;
   private attachedLocal = false;
   private videoTrack: MediaStreamTrack | null;
+  private disconnectTimer: number | null = null;
 
   constructor(
     private readonly me: string,
@@ -59,7 +76,14 @@ export class PeerLink {
     };
     this.pc.onconnectionstatechange = () => {
       onState(this.pc.connectionState);
+      if (this.disconnectTimer) window.clearTimeout(this.disconnectTimer);
+      this.disconnectTimer = null;
       if (this.pc.connectionState === "failed") this.pc.restartIce();
+      // A brief network blip ("disconnected") often never recovers by itself, freezing video.
+      if (this.pc.connectionState === "disconnected")
+        this.disconnectTimer = window.setTimeout(() => {
+          if (this.pc.connectionState === "disconnected") this.pc.restartIce();
+        }, 4000);
     };
     this.pc.onnegotiationneeded = async () => {
       if (this.polite && !this.pc.remoteDescription) return;
@@ -131,6 +155,7 @@ export class PeerLink {
   }
 
   close() {
+    if (this.disconnectTimer) window.clearTimeout(this.disconnectTimer);
     this.pc.ontrack = null;
     this.pc.onicecandidate = null;
     this.pc.onnegotiationneeded = null;
