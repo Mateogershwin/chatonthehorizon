@@ -401,6 +401,8 @@ export interface MessageRow {
   attachment_size: number | null;
   /** When the author last edited the message. Missing until docs/database/message_edits.sql is run. */
   edited_at?: string | null;
+  /** The message this one replies to. Missing until docs/database/message_replies.sql is run. */
+  reply_to_id?: string | null;
   author: HUser;
 }
 
@@ -440,6 +442,33 @@ export function useMessages(target: ChatTarget) {
       return ((data ?? []) as unknown as MessageRow[]).reverse();
     },
   });
+}
+
+/**
+ * Loads messages that replies point to but that aren't in the loaded list (older than the newest 150),
+ * so their quote can still be shown. Ids that come back missing were deleted or can't be seen.
+ */
+export function useQuotedMessages(ids: string[]) {
+  const sorted = [...new Set(ids)].sort();
+  return useQuery({
+    queryKey: ["quoted-messages", sorted],
+    enabled: sorted.length > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("messages")
+        .select(`*, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
+        .in("id", sorted);
+      if (error) throw error;
+      return (data ?? []) as unknown as MessageRow[];
+    },
+  });
+}
+
+/** True when the database doesn't have the reply column yet (docs/database/message_replies.sql not run). */
+export function isMissingReplyColumn(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  return (error.code === "PGRST204" || error.code === "42703") && /reply_to_id/.test(error.message ?? "");
 }
 
 /** Changes the text of one of your own messages and marks it as edited. */

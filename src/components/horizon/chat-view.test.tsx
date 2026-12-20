@@ -39,6 +39,8 @@ vi.mock("@/lib/horizon/data", () => ({
   MAX_FILE_LABEL: "400 MB",
   uploadAttachment: vi.fn(),
   editMessage: (...args: unknown[]) => editMessage(...args),
+  useQuotedMessages: () => ({ data: [], isLoading: false }),
+  isMissingReplyColumn: () => false,
 }));
 const editMessage = vi.fn();
 vi.mock("./app-context", () => ({
@@ -50,7 +52,8 @@ vi.mock("./cosmetics", () => ({
   NameTags: () => null,
   StyledName: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
 }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: vi.fn() } }));
+const insert = vi.fn();
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => ({ insert: (...args: unknown[]) => insert(...args) }) } }));
 
 describe("bot messages", () => {
   it("shows Sunny as the sender instead of the member who just joined", () => {
@@ -147,5 +150,43 @@ describe("editing", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("(edited)")).toBeVisible();
+  });
+});
+
+describe("replies", () => {
+  const sam = { id: "sam", username: "sam", display_name: "Sam Sunrise", name_style: null } as unknown as MessageRow["author"];
+
+  it("replies to a message and shows a quote of it above the reply", async () => {
+    insert.mockResolvedValue({ error: null });
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getAllByLabelText("Reply")[0]!);
+    expect(screen.getByText(/Replying to/)).toHaveTextContent(`Replying to Joined Member${messages[0]!.content}`);
+    const box = screen.getByPlaceholderText("Message");
+    fireEvent.change(box, { target: { value: "Hi back" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() =>
+      expect(insert).toHaveBeenCalledWith(expect.objectContaining({ channel_id: "general", content: "Hi back", reply_to_id: "member-message" })),
+    );
+    await waitFor(() => expect(screen.queryByText(/Replying to/)).toBeNull());
+    unmount();
+
+    messages.push(
+      { ...messages[0]!, id: "reply", content: "Hi back", author_id: "sam", author: sam, reply_to_id: "member-message" },
+      { ...messages[0]!, id: "orphan", content: "late reply", author_id: "sam", author: sam, reply_to_id: "gone" },
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" />
+      </QueryClientProvider>,
+    );
+    const quote = screen.getByRole("button", { name: /^Replying to Joined Member/ });
+    expect(quote).toBeVisible();
+    expect(screen.getByText("Original message was deleted")).toBeVisible();
+    // A reply to your own message highlights it for you.
+    expect(screen.getByText("Hi back").closest("[data-message-id]")).toHaveClass("bg-sun/10");
   });
 });
