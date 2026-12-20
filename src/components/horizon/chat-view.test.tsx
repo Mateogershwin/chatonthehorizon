@@ -69,6 +69,7 @@ const reactionRows: { message_id: string; user_id: string; emoji: string; emoji_
 const toggleReaction = vi.fn();
 vi.mock("./emoji-picker", () => ({
   EmojiPicker: () => null,
+  EmojiGrid: () => null,
   CustomEmoji: ({ emoji }: { emoji: { name: string } }) => <img alt={`:${emoji.name}:`} />,
   useMyEmojiList: () => ({ ready: true, emojis: [partyCat], isLoading: false }),
 }));
@@ -357,5 +358,79 @@ describe("custom emojis and reactions", () => {
     );
     messages.pop();
     reactionRows.length = 0;
+  });
+});
+
+describe("phone message menu", () => {
+  // jsdom has no PointerEvent, so give pointer events their position and pointer type.
+  if (typeof window.PointerEvent === "undefined") {
+    class FakePointerEvent extends MouseEvent {
+      pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? "mouse";
+      }
+    }
+    window.PointerEvent = FakePointerEvent as unknown as typeof PointerEvent;
+  }
+
+  function holdOn(el: Element) {
+    fireEvent.pointerDown(el, { pointerType: "touch", clientX: 10, clientY: 10 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    fireEvent.pointerUp(el, { pointerType: "touch" });
+  }
+
+  it("press and hold opens a menu to react, reply, pin and delete", async () => {
+    vi.useFakeTimers();
+    try {
+      messages.splice(0, messages.length, { ...messages[0]!, id: "hold-me", content: "Hello!", pinned_at: null });
+      reactionRows.splice(0);
+      setMessagePinned.mockClear();
+      toggleReaction.mockClear();
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ChatView target={{ kind: "conversation", id: "dm" }} placeholder="Message" />
+        </QueryClientProvider>,
+      );
+      const msg = screen.getByText("Hello!").closest("[data-message-id]")!;
+
+      holdOn(msg);
+      fireEvent.click(screen.getByRole("button", { name: "React with 🔥" }));
+      expect(toggleReaction).toHaveBeenCalledWith("hold-me", "member", { emoji: "🔥" }, false);
+
+      holdOn(msg);
+      fireEvent.click(screen.getByRole("button", { name: "Pin message" }));
+      expect(setMessagePinned).toHaveBeenCalledWith("hold-me", true);
+
+      holdOn(msg);
+      expect(screen.getByRole("button", { name: "Delete message" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Report message" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+      expect(screen.getByRole("button", { name: "Cancel reply" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("scrolling instead of holding doesn't open the menu", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ChatView target={{ kind: "conversation", id: "dm" }} placeholder="Message" />
+        </QueryClientProvider>,
+      );
+      const msg = screen.getByText("Hello!").closest("[data-message-id]")!;
+      fireEvent.pointerDown(msg, { pointerType: "touch", clientX: 10, clientY: 10 });
+      fireEvent.pointerMove(msg, { pointerType: "touch", clientX: 10, clientY: 60 });
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(screen.queryByRole("button", { name: "Copy text" })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
