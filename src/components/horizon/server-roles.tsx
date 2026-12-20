@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, Save, Shield, Trash2, UserMinus, X } from "lucide-react";
+import { Ban, Clock, Plus, Save, Shield, Trash2, UserMinus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar, StyledName } from "./cosmetics";
@@ -17,6 +17,8 @@ import {
   type ServerPermission,
 } from "@/lib/horizon/data";
 import { useHorizon } from "./app-context";
+import { ModActionDialog, type ModTarget } from "./moderation";
+import { isModerationSetupMissing } from "@/lib/horizon/moderation";
 
 interface Draft {
   id: string | null;
@@ -27,12 +29,15 @@ interface Draft {
 }
 
 export function ServerRolesManager({ serverId, data }: { serverId: string; data: ServerData }) {
-  const { uid } = useHorizon();
+  const { uid, roles } = useHorizon();
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const canManage = serverHasPermission(data, uid, "manage_roles");
   const canKick = serverHasPermission(data, uid, "kick_members");
+  const canTimeout = serverHasPermission(data, uid, "timeout_members") || roles.isMod;
+  const canBan = serverHasPermission(data, uid, "ban_members") || roles.isMod;
+  const [modTarget, setModTarget] = useState<ModTarget | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ["server", serverId] });
 
   function edit(role?: ServerData["roles"][number]) {
@@ -58,6 +63,10 @@ export function ServerRolesManager({ serverId, data }: { serverId: string; data:
       _position: draft.position,
     });
     setBusy(false);
+    if (error && isModerationSetupMissing(error)) {
+      toast.error("Timeout Members and Ban Members need the moderation database update first.");
+      return;
+    }
     if (error) { toast.error(errMsg(error)); return; }
     toast.success(draft.id ? "Role updated" : "Role created");
     setDraft(null);
@@ -161,8 +170,18 @@ export function ServerRolesManager({ serverId, data }: { serverId: string; data:
                 <Avatar user={member} size={32} />
                 <div className="min-w-0 flex-1"><div className="truncate text-sm font-bold"><StyledName style={member.name_style}>{member.display_name}</StyledName></div><div className="text-xs text-muted-foreground">@{member.username}</div></div>
                 {data.server.owner_id === member.id && <span title="Server owner">👑</span>}
-                {canKick && member.id !== uid && data.server.owner_id !== member.id && (
-                  <Button size="sm" variant="ghost" className="text-destructive" onClick={() => kick(member.id, member.display_name)}><UserMinus /> Kick</Button>
+                {member.id !== uid && data.server.owner_id !== member.id && (
+                  <div className="flex flex-wrap justify-end gap-0.5">
+                    {canTimeout && (
+                      <Button size="sm" variant="ghost" onClick={() => setModTarget({ kind: "timeout", userId: member.id, name: member.display_name })}><Clock /> Timeout</Button>
+                    )}
+                    {canKick && (
+                      <Button size="sm" variant="ghost" className="text-destructive" onClick={() => kick(member.id, member.display_name)}><UserMinus /> Kick</Button>
+                    )}
+                    {canBan && (
+                      <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setModTarget({ kind: "ban", userId: member.id, name: member.display_name })}><Ban /> Ban</Button>
+                    )}
+                  </div>
                 )}
               </div>
               {canManage && !!data.roles.length && data.server.owner_id !== member.id && (
@@ -186,6 +205,7 @@ export function ServerRolesManager({ serverId, data }: { serverId: string; data:
           ))}
         </div>
       </section>
+      <ModActionDialog serverId={serverId} target={modTarget} onClose={() => setModTarget(null)} />
     </div>
   );
 }

@@ -32,3 +32,8 @@ Until it is run, replies are sent as normal messages with a short note. Safe to 
 Stickers, up to 30 per server, added by the owner or anyone with Manage Server). Until it is run, GIFs can't be
 sent and the Stickers tab says it's almost ready. GIF search also needs a free GIPHY key in the Vercel variable
 `VITE_GIPHY_API_KEY`. Safe to run more than once.
+
+`moderation.sql` switches on moderation: a Report button on messages, Timeout and Ban (two new role
+permissions), a Moderation tab in Server settings with reports, AutoMod (swear-word, custom-word, link and
+invite filters), bans, timeouts and a log, plus Horizon-wide reports and suspensions on the Admin page.
+Until it is run, those screens say "almost ready". Safe to run more than once.
