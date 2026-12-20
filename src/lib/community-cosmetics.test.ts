@@ -35,6 +35,8 @@ describe("community cosmetics store", () => {
     expect(isCommunityCosmeticId("c-abc")).toBe(true);
     expect(isCommunityCosmeticId("candy")).toBe(false);
     expect(adjustTransform(1, 0)).toBeUndefined();
-    expect(adjustTransform(9, -99)).toBe("translateX(-30%) scale(1.5)");
+    expect(adjustTransform(9, -99)).toBe("translate(-30%, 0%) scale(1.5)");
+    expect(adjustTransform(1, 0, -10)).toBe("translate(0%, -10%) scale(1)");
+    expect(adjustTransform(1, 0, 99)).toBe("translate(0%, 30%) scale(1)");
   });
 });

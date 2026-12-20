@@ -67,11 +67,13 @@ export interface CommunityItem {
   scale?: number | null | undefined;
   /** Left/right nudge the submitter picked, as a percent of the width. */
   offset_x?: number | null | undefined;
+  /** Up/down nudge the submitter picked, as a percent of the height (negative is up). */
+  offset_y?: number | null | undefined;
   created_at: string;
   author?: Author | null;
 }
 
-// "*" so the page keeps working whether or not the scale/offset_x columns exist yet.
+// "*" so the page keeps working whether or not the scale/offset_x/offset_y columns exist yet.
 const SELECT =
   "*, author:profiles!community_items_user_id_fkey(username, display_name, avatar_url)";
 
@@ -114,12 +116,14 @@ export function DecorationPreview({
   user,
   scale,
   offsetX,
+  offsetY,
 }: {
   image: string;
   size?: number;
   user: Pick<HUser, "display_name" | "avatar_url">;
   scale?: number | null | undefined;
   offsetX?: number | null | undefined;
+  offsetY?: number | null | undefined;
 }) {
   return (
     <div className="relative" style={{ width: size, height: size }}>
@@ -129,7 +133,7 @@ export function DecorationPreview({
         alt=""
         draggable={false}
         className="pointer-events-none absolute -inset-[18%] h-[136%] w-[136%] max-w-none object-contain"
-        style={{ transform: adjustTransform(scale, offsetX) }}
+        style={{ transform: adjustTransform(scale, offsetX, offsetY) }}
       />
     </div>
   );
@@ -141,12 +145,14 @@ export function NameplatePreview({
   className,
   scale,
   offsetX,
+  offsetY,
 }: {
   image: string;
   name: string;
   className?: string;
   scale?: number | null | undefined;
   offsetX?: number | null | undefined;
+  offsetY?: number | null | undefined;
 }) {
   return (
     <span
@@ -158,7 +164,10 @@ export function NameplatePreview({
       <span
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-cover bg-center"
-        style={{ backgroundImage: `url(${image})`, transform: adjustTransform(scale, offsetX) }}
+        style={{
+          backgroundImage: `url(${image})`,
+          transform: adjustTransform(scale, offsetX, offsetY),
+        }}
       />
       <span className="relative">{name}</span>
     </span>
@@ -169,7 +178,7 @@ function ItemPreview({
   item,
   me,
 }: {
-  item: Pick<CommunityItem, "kind" | "image_url" | "scale" | "offset_x">;
+  item: Pick<CommunityItem, "kind" | "image_url" | "scale" | "offset_x" | "offset_y">;
   me: HUser;
 }) {
   return item.kind === "deco" ? (
@@ -178,6 +187,7 @@ function ItemPreview({
       user={me}
       scale={item.scale}
       offsetX={item.offset_x}
+      offsetY={item.offset_y}
     />
   ) : (
     <NameplatePreview
@@ -185,6 +195,7 @@ function ItemPreview({
       name={me.display_name}
       scale={item.scale}
       offsetX={item.offset_x}
+      offsetY={item.offset_y}
     />
   );
 }
@@ -418,6 +429,7 @@ function SubmitDialog({
   const [original, setOriginal] = useState(false);
   const [scale, setScale] = useState(1);
   const [offsetX, setOffsetX] = useState(0);
+  const [offsetY, setOffsetY] = useState(0);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -428,6 +440,7 @@ function SubmitDialog({
     setOriginal(false);
     setScale(1);
     setOffsetX(0);
+    setOffsetY(0);
   };
 
   async function pick(file?: File) {
@@ -459,19 +472,22 @@ function SubmitDialog({
       _image_url: image,
       _original: original,
     };
-    let { error } = await db.rpc("submit_community_item", {
-      ...base,
-      _scale: scale,
-      _offset_x: offsetX,
-    });
-    // Before docs/database/community_item_adjust.sql runs, the database only knows the old version.
+    const adjusted = { ...base, _scale: scale, _offset_x: offsetX };
+    let { error } = await db.rpc("submit_community_item", { ...adjusted, _offset_y: offsetY });
+    // Older databases only know older versions of the function. Fall back step by step.
+    let lost = false;
     if (error?.code === "PGRST202") {
-      ({ error } = await db.rpc("submit_community_item", base));
-      if (!error && (scale !== 1 || offsetX !== 0))
-        toast(
-          "Sent, but the size and position weren't saved yet. The Horizon team needs to switch that on.",
-        );
+      lost = offsetY !== 0;
+      ({ error } = await db.rpc("submit_community_item", adjusted));
     }
+    if (error?.code === "PGRST202") {
+      lost = scale !== 1 || offsetX !== 0 || offsetY !== 0;
+      ({ error } = await db.rpc("submit_community_item", base));
+    }
+    if (!error && lost)
+      toast(
+        "Sent, but the size and position weren't fully saved yet. The Horizon team needs to switch that on.",
+      );
     setBusy(false);
     if (error) {
       toast.error(isMissingTable(error) ? "Community isn't switched on yet" : errMsg(error));
@@ -535,7 +551,10 @@ function SubmitDialog({
         {image && (
           <div className="space-y-4 rounded-2xl bg-sunk p-4">
             <div className="grid min-h-28 place-items-center overflow-hidden p-2">
-              <ItemPreview item={{ kind, image_url: image, scale, offset_x: offsetX }} me={me} />
+              <ItemPreview
+                item={{ kind, image_url: image, scale, offset_x: offsetX, offset_y: offsetY }}
+                me={me}
+              />
             </div>
             <div className="space-y-2">
               <div className="flex justify-between text-xs text-muted-foreground">
@@ -573,13 +592,33 @@ function SubmitDialog({
                 onValueChange={([v]) => setOffsetX(v ?? 0)}
               />
             </div>
-            {(scale !== 1 || offsetX !== 0) && (
+            <div className="space-y-2">
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>Up</span>
+                <span className="font-semibold text-foreground">
+                  {offsetY === 0
+                    ? "Middle"
+                    : `${Math.abs(offsetY)}% ${offsetY < 0 ? "up" : "down"}`}
+                </span>
+                <span>Down</span>
+              </div>
+              <Slider
+                aria-label="Move up or down"
+                min={-OFFSET_MAX}
+                max={OFFSET_MAX}
+                step={1}
+                value={[offsetY]}
+                onValueChange={([v]) => setOffsetY(v ?? 0)}
+              />
+            </div>
+            {(scale !== 1 || offsetX !== 0 || offsetY !== 0) && (
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => {
                   setScale(1);
                   setOffsetX(0);
+                  setOffsetY(0);
                 }}
               >
                 Reset size and position

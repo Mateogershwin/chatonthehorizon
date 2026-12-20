@@ -557,7 +557,7 @@ export function Avatar({
           alt=""
           draggable={false}
           className="pointer-events-none absolute -inset-[18%] h-[136%] w-[136%] max-w-none object-contain"
-          style={{ transform: adjustTransform(community.scale, community.offset_x) }}
+          style={{ transform: adjustTransform(community.scale, community.offset_x, community.offset_y) }}
         />
       )}
       {d?.emoji && size >= 26 && (
@@ -634,7 +634,7 @@ export function NameplateChip({ plate, children, className }: { plate?: string |
         <span
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: `url(${community.image_url})`, transform: adjustTransform(community.scale, community.offset_x) }}
+          style={{ backgroundImage: `url(${community.image_url})`, transform: adjustTransform(community.scale, community.offset_x, community.offset_y) }}
         />
         <span className="relative">{children}</span>
       </span>
