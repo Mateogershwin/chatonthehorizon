@@ -413,6 +413,33 @@
   border: 2.5px solid var(--panel);
   z-index: 5;
 }
+/* Status shapes, so they read without colour: idle moon, DND bar, offline ring. */
+.hz-dot::after {
+  content: "";
+  position: absolute;
+}
+.hz-dot.bg-idle::after {
+  width: 62%;
+  height: 62%;
+  top: -8%;
+  left: -8%;
+  border-radius: 9999px;
+  background: var(--panel);
+}
+.hz-dot.bg-dnd::after {
+  left: 20%;
+  right: 20%;
+  top: 50%;
+  height: 24%;
+  transform: translateY(-50%);
+  border-radius: 9999px;
+  background: var(--panel);
+}
+.hz-dot.bg-offline::after {
+  inset: 25%;
+  border-radius: 9999px;
+  background: var(--panel);
+}
 .hz-orb {
   position: absolute;
   inset: -18%;

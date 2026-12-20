@@ -81,8 +81,10 @@ function lookupChannel(channelId: string) {
  * notification when allowed. Messages sent while the app was closed are counted
  * when it opens again.
  */
-export function useMentionPings(uid: string, username: string) {
+export function useMentionPings(uid: string, username: string, doNotDisturb = false) {
   useUnreadTabTitle();
+  const dndRef = useRef(doNotDisturb);
+  dndRef.current = doNotDisturb;
   const navigate = useNavigate();
   const nameRef = useRef(username);
   nameRef.current = username;
@@ -118,7 +120,8 @@ export function useMentionPings(uid: string, username: string) {
       mention = everyone;
     }
     addUnread(key, serverId, mention);
-    if (!mention || silent) return;
+    // Do Not Disturb still counts the ping as unread, it just stays quiet.
+    if (!mention || silent || dndRef.current) return;
 
     const author = m.bot_id
       ? null
