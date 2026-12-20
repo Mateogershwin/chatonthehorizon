@@ -50,5 +50,5 @@ sent per person per day, accounts at least 3 days old, and no sending while susp
 Until it is run, the button says gifting is almost ready. Safe to run more than once.
 
 `shop_badges.sql` removes the Master of Glomes and King of Glomes badges from everyone and stops them being
-handed out, and switches on Shop > Badges, where anyone can buy a badge with Glomes. Until it is run, the
+handed out, and switches on Shop > Badges, where anyone can buy Glome rank badges and limited Christmas badges with Glomes. Until it is run, the
 badges tab shows "almost ready" (the old Glome badges are already hidden on profiles by the app). Safe to run more than once.

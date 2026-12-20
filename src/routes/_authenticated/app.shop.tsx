@@ -14,7 +14,7 @@ import { ItemPreview, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
 import { catalog, collectionOf, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
-import { PlusBadgeIcon, plusTierFor, SHOP_BADGES } from "@/lib/badges";
+import { PlusBadgeIcon, plusTierFor, SHOP_BADGES, shopBadgeOnSale, type ShopBadgeShelf } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { GiftGlomesDialog, glomeGiftAmount } from "@/components/horizon/gift-glomes";
 
@@ -245,59 +245,84 @@ function BadgesTab() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const mine = activeBadges(me);
+  const shelf = (s: ShopBadgeShelf) => SHOP_BADGES.filter((b) => b.shop.shelf === s);
+  const xmasOnSale = limitedOnSale();
+  const endLabel = new Date(XMAS_ENDS.getTime() - 1).toLocaleDateString(undefined, { day: "numeric", month: "long" });
 
   async function buyBadge(id: string, name: string) {
     setBusy(id);
     const { error } = await supabase.rpc("buy_badge" as never, { _badge: id } as never);
     setBusy(null);
     if (error) {
-      toast.error(/buy_badge|schema cache|PGRST202/i.test(`${error.message} ${error.code}`) ? "Badges are almost ready. Check back soon!" : errMsg(error));
+      toast.error(/buy_badge|schema cache|PGRST202|isn't for sale/i.test(`${error.message} ${error.code}`) ? "Badges are almost ready. Check back soon!" : errMsg(error));
       return;
     }
     toast.success(`${name} badge unlocked! It now shows on your profile.`);
     await Promise.all([qc.invalidateQueries({ queryKey: ["wallet", uid] }), qc.invalidateQueries({ queryKey: ["profile", uid] })]);
   }
 
-  return (
-    <>
-      <p className="mb-4 text-sm text-muted-foreground">Buy a badge once and keep it forever. It shows next to your name and on your profile.</p>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
-        {SHOP_BADGES.map((b) => {
-          const has = mine.includes(b.id);
-          return (
-            <div key={b.id} className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-sunk p-4 text-center">
-              <span className={cn("text-[10px] font-extrabold tracking-widest", RARITY_CLASS[b.shop.rarity])}>{b.shop.rarity.toUpperCase()}</span>
-              <div className={cn("flex min-h-[72px] w-full items-center justify-center", b.colorClass)}>{b.icon("h-12 w-12")}</div>
-              <b className="text-sm">{b.name}</b>
-              <span className="text-xs text-muted-foreground">{b.description}</span>
-              <span className="flex items-center gap-1 text-sm font-bold text-sun">
-                {isOwner ? (
-                  <>
-                    <s className="text-muted-foreground">
-                      <GlomeIcon /> {b.shop.price}
-                    </s>{" "}
-                    FREE
-                  </>
-                ) : (
-                  <>
-                    <GlomeIcon /> {b.shop.price}
-                  </>
-                )}
-              </span>
-              {has ? (
-                <Button size="sm" variant="panel" disabled>
-                  Owned
-                </Button>
-              ) : (
-                <Button size="sm" variant="sun" disabled={busy === b.id} onClick={() => buyBadge(b.id, b.name)}>
-                  Buy
-                </Button>
-              )}
-            </div>
-          );
-        })}
+  const card = (b: (typeof SHOP_BADGES)[number]) => {
+    const has = mine.includes(b.id);
+    const onSale = shopBadgeOnSale(b);
+    return (
+      <div key={b.id} className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-sunk p-4 text-center">
+        <span className={cn("text-[10px] font-extrabold tracking-widest", RARITY_CLASS[b.shop.rarity])}>
+          {b.shop.rarity.toUpperCase()}
+          {b.shop.until ? " · LIMITED" : ""}
+        </span>
+        <div className={cn("hz-neon-tile grid h-[84px] w-[84px] place-items-center rounded-2xl", b.colorClass)}>{b.icon("h-11 w-11")}</div>
+        <b className="text-sm">{b.name}</b>
+        <span className="text-xs text-muted-foreground">{b.description.replace(" Bought in the Glome Shop.", "")}</span>
+        <span className="flex items-center gap-1 text-sm font-bold text-sun">
+          {isOwner ? (
+            <>
+              <s className="text-muted-foreground">
+                <GlomeIcon /> {b.shop.price}
+              </s>{" "}
+              FREE
+            </>
+          ) : (
+            <>
+              <GlomeIcon /> {b.shop.price}
+            </>
+          )}
+        </span>
+        {has ? (
+          <Button size="sm" variant="panel" disabled>
+            Owned
+          </Button>
+        ) : onSale ? (
+          <Button size="sm" variant="sun" disabled={busy === b.id} onClick={() => buyBadge(b.id, b.name)}>
+            Buy
+          </Button>
+        ) : (
+          <Button size="sm" variant="panel" disabled>
+            Sold out
+          </Button>
+        )}
       </div>
-    </>
+    );
+  };
+  const grid = "grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3";
+
+  return (
+    <div className="space-y-6">
+      <section>
+        <h2 className="mb-1 font-display text-lg font-extrabold">Glome ranks</h2>
+        <p className="mb-3 text-sm text-muted-foreground">Climb from Glome Recruit all the way to Glome Master. Buy once, keep forever. Ranks show next to your name and on your profile.</p>
+        <div className={grid}>{shelf("rank").map(card)}</div>
+      </section>
+      <section className="hz-xmas-shelf rounded-2xl border border-[#d0142c]/40 p-4">
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="font-display text-lg font-extrabold">🎄 Christmas badges</h2>
+          <span className="rounded-full bg-[#d0142c] px-2 py-0.5 text-[10px] font-extrabold tracking-widest text-white">LIMITED</span>
+          <span className="text-sm text-muted-foreground">
+            {xmasOnSale ? `Leaves the shop after ${endLabel}. Yours to keep forever.` : "Sold out for this year. If you got one, it's yours to keep."}
+          </span>
+        </div>
+        <div className={grid}>{shelf("xmas").map(card)}</div>
+      </section>
+    </div>
   );
 }
 
