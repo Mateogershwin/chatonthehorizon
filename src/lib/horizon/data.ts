@@ -245,7 +245,7 @@ async function loadChannels(serverId: string) {
   return { ...plain, data: (plain.data ?? []).map((c) => ({ ...c, kind: "text" as const })) };
 }
 
-export type ServerPermission = "administrator" | "manage_server" | "manage_channels" | "manage_roles" | "manage_messages" | "kick_members" | "manage_bots" | "timeout_members" | "ban_members";
+export type ServerPermission = "administrator" | "manage_server" | "manage_channels" | "manage_roles" | "manage_messages" | "kick_members" | "manage_bots" | "timeout_members" | "ban_members" | "manage_events";
 export const SERVER_PERMISSIONS: { id: ServerPermission; label: string; description: string }[] = [
   { id: "administrator", label: "Administrator", description: "Every server permission. Only administrators can grant this." },
   { id: "manage_server", label: "Manage Server", description: "Edit the server name, icon, tag, and Discover listing." },
@@ -256,6 +256,7 @@ export const SERVER_PERMISSIONS: { id: ServerPermission; label: string; descript
   { id: "manage_bots", label: "Manage Bots", description: "Enable or disable bots in this server." },
   { id: "timeout_members", label: "Timeout Members", description: "Stop someone sending messages for a while." },
   { id: "ban_members", label: "Ban Members", description: "Remove someone and stop them rejoining." },
+  { id: "manage_events", label: "Manage Events", description: "Schedule server events and remove any event." },
 ];
 
 export interface ServerRole {
