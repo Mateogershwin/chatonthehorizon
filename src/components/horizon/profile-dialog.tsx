@@ -1,12 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { MessageCircle, UserPlus, UserCheck, UserMinus, Pencil } from "lucide-react";
+import { Gift, MessageCircle, UserPlus, UserCheck, UserMinus, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ProfileCard } from "./cosmetics";
 import { useHorizon } from "./app-context";
+import { GiftGlomesDialog } from "./gift-glomes";
 import { errMsg, useFriends, useUser } from "@/lib/horizon/data";
 
 export function ProfileDialog() {
@@ -27,6 +29,7 @@ function ProfileBody({ id }: { id: string }) {
   const friends = useFriends(uid);
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const [gifting, setGifting] = useState(false);
 
   if (!user.data) return <div className="h-80 animate-pulse rounded-3xl bg-panel" />;
   const u = user.data;
@@ -75,6 +78,9 @@ function ProfileBody({ id }: { id: string }) {
             <Button onClick={message} className="flex-1">
               <MessageCircle /> Message
             </Button>
+            <Button variant="panel" onClick={() => setGifting(true)} title="Gift Glomes" aria-label="Gift Glomes">
+              <Gift />
+            </Button>
             <Button variant="panel" onClick={remove} title="Remove friend">
               <UserMinus />
             </Button>
@@ -93,6 +99,7 @@ function ProfileBody({ id }: { id: string }) {
           </Button>
         )}
       </div>
+      {id !== uid && <GiftGlomesDialog open={gifting} onClose={() => setGifting(false)} to={u.username} />}
     </ProfileCard>
   );
 }
