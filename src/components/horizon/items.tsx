@@ -61,6 +61,25 @@ export function useEquip() {
   };
 }
 
+/** Take a badge off (hide it from your name and profile) or put it back on. */
+export function useBadgeWear() {
+  const { uid, me } = useHorizon();
+  const qc = useQueryClient();
+  const hidden = me.hidden_badges ?? [];
+  const wearing = (id: string) => !hidden.includes(id);
+  async function setWearing(id: string, on: boolean) {
+    const next = on ? hidden.filter((b) => b !== id) : [...new Set([...hidden, id])];
+    const { error } = await supabase.from("profiles").update({ hidden_badges: next } as never).eq("id", uid);
+    if (error) {
+      toast.error(errMsg(error));
+      return;
+    }
+    await qc.invalidateQueries({ queryKey: ["profile", uid] });
+    qc.invalidateQueries({ queryKey: ["user", uid] });
+  }
+  return { wearing, setWearing };
+}
+
 export function ItemTile({
   kind,
   id,
