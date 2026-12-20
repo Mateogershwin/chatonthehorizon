@@ -13,6 +13,7 @@ import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, PROFILE_SELECT, type HUser } from "@/lib/horizon/data";
 import { findBadge, GRANTABLE_BADGES, POWER_BADGES } from "@/lib/badges";
 import { ReviewQueue } from "@/components/horizon/badge-submissions";
+import { HorizonModeration } from "@/components/horizon/moderation";
 import { canChangeMemberBadge } from "@/lib/badge-permissions";
 
 export const Route = createFileRoute("/_authenticated/app/admin")({
@@ -88,6 +89,8 @@ function AdminPage() {
         </TopBar>
         <div className="flex-1 space-y-6 overflow-y-auto p-4 md:p-6">
           <ReviewQueue />
+
+          <HorizonModeration />
 
           <section className="max-w-3xl rounded-2xl bg-sunk p-4">
             <h3 className="font-bold">Give Glomes</h3>

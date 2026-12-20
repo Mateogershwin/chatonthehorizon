@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CornerUpLeft, FileText, Paperclip, Pencil, Reply, SendHorizonal, Trash2, X } from "lucide-react";
+import { CornerUpLeft, FileText, Flag, Paperclip, Pencil, Reply, SendHorizonal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,8 @@ import { useTyping } from "@/lib/horizon/typing";
 import { GIF_TYPE, isGifNotAllowedYet, isGiphyLink, type GifResult } from "@/lib/horizon/gifs";
 import { STICKER_TYPE, type Sticker } from "@/lib/horizon/stickers";
 import { GifStickerPicker } from "./gif-sticker-picker";
+import { moderationErrorText } from "@/lib/horizon/moderation";
+import { ReportDialog } from "./moderation";
 import { activeMentionQuery, canMentionEveryone, clearUnreadMentions, EVERYONE, insertMention, matchMembers, mentionsEveryone, mentionsUser, setViewingChat, splitMentions, type MentionKey } from "@/lib/horizon/mentions";
 
 function fmtTime(iso: string) {
@@ -76,6 +78,7 @@ export function ChatView({
   const [savingEdit, setSavingEdit] = useState(false);
   const [replyingTo, setReplyingTo] = useState<MessageRow | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<{ id: string; name: string } | null>(null);
   // A forum post's mentions count toward its forum channel.
   const mentionKey: MentionKey = target.kind === "post" ? `channel:${target.channelId}` : `${target.kind}:${target.id}`;
   const { typingLine, notifyTyping, notifyStopped } = useTyping(`${target.kind}:${target.id}`, uid, me?.display_name || me?.username || "Someone");
@@ -186,7 +189,7 @@ export function ChatView({
     }
     const error = await insertMessage({ ...row, ...att, author_id: uid, content: content.slice(0, 2000) });
     setSending(false);
-    if (error) { toast.error(errMsg(error)); return; }
+    if (error) { toast.error(moderationErrorText(error) ?? errMsg(error)); return; }
     setReplyingTo(null);
     notifyStopped();
     if (mentionsEveryone(content) && isServerChat && !iCanPingEveryone)
@@ -226,7 +229,7 @@ export function ChatView({
     setSending(false);
     if (error) {
       if (kind === "gif" && isGifNotAllowedYet(error)) toast("GIFs are almost ready. They need a quick database update first.");
-      else toast.error(errMsg(error));
+      else toast.error(moderationErrorText(error) ?? errMsg(error));
       return;
     }
     setReplyingTo(null);
@@ -260,7 +263,7 @@ export function ChatView({
       setEditing(null);
       qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
     } catch (e) {
-      toast.error(errMsg(e));
+      toast.error(moderationErrorText(e) ?? errMsg(e));
     } finally {
       setSavingEdit(false);
     }
@@ -412,6 +415,16 @@ export function ChatView({
                       aria-label="Edit message"
                     >
                       <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {!m.bot_id && m.author_id !== uid && (
+                    <button
+                      onClick={() => setReporting({ id: m.id, name: nameFor(m) })}
+                      className="rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-destructive"
+                      title="Report message"
+                      aria-label="Report message"
+                    >
+                      <Flag className="h-3.5 w-3.5" />
                     </button>
                   )}
                   {canDelete && (
@@ -574,6 +587,12 @@ export function ChatView({
           </button>
         </div>
       </div>
+      <ReportDialog
+        messageId={reporting?.id ?? null}
+        authorName={reporting?.name ?? ""}
+        open={!!reporting}
+        onOpenChange={(open) => { if (!open) setReporting(null); }}
+      />
     </>
   );
 }

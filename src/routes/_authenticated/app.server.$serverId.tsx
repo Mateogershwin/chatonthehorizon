@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ServerBotsManager } from "@/components/horizon/server-bots";
 import { ServerStickersManager } from "@/components/horizon/server-stickers";
+import { ServerModeration } from "@/components/horizon/moderation";
 import { SERVER_EMOJIS } from "@/lib/server-settings";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId")({
@@ -500,12 +501,13 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
       <DialogContent className="max-h-[90dvh] overflow-y-auto border-border bg-panel sm:max-w-2xl">
         <DialogHeader><DialogTitle className="flex items-center gap-2"><Settings className="h-5 w-5" /> {s.name} settings</DialogTitle></DialogHeader>
         <Tabs defaultValue="overview">
-          <TabsList className="grid h-auto w-full grid-cols-5">
+          <TabsList className="grid h-auto w-full grid-cols-3 sm:grid-cols-6">
             <TabsTrigger value="overview" className="px-2">Overview</TabsTrigger>
             <TabsTrigger value="emojis" className="px-2">Emojis</TabsTrigger>
             <TabsTrigger value="stickers" className="px-2">Stickers</TabsTrigger>
             <TabsTrigger value="roles" className="px-2">Roles</TabsTrigger>
             <TabsTrigger value="bots" className="px-2">Bots</TabsTrigger>
+            <TabsTrigger value="moderation" className="px-2">Moderation</TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="space-y-5 pt-3">
             {canManageServer ? <>
@@ -539,6 +541,7 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
           <TabsContent value="stickers" className="pt-3"><ServerStickersManager serverId={serverId} uid={uid} canManage={canManageServer} /></TabsContent>
           <TabsContent value="roles" className="pt-3"><ServerRolesManager serverId={serverId} data={data} /></TabsContent>
           <TabsContent value="bots" className="pt-3"><ServerBotsManager serverId={serverId} data={data} /></TabsContent>
+          <TabsContent value="moderation" className="pt-3"><ServerModeration serverId={serverId} data={data} /></TabsContent>
         </Tabs>
       </DialogContent>
     </Dialog>
