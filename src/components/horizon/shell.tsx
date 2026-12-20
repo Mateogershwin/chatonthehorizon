@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles, Compass, Palette } from "lucide-react";
+import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles, Compass, Palette, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -440,12 +440,35 @@ export function UpdateLogDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const [body, setBody] = useState("");
   const [highlights, setHighlights] = useState("");
   const [posting, setPosting] = useState(false);
+  // When set, the composer edits this existing post instead of publishing a new one.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  function resetComposer() {
+    setComposing(false);
+    setEditingId(null);
+    setVersion("");
+    setTitle("");
+    setBody("");
+    setHighlights("");
+  }
+
+  function startEdit(item: { id: string; version: string; title: string; body: string; highlights: string[] | null }) {
+    setEditingId(item.id);
+    setVersion(item.version);
+    setTitle(item.title);
+    setBody(item.body ?? "");
+    setHighlights((item.highlights ?? []).join("\n"));
+    setConfirmDeleteId(null);
+    setComposing(true);
+  }
 
   // Admins publish straight from the dialog; RLS only accepts admin inserts authored by themselves.
   async function publish() {
     setPosting(true);
     try {
-      const { error } = await supabase.from("changelogs").insert({
+      const fields = {
         version: version.trim(),
         title: title.trim(),
         body: body.trim(),
@@ -454,20 +477,41 @@ export function UpdateLogDialog({ open, onOpenChange }: { open: boolean; onOpenC
           .map((h) => h.trim())
           .filter(Boolean)
           .slice(0, 12),
-        author_id: uid,
-      });
-      if (error) throw error;
-      toast.success("Update posted");
-      setComposing(false);
-      setVersion("");
-      setTitle("");
-      setBody("");
-      setHighlights("");
+      };
+      if (editingId) {
+        // RLS silently skips rows it refuses, so ask for the row back to know the edit landed.
+        const { data, error } = await supabase.from("changelogs").update(fields).eq("id", editingId).select("id");
+        if (error) throw error;
+        if (!data?.length) throw new Error("Editing isn't switched on yet. Run update_log_edit_delete.sql in Supabase.");
+        toast.success("Update saved");
+      } else {
+        const { error } = await supabase.from("changelogs").insert({ ...fields, author_id: uid });
+        if (error) throw error;
+        toast.success("Update posted");
+      }
+      resetComposer();
       await qc.invalidateQueries({ queryKey: ["changelogs"] });
     } catch (e) {
       toast.error(errMsg(e));
     } finally {
       setPosting(false);
+    }
+  }
+
+  async function remove(id: string) {
+    setDeletingId(id);
+    try {
+      const { data, error } = await supabase.from("changelogs").delete().eq("id", id).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Deleting isn't switched on yet. Run update_log_edit_delete.sql in Supabase.");
+      toast.success("Update deleted");
+      setConfirmDeleteId(null);
+      if (editingId === id) resetComposer();
+      await qc.invalidateQueries({ queryKey: ["changelogs"] });
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -496,6 +540,7 @@ export function UpdateLogDialog({ open, onOpenChange }: { open: boolean; onOpenC
           {isAdmin &&
             (composing ? (
               <div className="rounded-2xl border border-sun/40 bg-sunk/60 p-5 space-y-3">
+                {editingId && <div className="text-sm font-bold text-sun">Editing update</div>}
                 <div className="grid grid-cols-[6rem_1fr] gap-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="cl-version">Version</Label>
@@ -515,11 +560,11 @@ export function UpdateLogDialog({ open, onOpenChange }: { open: boolean; onOpenC
                   <Textarea id="cl-highlights" value={highlights} onChange={(e) => setHighlights(e.target.value)} rows={3} />
                 </div>
                 <div className="flex justify-end gap-2">
-                  <Button variant="ghost" onClick={() => setComposing(false)}>
+                  <Button variant="ghost" onClick={resetComposer}>
                     Cancel
                   </Button>
                   <Button onClick={publish} disabled={posting || !version.trim() || !title.trim()}>
-                    {posting ? "Posting…" : "Post update"}
+                    {editingId ? (posting ? "Saving…" : "Save changes") : posting ? "Posting…" : "Post update"}
                   </Button>
                 </div>
               </div>
@@ -538,10 +583,42 @@ export function UpdateLogDialog({ open, onOpenChange }: { open: boolean; onOpenC
                   </span>
                   <h3 className="font-display font-bold text-base text-foreground">{item.title}</h3>
                 </div>
-                <span className="text-xs text-muted-foreground">
-                  {new Date(item.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
-                </span>
+                <div className="flex items-center gap-1">
+                  <span className="text-xs text-muted-foreground">
+                    {new Date(item.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                  </span>
+                  {isAdmin && (
+                    <>
+                      <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit update" aria-label="Edit update" onClick={() => startEdit(item)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-destructive hover:text-destructive"
+                        title="Delete update"
+                        aria-label="Delete update"
+                        onClick={() => setConfirmDeleteId(item.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
+              {isAdmin && confirmDeleteId === item.id && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+                  <span>Delete this update for everyone?</span>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="ghost" onClick={() => setConfirmDeleteId(null)}>
+                      Keep
+                    </Button>
+                    <Button size="sm" variant="destructive" disabled={deletingId === item.id} onClick={() => remove(item.id)}>
+                      {deletingId === item.id ? "Deleting…" : "Delete"}
+                    </Button>
+                  </div>
+                </div>
+              )}
               <p className="text-sm text-muted-foreground">{item.body}</p>
               {item.highlights && item.highlights.length > 0 && (
                 <ul className="space-y-1.5 pt-1 text-xs">
