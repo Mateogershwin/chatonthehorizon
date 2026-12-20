@@ -119,6 +119,7 @@ export function ChatView({
   // Keyed on the last message id, since the list is capped at 150 and its length stops changing.
   const lastId = messages.data?.at(-1)?.id;
   const stickToBottom = useRef(true);
+  const lastScrollTop = useRef(0);
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -134,6 +135,7 @@ export function ChatView({
     const ro = new ResizeObserver(() => {
       if (stickToBottom.current) el.scrollTop = el.scrollHeight;
     });
+    ro.observe(el);
     for (const child of Array.from(el.children)) ro.observe(child);
     return () => ro.disconnect();
   }, [messages.data, target.id]);
@@ -199,8 +201,12 @@ export function ChatView({
       <div
         ref={scroller}
         onScroll={(e) => {
+          // Only scrolling up yourself lets go of the bottom. Images loading make the chat taller
+          // without moving it, and that used to count as scrolling up and left the chat halfway.
           const el = e.currentTarget;
-          stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) stickToBottom.current = true;
+          else if (el.scrollTop < lastScrollTop.current) stickToBottom.current = false;
+          lastScrollTop.current = el.scrollTop;
         }}
         className="flex-1 overflow-y-auto px-3 py-4 md:px-5"
       >
