@@ -14,6 +14,8 @@ export function mediaError(error: unknown, device: "microphone" | "camera"): str
   const name = error instanceof Error ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") return `Allow ${device} access in your browser's site permissions, then try again.`;
   if (name === "NotFoundError") return `No ${device} was found. Connect one and try again.`;
+  if (name === "TimeoutError")
+    return `Your ${device} didn't respond. Check for a permission prompt next to the address bar, or unplug it and plug it back in.`;
   if (name === "NotReadableError" || name === "AbortError")
     return device === "camera"
       ? "Your camera couldn't start. Close other tabs or apps that might use it (another Horizon tab counts). On Windows, also check Settings > Privacy & security > Camera and turn on \"Let desktop apps access your camera\"."
@@ -22,6 +24,30 @@ export function mediaError(error: unknown, device: "microphone" | "camera"): str
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** getUserMedia that gives up if the camera never answers (a hung driver or an ignored prompt). */
+function askCamera(video: MediaTrackConstraints | true): Promise<MediaStream> {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      done = true;
+      const e = new Error("The camera didn't respond.");
+      e.name = "TimeoutError";
+      reject(e);
+    }, 12000);
+    navigator.mediaDevices.getUserMedia({ audio: false, video }).then(
+      (s) => {
+        clearTimeout(timer);
+        if (done) s.getTracks().forEach((t) => t.stop()); // arrived too late; let it go
+        else resolve(s);
+      },
+      (e: unknown) => {
+        clearTimeout(timer);
+        if (!done) reject(e);
+      },
+    );
+  });
+}
 
 /**
  * Turn the camera on, retrying when it's briefly busy.
@@ -41,7 +67,7 @@ export async function getCamera(): Promise<MediaStreamTrack> {
   for (const [wait, video] of attempts) {
     if (wait) await sleep(wait);
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: false, video });
+      const s = await askCamera(video);
       const t = s.getVideoTracks()[0];
       if (t) return t;
       s.getTracks().forEach((x) => x.stop());

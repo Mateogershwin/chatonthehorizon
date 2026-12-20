@@ -11,6 +11,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   Headphones,
   HeadphoneOff,
+  Loader2,
   Maximize,
   Maximize2,
   Mic,
@@ -68,6 +69,8 @@ interface VoiceCtx {
   muted: boolean;
   deafened: boolean;
   camOn: boolean;
+  /** The camera is being turned on or off right now. */
+  camStarting: boolean;
   sharing: boolean;
   /** Your own microphone (and camera) stream while connected. */
   local: MediaStream | null;
@@ -131,6 +134,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const [deafened, setDeafened] = useState(false);
   const [camOn, setCamOn] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [camStarting, setCamStarting] = useState(false);
   const [local, setLocal] = useState<MediaStream | null>(null);
   const [rosters, setRosters] = useState<Record<string, VoiceRoster>>({});
   const [remote, setRemote] = useState<Record<string, MediaStream>>({});
@@ -359,7 +363,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     const active = screenRef.current ?? camRef.current;
     for (const t of stream.getVideoTracks()) if (t !== active) stream.removeTrack(t);
     if (active && !stream.getVideoTracks().includes(active)) stream.addTrack(active);
-    for (const p of peersRef.current.values()) await p.setVideo(active, stream);
+    await PeerLink.setVideoAll(peersRef.current.values(), active, stream);
     setLocal(stream);
   }, []);
 
@@ -367,6 +371,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     const stream = localRef.current;
     if (!stream || camBusyRef.current) return;
     camBusyRef.current = true;
+    setCamStarting(true);
     try {
       if (camRef.current) {
         const t = camRef.current;
@@ -390,6 +395,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       toast.error(mediaError(error, "camera"));
     } finally {
       camBusyRef.current = false;
+      setCamStarting(false);
     }
   }, [updateMeta, applyVideo]);
 
@@ -448,6 +454,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         muted,
         deafened,
         camOn,
+        camStarting,
         sharing,
         local,
         remote,
@@ -487,6 +494,7 @@ export function VoiceStatusBar() {
     muted,
     deafened,
     camOn,
+    camStarting,
     sharing,
     toggleMute,
     toggleDeafen,
@@ -535,10 +543,17 @@ export function VoiceStatusBar() {
         <button
           className={cn(btn, camOn && "text-emerald-400")}
           onClick={() => void toggleCam()}
-          title={camOn ? "Turn camera off" : "Turn camera on"}
+          disabled={camStarting}
+          title={camStarting ? "Starting camera…" : camOn ? "Turn camera off" : "Turn camera on"}
           aria-label={camOn ? "Turn camera off" : "Turn camera on"}
         >
-          {camOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
+          {camStarting ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : camOn ? (
+            <Video className="h-4 w-4" />
+          ) : (
+            <VideoOff className="h-4 w-4" />
+          )}
         </button>
         {canShareScreen() && (
           <button
@@ -783,10 +798,23 @@ export function VoiceRoom({
                 voice.camOn ? "bg-emerald-600 text-white" : "bg-sunk hover:bg-accent",
               )}
               onClick={() => void voice.toggleCam()}
-              title={voice.camOn ? "Turn camera off" : "Turn camera on"}
+              disabled={voice.camStarting}
+              title={
+                voice.camStarting
+                  ? "Starting camera…"
+                  : voice.camOn
+                    ? "Turn camera off"
+                    : "Turn camera on"
+              }
               aria-label={voice.camOn ? "Turn camera off" : "Turn camera on"}
             >
-              {voice.camOn ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}
+              {voice.camStarting ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : voice.camOn ? (
+                <Video className="h-5 w-5" />
+              ) : (
+                <VideoOff className="h-5 w-5" />
+              )}
             </button>
             {canShareScreen() && (
               <button
