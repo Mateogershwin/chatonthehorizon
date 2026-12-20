@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, LogOut, Settings } from "lucide-react";
+import { Bell, BellOff, Download, ImagePlus, LogOut, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,15 @@ import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badge
 import { ThemePicker } from "@/components/horizon/theme-picker";
 import { AvatarCropDialog } from "@/components/horizon/avatar-crop-dialog";
 import { enableDesktopMentionNotifications } from "@/components/horizon/mention-pings";
+import {
+  disablePush,
+  enablePush,
+  forgetPushOnSignOut,
+  getPushStatus,
+  promptInstall,
+  useInstallState,
+  type PushStatus,
+} from "@/lib/pwa";
 
 export const Route = createFileRoute("/_authenticated/app/settings")({
   head: () => ({ meta: [
@@ -327,6 +336,7 @@ function AccountTab() {
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
+    await forgetPushOnSignOut();
     await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
   }
@@ -336,10 +346,100 @@ function AccountTab() {
         <div className="text-xs font-bold tracking-wider text-muted-foreground">ACCOUNT</div>
         <div className="mt-1 font-medium">{email ? (email.endsWith("@users.horizon.app") ? "Username account" : "Signed in") : "Guest — no account needed"}</div>
       </div>
+      <InstallApp />
+      <PushNotifications />
       <MentionNotifications />
       <Button variant="destructive" onClick={signOut}>
         <LogOut /> Sign out
       </Button>
+    </div>
+  );
+}
+
+function InstallApp() {
+  const state = useInstallState();
+  async function install() {
+    if (await promptInstall()) toast.success("Horizon is installed. You'll find it with your other apps.");
+  }
+  return (
+    <div className="rounded-2xl bg-sunk p-4">
+      <div className="text-xs font-bold tracking-wider text-muted-foreground">HORIZON APP</div>
+      {state === "installed" ? (
+        <p className="mt-1 text-sm">You're using the Horizon app. It updates by itself whenever Horizon does.</p>
+      ) : (
+        <>
+          <p className="mt-1 text-sm">Install Horizon to open it in its own window from your desktop, taskbar or home screen, like a normal app. It's free and updates by itself.</p>
+          <div className="mt-3">
+            {state === "can-prompt" ? (
+              <Button size="sm" onClick={install}>
+                <Download /> Install Horizon
+              </Button>
+            ) : state === "ios" ? (
+              <span className="text-sm text-muted-foreground">On iPhone or iPad: open Horizon in Safari, tap the Share button, then "Add to Home Screen".</span>
+            ) : (
+              <span className="text-sm text-muted-foreground">In Chrome or Edge, click the install icon at the right end of the address bar. On Android, open the ⋮ menu and tap "Install app" or "Add to Home screen".</span>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+const PUSH_TEXT: Record<PushStatus, string> = {
+  on: "Push notifications are on for this device. You get DMs and @mentions even when Horizon is closed.",
+  off: "Get a notification for DMs and @mentions, even when Horizon is closed.",
+  blocked: "Notifications are blocked for Horizon in this browser. Allow them in the site settings next to the address bar, then come back here.",
+  "needs-install": "On iPhone and iPad, push notifications only work in the Horizon app. Add Horizon to your Home Screen first (see above), then turn them on from there.",
+  "not-ready": "Push notifications are almost ready. Horizon's owner still needs to finish setting them up.",
+  unsupported: "This browser can't show push notifications.",
+};
+
+function PushNotifications() {
+  const [status, setStatus] = useState<PushStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void getPushStatus().then((s) => live && setStatus(s));
+    return () => {
+      live = false;
+    };
+  }, []);
+  async function toggle(on: boolean) {
+    setBusy(true);
+    try {
+      if (on) {
+        await enablePush();
+        toast.success("Push notifications are on for this device");
+      } else {
+        await disablePush();
+        toast.success("Push notifications are off for this device");
+      }
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setStatus(await getPushStatus());
+      setBusy(false);
+    }
+  }
+  if (!status) return null;
+  return (
+    <div className="rounded-2xl bg-sunk p-4">
+      <div className="text-xs font-bold tracking-wider text-muted-foreground">PUSH NOTIFICATIONS</div>
+      <p className="mt-1 text-sm">{PUSH_TEXT[status]}</p>
+      {(status === "on" || status === "off") && (
+        <div className="mt-3">
+          {status === "on" ? (
+            <Button size="sm" variant="panel" disabled={busy} onClick={() => toggle(false)}>
+              <BellOff /> Turn off on this device
+            </Button>
+          ) : (
+            <Button size="sm" disabled={busy} onClick={() => toggle(true)}>
+              <Bell /> Turn on push notifications
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

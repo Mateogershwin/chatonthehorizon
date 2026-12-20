@@ -32,3 +32,9 @@ Until it is run, replies are sent as normal messages with a short note. Safe to 
 Stickers, up to 30 per server, added by the owner or anyone with Manage Server). Until it is run, GIFs can't be
 sent and the Stickers tab says it's almost ready. GIF search also needs a free GIPHY key in the Vercel variable
 `VITE_GIPHY_API_KEY`. Safe to run more than once.
+
+`push_notifications.sql` switches on push notifications: DMs, group chats and @mentions reach people's phones
+and PCs even when Horizon is closed. It also needs three Vercel environment variables, `VAPID_PUBLIC_KEY`,
+`VAPID_PRIVATE_KEY` and `PUSH_SECRET` (generate the keys with `npx web-push generate-vapid-keys`), and the
+same `PUSH_SECRET` pasted into the SETTINGS line at the bottom of the file. Until then, Settings > Account shows
+"almost ready". Uses Supabase's `pg_net` extension. Safe to run more than once.
