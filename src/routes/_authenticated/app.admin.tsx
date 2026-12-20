@@ -129,7 +129,7 @@ function AdminPage() {
                           <span className="text-badge-owner">{findBadge("owner")?.icon("h-3.5 w-3.5")}</span> OWNER
                         </span>
                       )}
-                      {[...(roles.isTrueOwner && u.id === uid ? ["owner", "glome_master", "glome_king", "plus_admin"] : []), ...(isOwner ? POWER_BADGES : []), ...GRANTABLE_BADGES].map((id) => {
+                      {[...(roles.isTrueOwner && u.id === uid ? ["owner", "plus_admin"] : []), ...(isOwner ? POWER_BADGES : []), ...GRANTABLE_BADGES].map((id) => {
                         const b = findBadge(id);
                         if (!b) return null;
                         const on = has.includes(id);

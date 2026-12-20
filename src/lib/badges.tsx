@@ -1,8 +1,12 @@
-import { BadgeCheck, Bug, Code2, Coins, Crown, Gem, ShieldCheck, Terminal } from "lucide-react";
+import { BadgeCheck, Bug, Code2, Crown, Diamond, Flame, Gem, Heart, Moon, ShieldCheck, Sprout, Terminal, Zap } from "lucide-react";
 import type { ReactNode } from "react";
 import type { HUser } from "@/lib/horizon/data";
+import type { Rarity } from "@/lib/cosmetics";
 
-export type BadgeId = "owner" | "coowner" | "devmode" | "bug" | "og" | "admin" | "dev" | "staff" | "plus" | "plus_admin" | "glome_master" | "glome_king" | "verified_blue" | "verified_gold";
+export type BadgeId = "owner" | "coowner" | "devmode" | "bug" | "og" | "admin" | "dev" | "staff" | "plus" | "plus_admin" | "verified_blue" | "verified_gold" | ShopBadgeId;
+
+/** Badges anyone can buy with Glomes in the shop. Prices must match public.shop_badges. */
+export type ShopBadgeId = "shop_sprout" | "shop_heart" | "shop_bolt" | "shop_moon" | "shop_flame" | "shop_diamond";
 
 export interface BadgeDef {
   id: BadgeId;
@@ -12,6 +16,8 @@ export interface BadgeDef {
   icon: (className?: string) => ReactNode;
   /** Hidden badges are powers, not shown on profiles. */
   hidden?: boolean;
+  /** Set on badges sold in the Glome Shop. */
+  shop?: { price: number; rarity: Rarity };
 }
 
 export type PlusTierId = "standard" | "bronze" | "silver" | "gold" | "platinum" | "diamond" | "emerald" | "ruby" | "opal";
@@ -99,16 +105,23 @@ export const BADGES: BadgeDef[] = [
   { id: "staff", name: "Staff Member", description: "Official Horizon team member and moderator.", colorClass: "text-badge-staff", icon: (c) => <BadgeCheck className={c} /> },
   { id: "bug", name: "Bug Hunter", description: "Found and reported bugs in Horizon.", colorClass: "text-badge-bug", icon: (c) => <Bug className={c} /> },
   { id: "og", name: "OG Early Adopter", description: "Signed up during Horizon's early days.", colorClass: "text-badge-og", icon: (c) => OgStar(c) },
-  { id: "glome_king", name: "King of Glomes", description: "Held 3,000 Glomes at once.", colorClass: "text-badge-owner", icon: (c) => <Crown className={c} /> },
-  { id: "glome_master", name: "Master of Glomes", description: "Held 1,000 Glomes at once.", colorClass: "text-sun", icon: (c) => <Coins className={c} /> },
   { id: "plus", name: "HorizonPLUS", description: "Premium HorizonPLUS member. The gem evolves with membership tenure.", colorClass: "text-badge-plus", icon: (c) => <PlusBadgeIcon className={c} /> },
   { id: "plus_admin", name: "Admin HorizonPLUS", description: "The ultimate Admin PLUS emblem, only equippable by admins with active HorizonPLUS.", colorClass: "text-badge-plus-admin", icon: (c) => <PlusBadgeIcon className={c} admin /> },
   { id: "verified_blue", name: "Blue Verified", description: "Horizon has verified this account's identity.", colorClass: "text-badge-verified-blue", icon: (c) => <BadgeCheck className={c} fill="currentColor" stroke="var(--panel)" /> },
   { id: "verified_gold", name: "Gold Verified", description: "Verified HorizonPLUS member.", colorClass: "text-badge-verified-gold", icon: (c) => <BadgeCheck className={c} fill="currentColor" stroke="var(--panel)" /> },
+  { id: "shop_sprout", name: "Sprout", description: "Growing on Horizon. Bought in the Glome Shop.", colorClass: "text-emerald-400", icon: (c) => <Sprout className={c} />, shop: { price: 300, rarity: "Rare" } },
+  { id: "shop_heart", name: "Kind Heart", description: "Spreads good vibes. Bought in the Glome Shop.", colorClass: "text-pink-400", icon: (c) => <Heart className={c} fill="currentColor" />, shop: { price: 500, rarity: "Rare" } },
+  { id: "shop_bolt", name: "Lightning", description: "Fast replies only. Bought in the Glome Shop.", colorClass: "text-sky-400", icon: (c) => <Zap className={c} fill="currentColor" />, shop: { price: 800, rarity: "Epic" } },
+  { id: "shop_moon", name: "Night Owl", description: "Chats long after dark. Bought in the Glome Shop.", colorClass: "text-violet-400", icon: (c) => <Moon className={c} fill="currentColor" />, shop: { price: 1200, rarity: "Epic" } },
+  { id: "shop_flame", name: "On Fire", description: "Always on a streak. Bought in the Glome Shop.", colorClass: "text-orange-400", icon: (c) => <Flame className={c} fill="currentColor" />, shop: { price: 2000, rarity: "Legendary" } },
+  { id: "shop_diamond", name: "Glome Diamond", description: "The rarest badge in the shop.", colorClass: "text-cyan-300", icon: (c) => <Diamond className={c} fill="currentColor" />, shop: { price: 3500, rarity: "Legendary" } },
   { id: "devmode", name: "Dev Mode", description: "Dev mode access: full owner powers.", colorClass: "text-badge-devmode", icon: (c) => <Terminal className={c} />, hidden: true },
 ];
 
 export const findBadge = (id: string) => BADGES.find((b) => b.id === id);
+
+/** Badges sold in the Glome Shop, cheapest first. */
+export const SHOP_BADGES = BADGES.filter((b): b is BadgeDef & { shop: NonNullable<BadgeDef["shop"]> } => !!b.shop).sort((a, b) => a.shop.price - b.shop.price);
 
 /** Resolves the PLUS artwork and label for this member's current tenure. */
 export function badgeForUser(id: string, user: Pick<HUser, "user_badges">): BadgeDef | undefined {

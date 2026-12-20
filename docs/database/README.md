@@ -48,3 +48,7 @@ same `PUSH_SECRET` pasted into the SETTINGS line at the bottom of the file. Unti
 The database checks every gift: whole numbers from 1 to 5,000, never more than the sender has, at most 5,000
 sent per person per day, accounts at least 3 days old, and no sending while suspended. Gifts show in Shop > Gifts.
 Until it is run, the button says gifting is almost ready. Safe to run more than once.
+
+`shop_badges.sql` removes the Master of Glomes and King of Glomes badges from everyone and stops them being
+handed out, and switches on Shop > Badges, where anyone can buy a badge with Glomes. Until it is run, the
+badges tab shows "almost ready" (the old Glome badges are already hidden on profiles by the app). Safe to run more than once.
