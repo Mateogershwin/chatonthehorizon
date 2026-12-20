@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { conversationTitle, errMsg, useConversations, type ConversationRow, type HUser } from "@/lib/horizon/data";
 import { PeerLink, startRingtone, type SignalPayload } from "@/lib/horizon/rtc";
-import { CAMERA, getCallMedia, mediaError } from "@/lib/horizon/call-media";
+import { getCallMedia, getCamera, mediaError } from "@/lib/horizon/call-media";
 import { canFullscreen, toggleFullscreen, useIsFullscreen } from "@/lib/horizon/fullscreen";
 import { Button } from "@/components/ui/button";
 import { useHorizon } from "./app-context";
@@ -384,10 +384,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       pushMeta({ cam: false });
     } else {
       try {
-        const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: CAMERA });
-        if (localRef.current !== local) { s.getTracks().forEach((track) => track.stop()); return; }
-        const t = s.getVideoTracks()[0];
-        if (!t) throw new Error("no camera");
+        const t = await getCamera();
+        if (localRef.current !== local) { t.stop(); return; }
         local.addTrack(t);
         camRef.current = t;
         if (!screenRef.current) for (const p of peersRef.current.values()) await p.setVideo(t, local);

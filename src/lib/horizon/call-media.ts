@@ -5,8 +5,44 @@ export function mediaError(error: unknown, device: "microphone" | "camera"): str
   const name = error instanceof Error ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") return `Allow ${device} access in your browser's site permissions, then try again.`;
   if (name === "NotFoundError") return `No ${device} was found. Connect one and try again.`;
-  if (name === "NotReadableError" || name === "AbortError") return `Your ${device} is busy. Close other apps using it, then try again.`;
+  if (name === "NotReadableError" || name === "AbortError")
+    return device === "camera"
+      ? "Your camera couldn't start. Close other tabs or apps that might use it (another Horizon tab counts). On Windows, also check Settings > Privacy & security > Camera and turn on \"Let desktop apps access your camera\"."
+      : `Your ${device} is busy. Close other apps using it, then try again.`;
   return `Couldn't access your ${device}. Check your device and browser permissions.`;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Turn the camera on, retrying when it's briefly busy.
+ *
+ * Windows releases a camera a moment after it's stopped, so turning it off and straight
+ * back on used to fail with "busy". Some webcams also refuse the 720p request when another
+ * app has them at another size. So on those errors it waits and tries again, then falls
+ * back to whatever size the camera offers.
+ */
+export async function getCamera(): Promise<MediaStreamTrack> {
+  const attempts: [number, MediaTrackConstraints | true][] = [
+    [0, CAMERA],
+    [600, CAMERA],
+    [1200, true],
+  ];
+  let last: unknown = null;
+  for (const [wait, video] of attempts) {
+    if (wait) await sleep(wait);
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: false, video });
+      const t = s.getVideoTracks()[0];
+      if (t) return t;
+      s.getTracks().forEach((x) => x.stop());
+    } catch (error) {
+      last = error;
+      const name = error instanceof Error ? error.name : "";
+      if (!["NotReadableError", "AbortError", "OverconstrainedError"].includes(name)) throw error;
+    }
+  }
+  throw last ?? new Error("no camera");
 }
 
 /** Ask for the microphone separately: a blocked camera must not block voice. */
@@ -15,8 +51,7 @@ export async function getCallMedia(video: boolean): Promise<{ stream: MediaStrea
   const stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO, video: false });
   if (!video) return { stream, cameraError: null };
   try {
-    const camera = await navigator.mediaDevices.getUserMedia({ audio: false, video: CAMERA });
-    camera.getVideoTracks().forEach((track) => stream.addTrack(track));
+    stream.addTrack(await getCamera());
     return { stream, cameraError: null };
   } catch (cameraError) {
     return { stream, cameraError };
