@@ -18,6 +18,8 @@ import { HomeUnreadBadge, ServerMentionBadge, UnreadBadge } from "./mention-badg
 import { conversationTitle, errMsg, useConversations, useFriends, useMyServers, useWallet } from "@/lib/horizon/data";
 import { inviteCodeFromInput } from "@/lib/horizon/invites";
 import { VoiceStatusBar } from "./voice-channels";
+import { StatusPicker } from "./status-picker";
+import { STATUS_LABEL } from "./cosmetics";
 
 // ---------- Rail ----------
 export function ServerRail({ className }: { className?: string }) {
@@ -215,8 +217,16 @@ function UserBar() {
   const { me, statusOf, openProfile } = useHorizon();
   return (
     <div className="m-2 flex items-center gap-2.5 rounded-2xl border border-border bg-sunk p-2 transition hover:border-primary/60">
+      <StatusPicker>
+        <button
+          className="shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-primary"
+          title={`Set status (now: ${STATUS_LABEL[me.presence]})`}
+          aria-label={`Set status, currently ${STATUS_LABEL[me.presence]}`}
+        >
+          <Avatar user={me} size={36} status={statusOf(me)} />
+        </button>
+      </StatusPicker>
       <button onClick={() => openProfile(me.id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
-        <Avatar user={me} size={36} status={statusOf(me)} />
         <div className="min-w-0 leading-tight">
           <div className="flex items-center truncate text-sm font-bold">
             <StyledName style={me.name_style} className="truncate">{me.display_name}</StyledName>

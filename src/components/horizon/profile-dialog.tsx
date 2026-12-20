@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ProfileCard } from "./cosmetics";
 import { useHorizon } from "./app-context";
 import { GiftGlomesDialog } from "./gift-glomes";
+import { StatusList } from "./status-picker";
 import { errMsg, useFriends, useUser } from "@/lib/horizon/data";
 
 export function ProfileDialog() {
@@ -70,9 +71,15 @@ function ProfileBody({ id }: { id: string }) {
     <ProfileCard user={u} status={statusOf(u)}>
       <div className="mt-4 flex flex-wrap gap-2">
         {id === uid ? (
-          <Button variant="panel" className="w-full" onClick={editProfile}>
-            <Pencil /> Edit profile
-          </Button>
+          <>
+            <div className="w-full rounded-2xl border border-border bg-sunk p-1.5">
+              <div className="px-2.5 pb-1 pt-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">Status</div>
+              <StatusList />
+            </div>
+            <Button variant="panel" className="w-full" onClick={editProfile}>
+              <Pencil /> Edit profile
+            </Button>
+          </>
         ) : rel?.status === "accepted" ? (
           <>
             <Button onClick={message} className="flex-1">

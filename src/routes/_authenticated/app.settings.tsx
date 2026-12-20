@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
-import { ProfileCard, STATUS_LABEL } from "@/components/horizon/cosmetics";
+import { ProfileCard } from "@/components/horizon/cosmetics";
+import { StatusList } from "@/components/horizon/status-picker";
 import { ItemTile, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HUser } from "@/lib/horizon/data";
@@ -312,12 +313,9 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
 
       <div className="space-y-2 border-t border-border pt-5">
         <Label>Online status</Label>
-        <div className="flex flex-wrap gap-2">
-          {(["online", "idle", "dnd", "invisible"] as const).map((p) => (
-            <Button key={p} size="sm" variant={me.presence === p ? "default" : "panel"} onClick={() => patch({ presence: p })}>
-              {STATUS_LABEL[p]}
-            </Button>
-          ))}
+        <p className="text-xs text-muted-foreground">You can also change this any time by clicking your avatar in the bottom-left corner.</p>
+        <div className="max-w-sm rounded-2xl border border-border bg-sunk p-1.5">
+          <StatusList />
         </div>
       </div>
 

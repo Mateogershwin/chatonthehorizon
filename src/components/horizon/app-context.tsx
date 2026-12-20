@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { useLocation } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { useLiveLists, useMyProfile, useRoles, type HUser, type Presence } from "@/lib/horizon/data";
+import { errMsg, useLiveLists, useMyProfile, useRoles, type HUser, type Presence } from "@/lib/horizon/data";
 import { SunLogo } from "./cosmetics";
 import { useThemeSync } from "./theme-picker";
 import { loadCommunityCosmetics } from "@/lib/community-cosmetics";
@@ -9,6 +11,7 @@ import { loadShopRows, useShopVersion } from "@/lib/horizon/shop-rows";
 import { useMentionPings } from "./mention-pings";
 import type { RoleFlags } from "@/lib/roles";
 import { keepPushInSync } from "@/lib/pwa";
+import { livePresence } from "@/lib/horizon/presence";
 
 interface HorizonCtx {
   uid: string;
@@ -20,6 +23,8 @@ interface HorizonCtx {
   roles: RoleFlags;
   online: Set<string>;
   statusOf: (u: Pick<HUser, "id" | "presence">) => Presence;
+  /** Change my chosen status (Online, Idle, Do Not Disturb, Invisible). */
+  setPresence: (p: HUser["presence"]) => Promise<boolean>;
   profileId: string | null;
   openProfile: (id: string | null) => void;
   sideOpen: boolean;
@@ -37,12 +42,18 @@ export function useHorizon() {
 export function HorizonProvider({ uid, email, children }: { uid: string; email: string | null; children: ReactNode }) {
   const profile = useMyProfile(uid);
   const roles = useRoles(uid);
-  const [online, setOnline] = useState<Set<string>>(new Set());
+  // Who is connected right now, and the status each person picked (shared live over
+  // realtime presence, so a change shows for everyone straight away).
+  const [live, setLive] = useState<Map<string, HUser["presence"] | undefined>>(new Map());
+  const online = useMemo(() => new Set(live.keys()), [live]);
+  const qc = useQueryClient();
+  const chRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const joinedRef = useRef(false);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [sideOpen, setSideOpen] = useState(false);
   const location = useLocation();
   useLiveLists(uid);
-  useMentionPings(uid, profile.data?.username ?? "");
+  useMentionPings(uid, profile.data?.username ?? "", profile.data?.presence === "dnd");
   // Keep this device's push notifications pointed at whoever is signed in, with muted
   // servers up to date (after the mention settings above have loaded).
   useEffect(() => keepPushInSync(), [uid]);
@@ -62,25 +73,61 @@ export function HorizonProvider({ uid, email, children }: { uid: string; email: 
     return () => clearInterval(t);
   }, []);
 
+  const me = profile.data;
+  const myPresence = me?.presence ?? "online";
+  const presenceRef = useRef(myPresence);
+  presenceRef.current = myPresence;
+
   useEffect(() => {
     const ch = supabase.channel("horizon-online", { config: { presence: { key: uid } } });
-    ch.on("presence", { event: "sync" }, () => setOnline(new Set(Object.keys(ch.presenceState()))));
+    chRef.current = ch;
+    ch.on("presence", { event: "sync" }, () => setLive(livePresence(ch.presenceState())));
     ch.subscribe(async (s) => {
-      if (s === "SUBSCRIBED") await ch.track({ at: Date.now() });
+      if (s === "SUBSCRIBED") {
+        joinedRef.current = true;
+        await ch.track({ at: Date.now(), presence: presenceRef.current });
+      }
     });
     return () => {
+      joinedRef.current = false;
+      chRef.current = null;
       supabase.removeChannel(ch);
     };
   }, [uid]);
 
-  const me = profile.data;
+  // Tell everyone when my chosen status changes.
+  useEffect(() => {
+    const ch = chRef.current;
+    if (ch && joinedRef.current) void ch.track({ at: Date.now(), presence: myPresence });
+  }, [myPresence]);
+
   const statusOf = useCallback(
     (u: Pick<HUser, "id" | "presence">): Presence => {
-      if (u.id === uid) return me?.presence ?? "online";
-      if (!online.has(u.id) || u.presence === "invisible") return "offline";
-      return u.presence;
+      if (u.id === uid) return myPresence;
+      if (!live.has(u.id)) return "offline";
+      // Prefer the live status (instant) over the saved profile one (can be stale).
+      const p = live.get(u.id) ?? u.presence;
+      return p === "invisible" ? "offline" : p;
     },
-    [online, uid, me?.presence],
+    [live, uid, myPresence],
+  );
+
+  const setPresence = useCallback(
+    async (p: HUser["presence"]) => {
+      const key = ["profile", uid];
+      const prev = qc.getQueryData<HUser>(key);
+      if (prev) qc.setQueryData<HUser>(key, { ...prev, presence: p });
+      const { error } = await supabase.from("profiles").update({ presence: p }).eq("id", uid);
+      if (error) {
+        if (prev) qc.setQueryData<HUser>(key, prev);
+        toast.error(errMsg(error));
+        return false;
+      }
+      qc.invalidateQueries({ queryKey: key });
+      qc.invalidateQueries({ queryKey: ["user", uid] });
+      return true;
+    },
+    [qc, uid],
   );
 
   const value = useMemo<HorizonCtx | null>(
@@ -102,13 +149,14 @@ export function HorizonProvider({ uid, email, children }: { uid: string; email: 
             },
             online,
             statusOf,
+            setPresence,
             profileId,
             openProfile: setProfileId,
             sideOpen,
             setSideOpen,
           }
         : null,
-    [me, uid, email, roles.data, online, statusOf, profileId, sideOpen],
+    [me, uid, email, roles.data, online, statusOf, setPresence, profileId, sideOpen],
   );
 
   if (profile.error) {
