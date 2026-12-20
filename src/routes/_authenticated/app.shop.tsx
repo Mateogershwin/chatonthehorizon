@@ -16,6 +16,7 @@ import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/li
 import { catalog, collectionOf, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 import { PlusBadgeIcon, plusTierFor } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
+import { GiftGlomesDialog, glomeGiftAmount } from "@/components/horizon/gift-glomes";
 
 export const Route = createFileRoute("/_authenticated/app/shop")({
   head: () => ({ meta: [
@@ -362,16 +363,32 @@ function GiftsTab() {
       return data ?? [];
     },
   });
+  const [giftGlomes, setGiftGlomes] = useState(false);
   const label = (item: string) => {
     if (item === "plus") return "HorizonPLUS (10 days)";
+    const glomes = glomeGiftAmount(item);
+    if (glomes !== null) return `${glomes.toLocaleString()} Glomes`;
     const [kind, id] = item.split(":") as [ItemKind, string];
     const it = catalog(kind)?.find((x) => x.id === id);
     return `${it?.name ?? id} ${KIND_LABEL[kind]?.toLowerCase() ?? ""}`;
   };
-  if (!gifts.data?.length) return <p className="text-muted-foreground">No gifts yet. Use the gift button on a premium item or on HorizonPLUS.</p>;
   return (
     <div className="max-w-2xl space-y-2">
-      {gifts.data.map((g) => {
+      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-sunk p-4">
+        <GlomeIcon className="h-8 w-8" />
+        <div className="flex-1">
+          <b>Gift Glomes</b>
+          <p className="text-sm text-muted-foreground">Send some of your Glomes to a friend.</p>
+        </div>
+        <Button variant="sun" onClick={() => setGiftGlomes(true)}>
+          <Gift /> Gift Glomes
+        </Button>
+      </div>
+      <GiftGlomesDialog open={giftGlomes} onClose={() => setGiftGlomes(false)} />
+      {!gifts.data?.length && (
+        <p className="text-muted-foreground">No gifts yet. Send Glomes above, or use the gift button on a premium item or on HorizonPLUS.</p>
+      )}
+      {(gifts.data ?? []).map((g) => {
         const sent = g.from_user === uid;
         const other = (sent ? g.receiver : g.sender) as { username: string; display_name: string } | null;
         return (
