@@ -5,6 +5,7 @@ import { useLiveLists, useMyProfile, useRoles, type HUser, type Presence } from 
 import { SunLogo } from "./cosmetics";
 import { useThemeSync } from "./theme-picker";
 import { loadCommunityCosmetics } from "@/lib/community-cosmetics";
+import { loadShopRows, useShopVersion } from "@/lib/horizon/shop-rows";
 import { useMentionPings } from "./mention-pings";
 import type { RoleFlags } from "@/lib/roles";
 import { keepPushInSync } from "@/lib/pwa";
@@ -48,10 +49,16 @@ export function HorizonProvider({ uid, email, children }: { uid: string; email: 
 
   useEffect(() => setSideOpen(false), [location.pathname]);
   useThemeSync(uid);
+  // Live shop prices (admins can change them); re-render the app when they load.
+  useShopVersion();
   // Approved community decorations and nameplates people can wear.
   useEffect(() => {
     void loadCommunityCosmetics();
-    const t = setInterval(() => void loadCommunityCosmetics(), 5 * 60 * 1000);
+    void loadShopRows();
+    const t = setInterval(() => {
+      void loadCommunityCosmetics();
+      void loadShopRows();
+    }, 5 * 60 * 1000);
     return () => clearInterval(t);
   }, []);
 

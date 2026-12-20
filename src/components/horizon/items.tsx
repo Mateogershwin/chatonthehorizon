@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Avatar, EffectLayer, FrameWrap, NameplateChip, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
 import { errMsg, type HUser } from "@/lib/horizon/data";
+import { useShopVersion } from "@/lib/horizon/shop-rows";
 import { canUseItem, itemInfo, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 
 export const KIND_COLUMN = { deco: "decoration", fx: "effect", plate: "nameplate", frame: "frame", mat: "card_material", name: "name_style" } as const;
@@ -98,6 +99,7 @@ export function ItemTile({
   onClick: () => void;
 }) {
   const { isOwner } = useHorizon();
+  useShopVersion();
   const info = id ? itemInfo(kind, id) : { rarity: "Free" as const, price: 0 };
   const usable = !id || canUseItem(kind, id, { isOwner, owned });
   return (

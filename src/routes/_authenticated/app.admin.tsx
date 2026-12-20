@@ -14,14 +14,15 @@ import { activeBadges, errMsg, PROFILE_SELECT, type HUser } from "@/lib/horizon/
 import { findBadge, GRANTABLE_BADGES, POWER_BADGES } from "@/lib/badges";
 import { ReviewQueue } from "@/components/horizon/badge-submissions";
 import { HorizonModeration } from "@/components/horizon/moderation";
+import { AdminDecorationTools } from "@/components/horizon/admin-cosmetics";
 import { canChangeMemberBadge } from "@/lib/badge-permissions";
 
 export const Route = createFileRoute("/_authenticated/app/admin")({
   head: () => ({ meta: [
     { title: "Admin · Horizon" },
-    { name: "description", content: "Manage Horizon members, badges, and rewards." },
+    { name: "description", content: "Manage Horizon members, badges, decorations and rewards." },
     { property: "og:title", content: "Admin · Horizon" },
-    { property: "og:description", content: "Manage Horizon members, badges, and rewards." },
+    { property: "og:description", content: "Manage Horizon members, badges, decorations and rewards." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),
@@ -102,6 +103,8 @@ function AdminPage() {
               </Button>
             </div>
           </section>
+
+          <AdminDecorationTools />
 
           <section className="max-w-4xl">
             <div className="flex flex-wrap items-center justify-between gap-2">
