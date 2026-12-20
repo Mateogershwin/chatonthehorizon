@@ -13,6 +13,7 @@ export interface CommunityCosmetic {
   image_url: string;
   scale?: number | null | undefined;
   offset_x?: number | null | undefined;
+  offset_y?: number | null | undefined;
 }
 
 export const COMMUNITY_PREFIX = "c-";
@@ -21,7 +22,7 @@ export const isCommunityCosmeticId = (value?: string | null): value is string =>
   !!value && value.startsWith(COMMUNITY_PREFIX);
 
 // ---------- Size and position ----------
-/** Limits for the size and left/right sliders. Keep in sync with docs/database/community_item_adjust.sql. */
+/** Limits for the size, left/right and up/down sliders. Keep in sync with docs/database/community_item_adjust.sql. */
 export const SCALE_MIN = 0.5;
 export const SCALE_MAX = 1.5;
 export const OFFSET_MAX = 30;
@@ -29,11 +30,13 @@ export const OFFSET_MAX = 30;
 export function adjustTransform(
   scale?: number | null,
   offsetX?: number | null,
+  offsetY?: number | null,
 ): string | undefined {
   const s = Math.min(SCALE_MAX, Math.max(SCALE_MIN, Number(scale) || 1));
   const x = Math.min(OFFSET_MAX, Math.max(-OFFSET_MAX, Number(offsetX) || 0));
-  if (s === 1 && x === 0) return undefined;
-  return `translateX(${x}%) scale(${s})`;
+  const y = Math.min(OFFSET_MAX, Math.max(-OFFSET_MAX, Number(offsetY) || 0));
+  if (s === 1 && x === 0 && y === 0) return undefined;
+  return `translate(${x}%, ${y}%) scale(${s})`;
 }
 
 // ---------- Store ----------
