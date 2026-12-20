@@ -1,12 +1,3 @@
-if (typeof window !== 'undefined' && window.location.hostname.includes('lovable.app')) {
-  const newDomain = 'https://' + 'horizon-chat-im' + '.vercel.app';
-  window.location.replace(
-    newDomain +
-      window.location.pathname +
-      window.location.search +
-      window.location.hash
-  );
-}
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -17,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -25,6 +16,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/sonner";
 import { MaintenanceScreen } from "@/components/MaintenanceScreen";
 import { MAINTENANCE_MODE } from "@/lib/maintenance";
+import { DomainMovedScreen } from "@/components/DomainMovedScreen";
+import { isOldDomain } from "@/lib/domain-move";
 
 function NotFoundComponent() {
   return (
@@ -143,6 +136,10 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  // On the old Lovable address, show "Horizon has moved" and redirect.
+  // Checked after mount so the server-rendered page and the browser agree.
+  const [onOldDomain, setOnOldDomain] = useState(false);
+  useEffect(() => setOnOldDomain(isOldDomain()), []);
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
@@ -152,6 +149,8 @@ function RootComponent() {
     });
     return () => data.subscription.unsubscribe();
   }, [router, queryClient]);
+
+  if (onOldDomain) return <DomainMovedScreen />;
 
   // While maintenance mode is on, every page shows only the maintenance screen.
   if (MAINTENANCE_MODE) return <MaintenanceScreen />;
