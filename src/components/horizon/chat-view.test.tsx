@@ -267,3 +267,21 @@ describe("pinned messages", () => {
     expect(row).toHaveClass("ring-primary/60");
   });
 });
+
+describe("search jumps", () => {
+  it("scrolls to a search result once the chat has it", async () => {
+    const { requestJump, peekJump } = await import("@/lib/horizon/search");
+    messages.splice(0, messages.length, { ...messages[0]!, id: "member-message", content: "Find me" });
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    requestJump({ targetId: "general", messageId: "member-message", createdAt: messages[0]!.created_at });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect(peekJump()).toBeNull();
+    expect(document.querySelector('[data-message-id="member-message"]')?.className).toContain("ring-2");
+  });
+});

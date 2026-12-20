@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, MessageSquare, MessagesSquare, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { TopBar } from "./shell";
 import { errMsg, type ChannelRow, type HUser, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
 import { createForumPost, deleteForumPost, isForumSetupMissing, MAX_POST_TITLE, useForumPosts, type ForumPost } from "@/lib/horizon/forum";
 import type { CustomBot } from "@/lib/custom-bots";
+import { onJumpRequest, peekJump } from "@/lib/horizon/search";
 
 function ago(iso: string) {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -34,6 +35,7 @@ export function ForumView({
   customBots,
   members,
   serverOwnerId,
+  searchButton,
 }: {
   channel: ChannelRow;
   canModerate: boolean;
@@ -42,11 +44,22 @@ export function ForumView({
   customBots: CustomBot[];
   members: HUser[];
   serverOwnerId?: string | null | undefined;
+  /** Shown at the right of the top bar (message search). */
+  searchButton?: ReactNode;
 }) {
   const { uid, roles } = useHorizon();
   const posts = useForumPosts(channel.id);
   const qc = useQueryClient();
   const [openId, setOpenId] = useState<string | null>(null);
+  // A search result in one of this forum's posts opens that post; its chat then scrolls to the reply.
+  useEffect(() => {
+    const check = () => {
+      const j = peekJump();
+      if (j?.postId) setOpenId(j.postId);
+    };
+    check();
+    return onJumpRequest(check);
+  }, []);
   const [composing, setComposing] = useState(false);
   const open = posts.data?.find((p) => p.id === openId) ?? null;
 
@@ -79,6 +92,7 @@ export function ForumView({
               <Trash2 className="h-4 w-4" />
             </Button>
           )}
+          {searchButton}
         </TopBar>
         <ChatView
           key={open.id}
@@ -157,6 +171,7 @@ export function ForumView({
             <Plus /> New post
           </Button>
         )}
+        {searchButton}
       </TopBar>
       <div className="flex flex-1 flex-col overflow-y-auto px-3 py-4 md:px-5">{body}</div>
       <NewPostDialog

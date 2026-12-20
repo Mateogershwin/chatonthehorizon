@@ -62,3 +62,6 @@ Server banners (Server settings > Overview) need no database change. Safe to run
 top of a chat) in server channels, DMs and group chats. In server channels, the owner, anyone with Manage Messages and
 Horizon staff can pin; in DMs and groups, anyone in the chat can. Up to 50 pins per chat. Until it is run, the list
 says "almost ready". Safe to run more than once.
+
+`message_search.sql` is optional. Message search (the magnifying glass in channels and DMs) works without it;
+it adds indexes so searching stays fast once servers have lots of messages. Safe to run more than once.
