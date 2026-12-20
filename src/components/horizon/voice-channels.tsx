@@ -30,6 +30,7 @@ import { PeerLink, type SignalPayload } from "@/lib/horizon/rtc";
 import { CAMERA, getCallMedia, mediaError } from "@/lib/horizon/call-media";
 import { canFullscreen, toggleFullscreen, useIsFullscreen } from "@/lib/horizon/fullscreen";
 import { useHorizon } from "./app-context";
+import { VideoViewer, useTrackVideo } from "./video-viewer";
 
 /**
  * Voice channels in servers.
@@ -497,55 +498,60 @@ export function VoiceStatusBar() {
   const btn =
     "rounded-lg p-1.5 text-muted-foreground transition hover:bg-accent hover:text-foreground";
   return (
-    <div className="mx-2 mt-2 flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-2">
-      <Volume2 className="h-4 w-4 flex-none text-emerald-400" />
-      <div className="min-w-0 flex-1 leading-tight">
-        <div className="text-xs font-bold text-emerald-400">Voice connected</div>
-        <div className="truncate text-xs text-muted-foreground">{current.name}</div>
-      </div>
-      <button
-        className={cn(btn, muted && "text-destructive")}
-        onClick={toggleMute}
-        disabled={deafened}
-        title={muted ? "Unmute" : "Mute"}
-        aria-label={muted ? "Unmute" : "Mute"}
-      >
-        {muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-      </button>
-      <button
-        className={cn(btn, deafened && "text-destructive")}
-        onClick={toggleDeafen}
-        title={deafened ? "Undeafen" : "Deafen"}
-        aria-label={deafened ? "Undeafen" : "Deafen"}
-      >
-        {deafened ? <HeadphoneOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
-      </button>
-      <button
-        className={cn(btn, camOn && "text-emerald-400")}
-        onClick={() => void toggleCam()}
-        title={camOn ? "Turn camera off" : "Turn camera on"}
-        aria-label={camOn ? "Turn camera off" : "Turn camera on"}
-      >
-        {camOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
-      </button>
-      {canShareScreen() && (
+    <div className="mx-2 mt-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-2">
+      {/* Name on its own row, buttons underneath, so they never overlap in a narrow sidebar. */}
+      <div className="flex items-center gap-2">
+        <Volume2 className="h-4 w-4 flex-none text-emerald-400" />
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="truncate text-xs font-bold text-emerald-400">Voice connected</div>
+          <div className="truncate text-xs text-muted-foreground">{current.name}</div>
+        </div>
         <button
-          className={cn(btn, sharing && "text-emerald-400")}
-          onClick={() => void toggleShare()}
-          title={sharing ? "Stop sharing" : "Share your screen"}
-          aria-label={sharing ? "Stop sharing" : "Share your screen"}
+          className={cn(btn, "flex-none hover:text-destructive")}
+          onClick={leave}
+          title="Leave voice"
+          aria-label="Leave voice"
         >
-          {sharing ? <MonitorX className="h-4 w-4" /> : <MonitorUp className="h-4 w-4" />}
+          <PhoneOff className="h-4 w-4" />
         </button>
-      )}
-      <button
-        className={cn(btn, "hover:text-destructive")}
-        onClick={leave}
-        title="Leave voice"
-        aria-label="Leave voice"
-      >
-        <PhoneOff className="h-4 w-4" />
-      </button>
+      </div>
+      <div className="mt-1.5 flex items-center justify-around gap-1">
+        <button
+          className={cn(btn, muted && "text-destructive")}
+          onClick={toggleMute}
+          disabled={deafened}
+          title={muted ? "Unmute" : "Mute"}
+          aria-label={muted ? "Unmute" : "Mute"}
+        >
+          {muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+        </button>
+        <button
+          className={cn(btn, deafened && "text-destructive")}
+          onClick={toggleDeafen}
+          title={deafened ? "Undeafen" : "Deafen"}
+          aria-label={deafened ? "Undeafen" : "Deafen"}
+        >
+          {deafened ? <HeadphoneOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
+        </button>
+        <button
+          className={cn(btn, camOn && "text-emerald-400")}
+          onClick={() => void toggleCam()}
+          title={camOn ? "Turn camera off" : "Turn camera on"}
+          aria-label={camOn ? "Turn camera off" : "Turn camera on"}
+        >
+          {camOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
+        </button>
+        {canShareScreen() && (
+          <button
+            className={cn(btn, sharing && "text-emerald-400")}
+            onClick={() => void toggleShare()}
+            title={sharing ? "Stop sharing" : "Share your screen"}
+            aria-label={sharing ? "Stop sharing" : "Share your screen"}
+          >
+            {sharing ? <MonitorX className="h-4 w-4" /> : <MonitorUp className="h-4 w-4" />}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -566,23 +572,20 @@ interface Tile {
 }
 
 function VoiceTile({ tile, className }: { tile: Tile; className?: string }) {
-  const boxRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [viewing, setViewing] = useState(false);
   const { stream, member: m } = tile;
-  const videoTrack = stream?.getVideoTracks()[0] ?? null;
-  useEffect(() => {
-    const el = videoRef.current;
-    if (!el) return;
-    if (stream && el.srcObject !== stream) el.srcObject = stream;
-    if (!stream) el.srcObject = null;
-    void el.play().catch(() => {});
-  }, [stream, videoTrack]);
-  const full = () => toggleFullscreen(boxRef.current, videoRef.current);
+  const videoTrack = stream?.getVideoTracks().find((t) => t.readyState === "live") ?? null;
+  // Re-read the track on every render: it can change inside the same stream object.
+  useTrackVideo(videoRef, videoTrack);
+  const open = () => setViewing(true);
   return (
     <div
-      ref={boxRef}
+      onClick={stream ? open : undefined}
+      title={stream ? "Tap to view full screen" : undefined}
       className={cn(
         "relative overflow-hidden rounded-2xl border border-border",
+        stream && "cursor-zoom-in",
         tile.screen && stream ? "bg-black" : "bg-sunk",
         className,
       )}
@@ -594,7 +597,6 @@ function VoiceTile({ tile, className }: { tile: Tile; className?: string }) {
           autoPlay
           playsInline
           muted
-          onDoubleClick={full}
           className={cn(
             "absolute inset-0 h-full w-full",
             tile.screen ? "object-contain" : "object-cover",
@@ -604,9 +606,20 @@ function VoiceTile({ tile, className }: { tile: Tile; className?: string }) {
       ) : (
         <div className="grid h-full place-items-center">{tile.avatar}</div>
       )}
+      {viewing && stream && (
+        <VideoViewer
+          stream={stream}
+          name={tile.name}
+          mirror={tile.mirror}
+          onClose={() => setViewing(false)}
+        />
+      )}
       {stream && (
         <button
-          onClick={full}
+          onClick={(e) => {
+            e.stopPropagation();
+            open();
+          }}
           className="absolute right-2 top-2 rounded-lg bg-black/60 p-1.5 text-white hover:bg-black/80"
           title="Full screen"
           aria-label={`Show ${tile.name} full screen`}

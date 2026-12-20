@@ -14,6 +14,7 @@ import { canFullscreen, toggleFullscreen, useIsFullscreen } from "@/lib/horizon/
 import { Button } from "@/components/ui/button";
 import { useHorizon } from "./app-context";
 import { Avatar } from "./cosmetics";
+import { VideoViewer } from "./video-viewer";
 
 export type CallKind = "voice" | "video";
 export interface CallInfo {
@@ -828,7 +829,8 @@ function Tile({
   name, user, track, audio, muted, mirror, screen, tick, className,
 }: TileProps & { className?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const boxRef = useRef<HTMLDivElement>(null);
+  const [viewing, setViewing] = useState(false);
+  const viewStream = useMemo(() => (track ? new MediaStream([track]) : null), [track]);
   const speaking = useSpeaking(audio, !muted);
   useEffect(() => {
     const el = ref.current;
@@ -841,12 +843,14 @@ function Tile({
       el.srcObject = null;
     }
   }, [track, tick]);
-  const fullscreen = () => toggleFullscreen(boxRef.current, ref.current);
+  const open = () => setViewing(true);
   return (
     <div
-      ref={boxRef}
+      onClick={track ? open : undefined}
+      title={track ? "Tap to view full screen" : undefined}
       className={cn(
         "group relative grid place-items-center overflow-hidden rounded-2xl border-2 transition",
+        track && "cursor-zoom-in",
         screen && track ? "bg-black" : "bg-sunk",
         speaking ? "border-online shadow-[0_0_18px_var(--online)]" : "border-transparent",
         className,
@@ -857,7 +861,6 @@ function Tile({
         muted
         playsInline
         autoPlay
-        onDoubleClick={track ? fullscreen : undefined}
         className={cn(
           "absolute inset-0 h-full w-full",
           screen ? "object-contain" : "object-cover",
@@ -866,9 +869,15 @@ function Tile({
         )}
       />
       {!track && <Avatar user={user} size={84} />}
+      {viewing && viewStream && (
+        <VideoViewer stream={viewStream} name={name} mirror={!!mirror} onClose={() => setViewing(false)} />
+      )}
       {track && (
         <button
-          onClick={fullscreen}
+          onClick={(e) => {
+            e.stopPropagation();
+            open();
+          }}
           className="absolute right-2 top-2 rounded-lg bg-background/75 p-1.5 backdrop-blur hover:bg-background"
           aria-label={`Show ${name} full screen`}
           title="Full screen"
