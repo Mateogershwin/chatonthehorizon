@@ -671,7 +671,6 @@ export function NameTags({ user }: { user: HUser }) {
   const badges = activeBadges(user);
   return (
     <>
-      {badges.includes("plus") && <PlusTag />}
       {(["verified_gold", "verified_blue"] as const).map((id) => {
         if (!badges.includes(id)) return null;
         const badge = findBadge(id);
@@ -682,6 +681,7 @@ export function NameTags({ user }: { user: HUser }) {
           </span>
         );
       })}
+      {badges.includes("plus") && <PlusTag />}
       <ServerTagChip server={user.tag_server} />
     </>
   );
