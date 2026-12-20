@@ -27,3 +27,8 @@ database. Until it is run, those show as locked and the original rewards keep wo
 
 `message_replies.sql` switches on replies: the Reply button on a message adds a quote of it above your message.
 Until it is run, replies are sent as normal messages with a short note. Safe to run more than once.
+
+`gifs_and_stickers.sql` lets chat messages carry GIPHY GIFs and adds custom server stickers (Server settings >
+Stickers, up to 30 per server, added by the owner or anyone with Manage Server). Until it is run, GIFs can't be
+sent and the Stickers tab says it's almost ready. GIF search also needs a free GIPHY key in the Vercel variable
+`VITE_GIPHY_API_KEY`. Safe to run more than once.
