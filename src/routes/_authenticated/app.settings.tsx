@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
 import { ProfileCard, STATUS_LABEL } from "@/components/horizon/cosmetics";
-import { ItemTile, useEquip, KIND_COLUMN } from "@/components/horizon/items";
+import { ItemTile, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HUser } from "@/lib/horizon/data";
 import { canUseItem, catalog, itemInfo, type ItemKind } from "@/lib/cosmetics";
@@ -72,6 +72,7 @@ function SettingsPage() {
   const { me, uid, isOwner } = useHorizon();
   const owned = useOwnedItems(uid);
   const equip = useEquip();
+  const badgeWear = useBadgeWear();
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("profile");
   const [draft, setDraft] = useState<Partial<HUser>>({});
@@ -141,11 +142,16 @@ function SettingsPage() {
                   const has = activeBadges(me).includes(b.id);
                   return (
                     <div key={b.id} className={cn("flex items-start gap-3 rounded-2xl bg-sunk p-4", !has && "opacity-50")}>
-                      <span className={cn("mt-0.5", has ? b.colorClass : "text-muted-foreground")}>{b.icon("h-6 w-6")}</span>
-                      <div>
-                        <b>{b.name}</b> {has && <span className="ml-1 text-xs font-bold text-online">EARNED</span>}
-                        <div className="text-sm text-muted-foreground">{has ? b.description : HOW_TO[b.id]}</div>
+                      <span className={cn("mt-0.5", has ? b.colorClass : "text-muted-foreground", has && !badgeWear.wearing(b.id) && "opacity-40")}>{b.icon("h-6 w-6")}</span>
+                      <div className="flex-1">
+                        <b>{b.name}</b> {has && <span className="ml-1 text-xs font-bold text-online">{b.shop ? "OWNED" : "EARNED"}</span>}
+                        <div className="text-sm text-muted-foreground">{has ? b.description : (HOW_TO[b.id] ?? (b.shop ? "Buy it in the Glome Shop." : ""))}</div>
                       </div>
+                      {has && !b.hidden && (
+                        <Button size="sm" variant={badgeWear.wearing(b.id) ? "panel" : "default"} onClick={() => badgeWear.setWearing(b.id, !badgeWear.wearing(b.id))}>
+                          {badgeWear.wearing(b.id) ? "Take off" : "Put on"}
+                        </Button>
+                      )}
                     </div>
                   );
                 })}

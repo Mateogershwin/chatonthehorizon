@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
 import { GlomeIcon, PlusTag } from "@/components/horizon/cosmetics";
-import { ItemPreview, useEquip, KIND_COLUMN } from "@/components/horizon/items";
+import { ItemPreview, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
 import { catalog, collectionOf, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
@@ -245,6 +245,7 @@ function BadgesTab() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const mine = activeBadges(me);
+  const badgeWear = useBadgeWear();
   const shelf = (s: ShopBadgeShelf) => SHOP_BADGES.filter((b) => b.shop.shelf === s);
   const xmasOnSale = limitedOnSale();
   const endLabel = new Date(XMAS_ENDS.getTime() - 1).toLocaleDateString(undefined, { day: "numeric", month: "long" });
@@ -288,8 +289,8 @@ function BadgesTab() {
           )}
         </span>
         {has ? (
-          <Button size="sm" variant="panel" disabled>
-            Owned
+          <Button size="sm" variant={badgeWear.wearing(b.id) ? "panel" : "default"} onClick={() => badgeWear.setWearing(b.id, !badgeWear.wearing(b.id))}>
+            {badgeWear.wearing(b.id) ? "Take off" : "Put on"}
           </Button>
         ) : onSale ? (
           <Button size="sm" variant="sun" disabled={busy === b.id} onClick={() => buyBadge(b.id, b.name)}>
