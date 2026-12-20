@@ -19,6 +19,7 @@ import { MAINTENANCE_MODE } from "@/lib/maintenance";
 import { DomainMovedScreen } from "@/components/DomainMovedScreen";
 import { isOldDomain } from "@/lib/domain-move";
 import { registerServiceWorker } from "@/lib/pwa";
+import { isStaleVersionError, reloadForNewVersion, watchForNewVersion } from "@/lib/stale-version";
 
 function NotFoundComponent() {
   return (
@@ -45,9 +46,12 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
+  // A tab opened before an update can't load the old version's files any more: reload.
+  const stale = isStaleVersionError(error);
   useEffect(() => {
+    if (stale && reloadForNewVersion()) return;
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
+  }, [error, stale]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -164,6 +168,7 @@ function RootComponent() {
     if (isOldDomain() || MAINTENANCE_MODE) return;
     void registerServiceWorker((path) => router.history.push(path));
   }, [router]);
+  useEffect(() => watchForNewVersion(), []);
 
   if (onOldDomain) return <DomainMovedScreen />;
 
