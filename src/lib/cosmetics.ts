@@ -351,10 +351,44 @@ export const limitedOnSale = (now: number = Date.now()) => now < XMAS_ENDS.getTi
 
 export const itemKey = (kind: ItemKind, id: string) => `${kind}:${id}`;
 
-export function itemInfo(kind: ItemKind, id: string): { rarity: Rarity; price: number; exclusive: boolean } {
-  if (EXCLUSIVE.has(itemKey(kind, id))) return { rarity: "Exclusive", price: 0, exclusive: true };
+/** A shop_items row as admins set it. Loaded at startup and used over the built-in prices above. */
+export interface ShopRow {
+  id: string;
+  price: number;
+  rarity: string;
+  exclusive: boolean;
+  hidden?: boolean | null;
+}
+const RARITIES: Rarity[] = ["Rare", "Epic", "Legendary"];
+let shopRows = new Map<string, ShopRow>();
+let shopVersion = 0;
+const shopListeners = new Set<() => void>();
+
+/** Replaces the live shop rows (from the shop_items table). */
+export function setShopRows(rows: ShopRow[]) {
+  shopRows = new Map(rows.map((r) => [r.id, r]));
+  shopVersion++;
+  shopListeners.forEach((l) => l());
+}
+export const subscribeShopRows = (l: () => void) => {
+  shopListeners.add(l);
+  return () => void shopListeners.delete(l);
+};
+export const getShopVersion = () => shopVersion;
+/** The live row for an item, if the database has one. */
+export const shopRow = (kind: ItemKind, id: string) => shopRows.get(itemKey(kind, id));
+
+export function itemInfo(kind: ItemKind, id: string): { rarity: Rarity; price: number; exclusive: boolean; hidden: boolean } {
+  const row = shopRows.get(itemKey(kind, id));
+  if (row) {
+    if (row.exclusive) return { rarity: "Exclusive", price: 0, exclusive: true, hidden: !!row.hidden };
+    if (row.price <= 0) return { rarity: "Free", price: 0, exclusive: false, hidden: false };
+    const rarity = (RARITIES as string[]).includes(row.rarity) ? (row.rarity as Rarity) : "Rare";
+    return { rarity, price: row.price, exclusive: false, hidden: !!row.hidden };
+  }
+  if (EXCLUSIVE.has(itemKey(kind, id))) return { rarity: "Exclusive", price: 0, exclusive: true, hidden: false };
   const p = PREMIUM[itemKey(kind, id)];
-  return p ? { rarity: p[0], price: p[1], exclusive: false } : { rarity: "Free", price: 0, exclusive: false };
+  return p ? { rarity: p[0], price: p[1], exclusive: false, hidden: false } : { rarity: "Free", price: 0, exclusive: false, hidden: false };
 }
 
 /** Premium = sold in the shop, or owner exclusive. */
@@ -364,7 +398,7 @@ export const isPremium = (kind: ItemKind, id: string) => {
 };
 
 export function collectionOf(kind: ItemKind, id: string): Collection {
-  if (EXCLUSIVE.has(itemKey(kind, id))) return "owner";
+  if (itemInfo(kind, id).exclusive) return "owner";
   if (id.startsWith("xm_")) return "xmas";
   if (id.startsWith("hk_")) return "hk";
   if (id.startsWith("mn_")) return "mn";

@@ -13,6 +13,7 @@ import { GlomeIcon, PlusTag } from "@/components/horizon/cosmetics";
 import { ItemPreview, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
+import { useShopVersion } from "@/lib/horizon/shop-rows";
 import { catalog, collectionOf, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 import { PlusBadgeIcon, plusTierFor, SHOP_BADGES, shopBadgeOnSale, type ShopBadgeShelf } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
@@ -48,6 +49,7 @@ function ShopPage() {
   const { uid, me, isOwner } = useHorizon();
   const wallet = useWallet(uid);
   const owned = useOwnedItems(uid);
+  useShopVersion();
   const qc = useQueryClient();
   const equip = useEquip();
   const [tab, setTab] = useState<Tab>("deco");
@@ -100,7 +102,7 @@ function ShopPage() {
               <p className="mb-4 text-sm text-muted-foreground">Premium {KIND_LABEL[tab].toLowerCase()}s. Free ones live in Settings.</p>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
                 {catalog(tab)
-                  .filter((it) => itemInfo(tab, it.id).price > 0 && !isLimited(tab, it.id))
+                  .filter((it) => { const i = itemInfo(tab, it.id); return i.price > 0 && !i.hidden && !isLimited(tab, it.id); })
                   .map((it) => {
                     const info = itemInfo(tab, it.id);
                     const has = isOwner || owned.data?.includes(itemKey(tab, it.id));
@@ -170,6 +172,7 @@ function ChristmasShelf({ kind, onBuy }: { kind: ItemKind; onBuy: (kind: ItemKin
   const { uid, me, isOwner } = useHorizon();
   const owned = useOwnedItems(uid);
   const equip = useEquip();
+  useShopVersion();
   const items = catalog(kind).filter((it) => collectionOf(kind, it.id) === "xmas");
   if (!items.length) return null;
   const onSale = limitedOnSale();
@@ -222,7 +225,7 @@ function ChristmasShelf({ kind, onBuy }: { kind: ItemKind; onBuy: (kind: ItemKin
                 <Button size="sm" onClick={() => equip(kind, it.id)}>
                   Equip
                 </Button>
-              ) : onSale ? (
+              ) : onSale && !info.hidden ? (
                 <Button size="sm" variant="sun" onClick={() => onBuy(kind, it.id)}>
                   Buy
                 </Button>

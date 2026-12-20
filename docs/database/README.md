@@ -80,3 +80,8 @@ it adds indexes so searching stays fast once servers have lots of messages. Safe
 Server settings > Emojis (50 slots, 100 at Boost Level 1, 150 at Level 2, 300 at Level 3). Members use them
 in messages by typing `:name:` or with the 😀 button, and react to messages with any emoji. Until it is run,
 the Emojis tab says "almost ready" and reacting shows a short note. Safe to run more than once.
+
+`admin_decoration_tools.sql` switches on the rest of Admin > Decorations: the shop editor (price, rarity,
+on sale or not, owner exclusive), seeing what a member owns, taking items away, and resetting what someone
+is wearing. It also makes buying and gifting refuse items that are off sale. Giving items works without it.
+Safe to run more than once.
