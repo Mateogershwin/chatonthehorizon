@@ -8,6 +8,8 @@ import {
   mentionsUser,
   parseMentions,
   serverBadgeCount,
+  titleWithCount,
+  totalUnreadCount,
   splitMentions,
 } from "./mentions";
 
@@ -102,5 +104,24 @@ describe("server badge count", () => {
   });
   it("treats older saved mention-only counts as messages too", () => {
     expect(serverBadgeCount({ "channel:x": { count: 2, serverId: "s3" } }, "s3", "all")).toBe(2);
+  });
+});
+
+describe("tab title count", () => {
+  it("adds, replaces and removes the count", () => {
+    expect(titleWithCount("Horizon", 1)).toBe("(1) Horizon");
+    expect(titleWithCount("(1) Horizon", 3)).toBe("(3) Horizon");
+    expect(titleWithCount("(3) Horizon", 0)).toBe("Horizon");
+    expect(titleWithCount("Horizon", 150)).toBe("(99+) Horizon");
+    expect(titleWithCount("(99+) Horizon", 2)).toBe("(2) Horizon");
+  });
+  it("totals DMs and servers by their notification choice", () => {
+    const map = {
+      "conversation:d": { count: 0, messages: 2, serverId: null },
+      "channel:a": { count: 1, messages: 4, serverId: "all" },
+      "channel:b": { count: 1, messages: 5, serverId: "mentions" },
+      "channel:c": { count: 2, messages: 2, serverId: "none" },
+    };
+    expect(totalUnreadCount(map, (id) => id as "all" | "mentions" | "none")).toBe(7);
   });
 });
