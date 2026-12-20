@@ -1,0 +1,638 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import {
+  Headphones,
+  HeadphoneOff,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Video,
+  VideoOff,
+  Volume2,
+} from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
+import { PeerLink, type SignalPayload } from "@/lib/horizon/rtc";
+import { CAMERA, getCallMedia, mediaError } from "@/lib/horizon/call-media";
+import { useHorizon } from "./app-context";
+
+/**
+ * Voice channels in servers.
+ *
+ * Everyone in a voice channel connects directly to everyone else (a "mesh"),
+ * using the same WebRTC links as DM calls. Supabase Realtime carries the
+ * connection messages, and a per-server presence list shows who is in which
+ * voice channel. No database tables are involved: when someone closes the
+ * tab, presence drops them automatically.
+ */
+
+/** A mesh gets heavy past this many people, so channels are capped. */
+export const VOICE_LIMIT = 8;
+
+export interface VoiceMember {
+  channelId: string;
+  muted: boolean;
+  deafened: boolean;
+  cam: boolean;
+}
+/** userId -> where they are, for one server. */
+export type VoiceRoster = Record<string, VoiceMember>;
+
+export interface VoiceTarget {
+  serverId: string;
+  channelId: string;
+  name: string;
+}
+
+interface VoiceCtx {
+  current: VoiceTarget | null;
+  joining: boolean;
+  muted: boolean;
+  deafened: boolean;
+  camOn: boolean;
+  /** Your own microphone (and camera) stream while connected. */
+  local: MediaStream | null;
+  /** Other people's streams, by user id. */
+  remote: Record<string, MediaStream>;
+  rosters: Record<string, VoiceRoster>;
+  join: (target: VoiceTarget) => Promise<void>;
+  leave: () => void;
+  toggleMute: () => void;
+  toggleDeafen: () => void;
+  toggleCam: () => Promise<void>;
+  /** Start listening to a server's voice roster; returns a stop function. */
+  watchServer: (serverId: string) => () => void;
+}
+
+const Ctx = createContext<VoiceCtx | null>(null);
+
+export function useVoice() {
+  const c = useContext(Ctx);
+  if (!c) throw new Error("useVoice must be used inside VoiceProvider");
+  return c;
+}
+
+/** Live list of who is in each voice channel of a server. */
+export function useVoiceRoster(serverId: string): VoiceRoster {
+  const { watchServer, rosters } = useVoice();
+  useEffect(() => watchServer(serverId), [serverId, watchServer]);
+  return rosters[serverId] ?? {};
+}
+
+/** Pure helper: people in one voice channel, in a stable order. */
+export function membersIn(roster: VoiceRoster, channelId: string): [string, VoiceMember][] {
+  return Object.entries(roster)
+    .filter(([, m]) => m.channelId === channelId)
+    .sort(([a], [b]) => a.localeCompare(b));
+}
+
+/** Pure helper: read a Realtime presence state into a roster. */
+export function parseRoster(state: Record<string, Partial<VoiceMember>[]>): VoiceRoster {
+  const out: VoiceRoster = {};
+  for (const [id, metas] of Object.entries(state)) {
+    const m = metas[metas.length - 1];
+    if (!m?.channelId) continue;
+    out[id] = { channelId: m.channelId, muted: !!m.muted, deafened: !!m.deafened, cam: !!m.cam };
+  }
+  return out;
+}
+
+export function VoiceProvider({ children }: { children: ReactNode }) {
+  const { uid } = useHorizon();
+  const [current, setCurrent] = useState<VoiceTarget | null>(null);
+  const [joining, setJoining] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [deafened, setDeafened] = useState(false);
+  const [camOn, setCamOn] = useState(false);
+  const [local, setLocal] = useState<MediaStream | null>(null);
+  const [rosters, setRosters] = useState<Record<string, VoiceRoster>>({});
+  const [remote, setRemote] = useState<Record<string, MediaStream>>({});
+
+  const currentRef = useRef<VoiceTarget | null>(null);
+  const metaRef = useRef<VoiceMember | null>(null);
+  const rosterChans = useRef(
+    new Map<string, { ch: RealtimeChannel; refs: number; ready: boolean }>(),
+  );
+  const rosterRef = useRef<Record<string, VoiceRoster>>({});
+  const signalRef = useRef<RealtimeChannel | null>(null);
+  const peersRef = useRef(new Map<string, PeerLink>());
+  const localRef = useRef<MediaStream | null>(null);
+  const muteBeforeDeafen = useRef(false);
+  const camRef = useRef<MediaStreamTrack | null>(null);
+  const camBusyRef = useRef(false);
+  const joiningRef = useRef(false);
+  rosterRef.current = rosters;
+
+  const pushMeta = useCallback((serverId: string) => {
+    const entry = rosterChans.current.get(serverId);
+    if (!entry?.ready) return;
+    if (metaRef.current && currentRef.current?.serverId === serverId)
+      void entry.ch.track(metaRef.current);
+    else void entry.ch.untrack();
+  }, []);
+
+  const watchServer = useCallback(
+    (serverId: string) => {
+      let entry = rosterChans.current.get(serverId);
+      if (!entry) {
+        const ch = supabase.channel(`voice-roster:${serverId}`, {
+          config: { presence: { key: uid } },
+        });
+        const created = { ch, refs: 0, ready: false };
+        entry = created;
+        rosterChans.current.set(serverId, created);
+        ch.on("presence", { event: "sync" }, () => {
+          const roster = parseRoster(ch.presenceState<Partial<VoiceMember>>());
+          setRosters((r) => ({ ...r, [serverId]: roster }));
+        });
+        ch.subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            created.ready = true;
+            pushMeta(serverId);
+          }
+        });
+      }
+      entry.refs += 1;
+      const held = entry;
+      return () => {
+        held.refs -= 1;
+        if (held.refs > 0 || rosterChans.current.get(serverId) !== held) return;
+        rosterChans.current.delete(serverId);
+        void supabase.removeChannel(held.ch);
+        setRosters((r) => {
+          const { [serverId]: _gone, ...rest } = r;
+          return rest;
+        });
+      };
+    },
+    [uid, pushMeta],
+  );
+
+  const releaseRef = useRef<(() => void) | null>(null);
+
+  const leave = useCallback(() => {
+    const was = currentRef.current;
+    currentRef.current = null;
+    metaRef.current = null;
+    for (const p of peersRef.current.values()) p.close();
+    peersRef.current.clear();
+    if (signalRef.current) void supabase.removeChannel(signalRef.current);
+    signalRef.current = null;
+    localRef.current?.getTracks().forEach((t) => t.stop());
+    camRef.current?.stop();
+    camRef.current = null;
+    localRef.current = null;
+    setLocal(null);
+    setCamOn(false);
+    if (was) pushMeta(was.serverId);
+    releaseRef.current?.();
+    releaseRef.current = null;
+    setRemote({});
+    setMuted(false);
+    setDeafened(false);
+    setCurrent(null);
+  }, [pushMeta]);
+
+  const ensurePeer = useCallback(
+    (peerId: string) => {
+      let p = peersRef.current.get(peerId);
+      if (p) return p;
+      const ch = signalRef.current;
+      const local = localRef.current;
+      if (!ch || !local) return null;
+      p = new PeerLink(
+        uid,
+        peerId,
+        ch,
+        local,
+        (s) => setRemote((r) => ({ ...r, [peerId]: s })),
+        (state) => {
+          if (state === "failed")
+            toast.error(
+              "Voice couldn't connect to someone on this network. Try another Wi-Fi or mobile data.",
+            );
+        },
+      );
+      peersRef.current.set(peerId, p);
+      return p;
+    },
+    [uid],
+  );
+
+  const join = useCallback(
+    async (target: VoiceTarget) => {
+      if (joiningRef.current || currentRef.current?.channelId === target.channelId) return;
+      const inRoom = membersIn(rosterRef.current[target.serverId] ?? {}, target.channelId).filter(
+        ([id]) => id !== uid,
+      );
+      if (inRoom.length >= VOICE_LIMIT) {
+        toast.error(`This voice channel is full (${VOICE_LIMIT} people max).`);
+        return;
+      }
+      joiningRef.current = true;
+      setJoining(true);
+      try {
+        const { stream } = await getCallMedia(false);
+        if (currentRef.current) leave();
+        localRef.current = stream;
+        setLocal(stream);
+        metaRef.current = {
+          channelId: target.channelId,
+          muted: false,
+          deafened: false,
+          cam: false,
+        };
+        currentRef.current = target;
+        setCurrent(target);
+        releaseRef.current = watchServer(target.serverId);
+        pushMeta(target.serverId);
+
+        const ch = supabase.channel(`voice:${target.channelId}`, {
+          config: { presence: { key: uid }, broadcast: { self: false } },
+        });
+        signalRef.current = ch;
+        ch.on("broadcast", { event: "signal" }, ({ payload }) => {
+          const p = payload as SignalPayload;
+          if (p.to !== uid || p.from === uid) return;
+          void ensurePeer(p.from)?.handle(p);
+        });
+        ch.on("presence", { event: "sync" }, () => {
+          const ids = Object.keys(ch.presenceState()).filter((id) => id !== uid);
+          // The person with the "smaller" id starts each connection, so pairs never both dial.
+          for (const id of ids) if (uid < id) ensurePeer(id);
+          for (const [id, p] of peersRef.current) {
+            if (ids.includes(id)) continue;
+            p.close();
+            peersRef.current.delete(id);
+            setRemote((r) => {
+              const { [id]: _gone, ...rest } = r;
+              return rest;
+            });
+          }
+        });
+        ch.subscribe(async (status) => {
+          if (status === "SUBSCRIBED") await ch.track({ at: Date.now() });
+          if ((status === "CHANNEL_ERROR" || status === "TIMED_OUT") && signalRef.current === ch) {
+            toast.error("Couldn't connect to voice. Check your connection and try again.");
+            leave();
+          }
+        });
+      } catch (error) {
+        toast.error(mediaError(error, "microphone"));
+      } finally {
+        joiningRef.current = false;
+        setJoining(false);
+      }
+    },
+    [uid, leave, watchServer, pushMeta, ensurePeer],
+  );
+
+  const setMic = useCallback((on: boolean) => {
+    localRef.current?.getAudioTracks().forEach((t) => (t.enabled = on));
+  }, []);
+
+  const updateMeta = useCallback(
+    (patch: Partial<VoiceMember>) => {
+      if (!metaRef.current || !currentRef.current) return;
+      metaRef.current = { ...metaRef.current, ...patch };
+      pushMeta(currentRef.current.serverId);
+    },
+    [pushMeta],
+  );
+
+  const toggleMute = useCallback(() => {
+    if (deafened) return;
+    const next = !muted;
+    setMic(!next);
+    setMuted(next);
+    updateMeta({ muted: next });
+  }, [muted, deafened, setMic, updateMeta]);
+
+  const toggleDeafen = useCallback(() => {
+    const next = !deafened;
+    if (next) muteBeforeDeafen.current = muted;
+    const nextMuted = next || muteBeforeDeafen.current;
+    setMic(!nextMuted);
+    setDeafened(next);
+    setMuted(nextMuted);
+    updateMeta({ muted: nextMuted, deafened: next });
+  }, [deafened, muted, setMic, updateMeta]);
+
+  const toggleCam = useCallback(async () => {
+    const stream = localRef.current;
+    if (!stream || camBusyRef.current) return;
+    camBusyRef.current = true;
+    try {
+      if (camRef.current) {
+        const t = camRef.current;
+        camRef.current = null;
+        for (const p of peersRef.current.values()) await p.setVideo(null, stream);
+        t.stop();
+        stream.removeTrack(t);
+        setCamOn(false);
+        updateMeta({ cam: false });
+      } else {
+        const cam = await navigator.mediaDevices.getUserMedia({ audio: false, video: CAMERA });
+        const t = cam.getVideoTracks()[0];
+        if (!t || localRef.current !== stream) {
+          cam.getTracks().forEach((x) => x.stop());
+          return;
+        }
+        stream.addTrack(t);
+        camRef.current = t;
+        for (const p of peersRef.current.values()) await p.setVideo(t, stream);
+        setCamOn(true);
+        updateMeta({ cam: true });
+      }
+    } catch (error) {
+      toast.error(mediaError(error, "camera"));
+    } finally {
+      camBusyRef.current = false;
+    }
+  }, [updateMeta]);
+
+  useEffect(
+    () => () => {
+      leave();
+      for (const { ch } of rosterChans.current.values()) void supabase.removeChannel(ch);
+      rosterChans.current.clear();
+    },
+    [leave],
+  );
+
+  return (
+    <Ctx.Provider
+      value={{
+        current,
+        joining,
+        muted,
+        deafened,
+        camOn,
+        local,
+        remote,
+        rosters,
+        join,
+        leave,
+        toggleMute,
+        toggleDeafen,
+        toggleCam,
+        watchServer,
+      }}
+    >
+      {children}
+      {Object.entries(remote).map(([id, stream]) => (
+        <RemoteAudio key={id} stream={stream} muted={deafened} />
+      ))}
+    </Ctx.Provider>
+  );
+}
+
+function RemoteAudio({ stream, muted }: { stream: MediaStream; muted: boolean }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream;
+    void ref.current?.play().catch(() => {});
+  }, [stream]);
+  return <audio ref={ref} autoPlay playsInline muted={muted} className="hidden" />;
+}
+
+/** Small "Voice connected" panel shown above the user bar while in a voice channel. */
+export function VoiceStatusBar() {
+  const voice = useContext(Ctx);
+  if (!voice?.current) return null;
+  const { current, muted, deafened, camOn, toggleMute, toggleDeafen, toggleCam, leave } = voice;
+  const btn =
+    "rounded-lg p-1.5 text-muted-foreground transition hover:bg-accent hover:text-foreground";
+  return (
+    <div className="mx-2 mt-2 flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-2">
+      <Volume2 className="h-4 w-4 flex-none text-emerald-400" />
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="text-xs font-bold text-emerald-400">Voice connected</div>
+        <div className="truncate text-xs text-muted-foreground">{current.name}</div>
+      </div>
+      <button
+        className={cn(btn, muted && "text-destructive")}
+        onClick={toggleMute}
+        disabled={deafened}
+        title={muted ? "Unmute" : "Mute"}
+        aria-label={muted ? "Unmute" : "Mute"}
+      >
+        {muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+      </button>
+      <button
+        className={cn(btn, deafened && "text-destructive")}
+        onClick={toggleDeafen}
+        title={deafened ? "Undeafen" : "Deafen"}
+        aria-label={deafened ? "Undeafen" : "Deafen"}
+      >
+        {deafened ? <HeadphoneOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}
+      </button>
+      <button
+        className={cn(btn, camOn && "text-emerald-400")}
+        onClick={() => void toggleCam()}
+        title={camOn ? "Turn camera off" : "Turn camera on"}
+        aria-label={camOn ? "Turn camera off" : "Turn camera on"}
+      >
+        {camOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
+      </button>
+      <button
+        className={cn(btn, "hover:text-destructive")}
+        onClick={leave}
+        title="Leave voice"
+        aria-label="Leave voice"
+      >
+        <PhoneOff className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+function StreamVideo({ stream, mirror }: { stream: MediaStream; mirror?: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream;
+    void ref.current?.play().catch(() => {});
+  }, [stream]);
+  // Sound plays through the hidden audio elements, so the video itself stays muted.
+  return (
+    <video
+      ref={ref}
+      autoPlay
+      playsInline
+      muted
+      className={cn("absolute inset-0 h-full w-full object-cover", mirror && "-scale-x-100")}
+    />
+  );
+}
+
+export interface VoiceRoomPerson {
+  id: string;
+  name: string;
+  avatar: ReactNode;
+}
+
+/**
+ * The main panel for a voice channel: one tile per person in it, showing their
+ * camera when it's on and their picture when it's off.
+ */
+export function VoiceRoom({
+  target,
+  people,
+}: {
+  target: VoiceTarget;
+  /** Looks up a person's name and picture. */
+  people: (id: string) => VoiceRoomPerson;
+}) {
+  const { uid } = useHorizon();
+  const voice = useVoice();
+  const roster = useVoiceRoster(target.serverId);
+  const joined = voice.current?.channelId === target.channelId;
+  const inRoom = membersIn(roster, target.channelId);
+  // Show yourself straight away after joining, before presence catches up.
+  if (joined && !inRoom.some(([id]) => id === uid)) {
+    inRoom.unshift([
+      uid,
+      {
+        channelId: target.channelId,
+        muted: voice.muted,
+        deafened: voice.deafened,
+        cam: voice.camOn,
+      },
+    ]);
+  }
+  const full = !joined && inRoom.length >= VOICE_LIMIT;
+  const cols =
+    inRoom.length <= 1
+      ? "grid-cols-1"
+      : inRoom.length <= 4
+        ? "sm:grid-cols-2"
+        : "sm:grid-cols-2 lg:grid-cols-3";
+  const btn = "grid h-12 w-12 place-items-center rounded-full transition";
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        {inRoom.length === 0 ? (
+          <div className="grid h-full place-items-center text-center text-muted-foreground">
+            <div>
+              <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-sunk">
+                <Volume2 className="h-8 w-8" />
+              </div>
+              <p className="mt-3 text-lg font-bold text-foreground">Nobody's here yet</p>
+              <p className="text-sm">Join to start talking. Turn your camera on to be seen.</p>
+            </div>
+          </div>
+        ) : (
+          <div className={cn("mx-auto grid max-w-5xl grid-cols-1 gap-3", cols)}>
+            {inRoom.map(([id, m]) => {
+              const me = id === uid;
+              const stream = me
+                ? voice.camOn
+                  ? voice.local
+                  : null
+                : m.cam
+                  ? voice.remote[id]
+                  : null;
+              const camOn = me ? voice.camOn : m.cam;
+              const person = people(id);
+              return (
+                <div
+                  key={id}
+                  className="relative aspect-video overflow-hidden rounded-2xl border border-border bg-sunk"
+                >
+                  {camOn && stream ? (
+                    <StreamVideo stream={stream} mirror={me} />
+                  ) : (
+                    <div className="grid h-full place-items-center">{person.avatar}</div>
+                  )}
+                  <div className="absolute bottom-2 left-2 flex max-w-[80%] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-xs font-semibold text-white">
+                    <span className="truncate">{me ? `${person.name} (you)` : person.name}</span>
+                    {m.deafened ? (
+                      <HeadphoneOff
+                        className="h-3.5 w-3.5 flex-none text-red-400"
+                        aria-label="Deafened"
+                      />
+                    ) : (
+                      m.muted && (
+                        <MicOff className="h-3.5 w-3.5 flex-none text-red-400" aria-label="Muted" />
+                      )
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <div className="flex items-center justify-center gap-3 border-t border-border p-3">
+        {joined ? (
+          <>
+            <button
+              className={cn(
+                btn,
+                voice.muted ? "bg-destructive text-white" : "bg-sunk hover:bg-accent",
+              )}
+              onClick={voice.toggleMute}
+              disabled={voice.deafened}
+              title={voice.muted ? "Unmute" : "Mute"}
+              aria-label={voice.muted ? "Unmute" : "Mute"}
+            >
+              {voice.muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+            </button>
+            <button
+              className={cn(
+                btn,
+                voice.camOn ? "bg-emerald-600 text-white" : "bg-sunk hover:bg-accent",
+              )}
+              onClick={() => void voice.toggleCam()}
+              title={voice.camOn ? "Turn camera off" : "Turn camera on"}
+              aria-label={voice.camOn ? "Turn camera off" : "Turn camera on"}
+            >
+              {voice.camOn ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}
+            </button>
+            <button
+              className={cn(
+                btn,
+                voice.deafened ? "bg-destructive text-white" : "bg-sunk hover:bg-accent",
+              )}
+              onClick={voice.toggleDeafen}
+              title={voice.deafened ? "Undeafen" : "Deafen"}
+              aria-label={voice.deafened ? "Undeafen" : "Deafen"}
+            >
+              {voice.deafened ? (
+                <HeadphoneOff className="h-5 w-5" />
+              ) : (
+                <Headphones className="h-5 w-5" />
+              )}
+            </button>
+            <button
+              className={cn(btn, "bg-destructive text-white hover:brightness-110")}
+              onClick={voice.leave}
+              title="Leave voice"
+              aria-label="Leave voice"
+            >
+              <PhoneOff className="h-5 w-5" />
+            </button>
+          </>
+        ) : (
+          <button
+            className="rounded-full bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-60"
+            onClick={() => void voice.join(target)}
+            disabled={full || voice.joining}
+          >
+            {full ? `Full (${VOICE_LIMIT} people max)` : voice.joining ? "Joining…" : "Join voice"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

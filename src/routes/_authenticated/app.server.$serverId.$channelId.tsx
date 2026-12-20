@@ -1,9 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Hash } from "lucide-react";
+import { Hash, Volume2 } from "lucide-react";
 import { MainPanel, TopBar } from "@/components/horizon/shell";
 import { ChatView, MemberList } from "@/components/horizon/chat-view";
 import { useHorizon } from "@/components/horizon/app-context";
 import { serverHasPermission, useServer } from "@/lib/horizon/data";
+import { useCustomBots } from "@/lib/custom-bots";
+import { ForumView } from "@/components/horizon/forum-view";
+import { VoiceRoom } from "@/components/horizon/voice-channels";
+import { Avatar } from "@/components/horizon/cosmetics";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId/$channelId")({
   head: () => ({ meta: [
@@ -20,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/app/server/$serverId/$chan
 const TOPICS: Record<string, string> = {
   general: "Hang out and chat about anything",
   showcase: "Show off your profile setups",
-  artwork: "Share your art — standout artists earn the Artist badge",
+  artwork: "Share your art with the Horizon community",
   "bug-reports": "Found a bug? Report it here to earn the Bug Hunter badge",
 };
 
@@ -28,6 +32,7 @@ function ChannelPage() {
   const { serverId, channelId } = Route.useParams();
   const { uid } = useHorizon();
   const server = useServer(serverId);
+  const customBots = useCustomBots(serverId);
   const data = server.data;
   const channel = data?.channels.find((c) => c.id === channelId);
   const s = data?.server;
@@ -35,6 +40,37 @@ function ChannelPage() {
   return (
     <>
       <MainPanel>
+        {channel?.kind === "voice" && s ? (
+          <>
+            <TopBar>
+              <Volume2 className="h-5 w-5 text-muted-foreground" />
+              <span className="font-display font-bold">{channel.name}</span>
+            </TopBar>
+            <VoiceRoom
+              key={channelId}
+              target={{ serverId, channelId, name: `${channel.name} / ${s.name}` }}
+              people={(id) => {
+                const user = data?.members.find((u) => u.id === id);
+                return {
+                  id,
+                  name: user?.display_name ?? "Someone",
+                  avatar: user ? <Avatar user={user} size={72} /> : <span className="h-[72px] w-[72px] rounded-full bg-panel" />,
+                };
+              }}
+            />
+          </>
+        ) : channel?.kind === "forum" ? (
+          <ForumView
+            key={channelId}
+            channel={channel}
+            canModerate={data ? serverHasPermission(data, uid, "manage_messages") : false}
+            serverRoles={data?.roles ?? []}
+            roleAssignments={data?.assignments ?? []}
+            customBots={customBots.data?.bots ?? []}
+            members={data?.members ?? []}
+            serverOwnerId={s?.owner_id ?? null}
+          />
+        ) : <>
         <TopBar>
           <Hash className="h-5 w-5 text-muted-foreground" />
           <span className="font-display font-bold">{channel?.name ?? "…"}</span>
@@ -50,6 +86,9 @@ function ChannelPage() {
             canModerate={data ? serverHasPermission(data, uid, "manage_messages") : false}
             serverRoles={data?.roles ?? []}
             roleAssignments={data?.assignments ?? []}
+            customBots={customBots.data?.bots ?? []}
+            members={data?.members ?? []}
+            serverOwnerId={s?.owner_id ?? null}
             empty={
               <div>
                 <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-sunk">
@@ -63,6 +102,7 @@ function ChannelPage() {
         ) : (
           <div className="m-auto text-muted-foreground">{server.isLoading ? "Loading…" : "Channel not found."}</div>
         )}
+        </>}
       </MainPanel>
       {server.data && <MemberList members={server.data.members} ownerId={s?.owner_id ?? null} serverRoles={server.data.roles} roleAssignments={server.data.assignments} />}
     </>

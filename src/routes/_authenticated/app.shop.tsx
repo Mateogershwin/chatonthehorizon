@@ -13,7 +13,7 @@ import { GlomeIcon, PlusTag } from "@/components/horizon/cosmetics";
 import { ItemPreview, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
-import { catalog, itemInfo, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
+import { catalog, collectionOf, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 import { PlusBadgeIcon, plusTierFor } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 
@@ -88,16 +88,17 @@ function ShopPage() {
         <div className="flex-1 overflow-y-auto p-4 md:p-6">
           {isOwner && tab !== "gifts" && (
             <div className="mb-5 rounded-2xl border border-badge-owner/40 bg-sunk p-3 text-sm">
-              👑 <b>Owner perk:</b> every item in the shop is free for you — just hit Equip.
+              Every item in the shop is free for you — just hit Equip.
             </div>
           )}
           {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
 
             <>
+              <ChristmasShelf kind={tab} onBuy={buy} />
               <p className="mb-4 text-sm text-muted-foreground">Premium {KIND_LABEL[tab].toLowerCase()}s. Free ones live in Settings.</p>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
                 {catalog(tab)
-                  .filter((it) => itemInfo(tab, it.id).price > 0)
+                  .filter((it) => itemInfo(tab, it.id).price > 0 && !isLimited(tab, it.id))
                   .map((it) => {
                     const info = itemInfo(tab, it.id);
                     const has = isOwner || owned.data?.includes(itemKey(tab, it.id));
@@ -161,6 +162,80 @@ function ShopPage() {
   );
 }
 
+/** Limited Christmas items: sold until XMAS_ENDS, then only owners keep them. */
+function ChristmasShelf({ kind, onBuy }: { kind: ItemKind; onBuy: (kind: ItemKind, id: string) => void }) {
+  const { uid, me, isOwner } = useHorizon();
+  const owned = useOwnedItems(uid);
+  const equip = useEquip();
+  const items = catalog(kind).filter((it) => collectionOf(kind, it.id) === "xmas");
+  if (!items.length) return null;
+  const onSale = limitedOnSale();
+  const daysLeft = Math.max(0, Math.ceil((XMAS_ENDS.getTime() - Date.now()) / 86_400_000));
+  const endLabel = new Date(XMAS_ENDS.getTime() - 1).toLocaleDateString(undefined, { day: "numeric", month: "long" });
+  return (
+    <section className="hz-xmas-shelf mb-6 rounded-2xl border border-[#d0142c]/40 p-4">
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="font-display text-lg font-extrabold">🎄 Christmas collection</h2>
+        <span className="rounded-full bg-[#d0142c] px-2 py-0.5 text-[10px] font-extrabold tracking-widest text-white">LIMITED</span>
+        <span className="text-sm text-muted-foreground">
+          {onSale
+            ? `Leaves the shop after ${endLabel}${daysLeft <= 14 ? ` · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left` : ""}. Anything you buy is yours to keep.`
+            : "Sold out for this year. If you got one, it's yours to keep."}
+        </span>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+        {items.map((it) => {
+          const info = itemInfo(kind, it.id);
+          const has = isOwner || owned.data?.includes(itemKey(kind, it.id));
+          const equipped = me[KIND_COLUMN[kind]] === it.id;
+          return (
+            <div key={it.id} className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-sunk p-4 text-center">
+              <span className={cn("text-[10px] font-extrabold tracking-widest", RARITY_CLASS[info.rarity])}>
+                {info.rarity.toUpperCase()} · LIMITED
+              </span>
+              <div className="flex min-h-[72px] w-full items-center justify-center">
+                <ItemPreview kind={kind} id={it.id} user={me} />
+              </div>
+              <b className="text-sm">{it.name}</b>
+              <span className="flex items-center gap-1 text-sm font-bold text-sun">
+                {isOwner ? (
+                  <>
+                    <s className="text-muted-foreground">
+                      <GlomeIcon /> {info.price}
+                    </s>{" "}
+                    FREE
+                  </>
+                ) : (
+                  <>
+                    <GlomeIcon /> {info.price}
+                  </>
+                )}
+              </span>
+              {equipped ? (
+                <Button size="sm" variant="panel" onClick={() => equip(kind, null)}>
+                  Unequip
+                </Button>
+              ) : has ? (
+                <Button size="sm" onClick={() => equip(kind, it.id)}>
+                  Equip
+                </Button>
+              ) : onSale ? (
+                <Button size="sm" variant="sun" onClick={() => onBuy(kind, it.id)}>
+                  Buy
+                </Button>
+              ) : (
+                <Button size="sm" variant="panel" disabled>
+                  Sold out
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function PlusTab({ onGift }: { onGift: () => void }) {
   const { uid, me, isOwner } = useHorizon();
   const qc = useQueryClient();
@@ -197,7 +272,7 @@ function PlusTab({ onGift }: { onGift: () => void }) {
       <div className="mt-6 flex flex-wrap gap-2">
         {isOwner || (active && !plus?.expires_at) ? (
           <Button variant="panel" disabled>
-            You have HorizonPLUS forever{isOwner ? " (owner)" : ""}
+            You have HorizonPLUS forever
           </Button>
         ) : (
           <>
@@ -249,7 +324,7 @@ function GiftDialog({ gift, onClose }: { gift: { item: string; label: string; pr
           </DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          Cost: <GlomeIcon /> {gift?.price} {isOwner && "(free for you as owner)"}
+          Cost: <GlomeIcon /> {gift?.price} {isOwner && "(free for you)"}
         </p>
         {list.length > 0 && (
           <div className="flex flex-wrap gap-2">

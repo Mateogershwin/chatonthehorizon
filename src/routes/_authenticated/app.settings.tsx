@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, LogOut, Settings } from "lucide-react";
 import { toast } from "sonner";
@@ -17,6 +17,9 @@ import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HU
 import { canUseItem, catalog, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
+import { ThemePicker } from "@/components/horizon/theme-picker";
+import { AvatarCropDialog } from "@/components/horizon/avatar-crop-dialog";
+import { enableDesktopMentionNotifications } from "@/components/horizon/mention-pings";
 
 export const Route = createFileRoute("/_authenticated/app/settings")({
   head: () => ({ meta: [
@@ -30,7 +33,7 @@ export const Route = createFileRoute("/_authenticated/app/settings")({
   component: SettingsPage,
 });
 
-type Tab = "profile" | ItemKind | "badges" | "account";
+type Tab = "profile" | ItemKind | "badges" | "theme" | "account";
 
 const TABS: [Tab, string][] = [
   ["profile", "Profile"],
@@ -41,6 +44,7 @@ const TABS: [Tab, string][] = [
   ["mat", "Materials"],
   ["name", "Name Styles"],
   ["badges", "Badges"],
+  ["theme", "Theme"],
   ["account", "Account"],
 ];
 
@@ -101,7 +105,7 @@ function SettingsPage() {
             {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
               <>
                 <p className="mb-4 text-sm text-muted-foreground">
-                  {isOwner ? "👑 Everything is unlocked for you as the owner." : "Locked items can be bought in the Glome Shop."}
+                  {isOwner ? "Everything is unlocked for you." : "Locked items can be bought in the Glome Shop."}
                 </p>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2.5">
                   <ItemTile kind={tab} id={null} name="None" user={me} owned={[]} selected={!me[KIND_COLUMN[tab]]} onClick={() => pick(tab, null)} />
@@ -139,6 +143,7 @@ function SettingsPage() {
               </div>
               </div>
             )}
+            {tab === "theme" && <ThemePicker uid={uid} />}
             {tab === "account" && <AccountTab />}
           </div>
           <div className="xl:sticky xl:top-0 xl:self-start">
@@ -195,6 +200,16 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
     }
   }
 
+  const [cropFile, setCropFile] = useState<File | null>(null);
+
+  /** Still pictures go through the crop screen first; GIFs upload as-is so they keep moving. */
+  function pickAvatar(file?: File) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { toast.error("Please choose an image file"); return; }
+    if (file.type === "image/gif") { void upload("avatar", file); return; }
+    setCropFile(file);
+  }
+
   async function upload(kind: "avatar" | "banner", file?: File) {
     if (!file) return;
     setBusy(kind);
@@ -212,6 +227,11 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
 
   return (
     <div className="max-w-xl space-y-5">
+      <AvatarCropDialog
+        file={cropFile}
+        onCancel={() => setCropFile(null)}
+        onDone={(cropped) => { setCropFile(null); void upload("avatar", cropped); }}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-2xl bg-sunk p-4">
           <div className="text-sm font-bold">Profile picture</div>
@@ -220,7 +240,7 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
             <Button size="sm" asChild disabled={busy === "avatar"}>
               <label className="cursor-pointer">
                 <ImagePlus /> {busy === "avatar" ? "Uploading…" : "Upload"}
-                <input type="file" accept="image/*" className="hidden" onChange={(e) => upload("avatar", e.target.files?.[0])} />
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => { pickAvatar(e.target.files?.[0]); e.target.value = ""; }} />
               </label>
             </Button>
             {me.avatar_url && (
@@ -301,7 +321,7 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
 }
 
 function AccountTab() {
-  const { email, isOwner, isAdmin } = useHorizon();
+  const { email } = useHorizon();
   const qc = useQueryClient();
   const navigate = useNavigate();
   async function signOut() {
@@ -314,12 +334,43 @@ function AccountTab() {
     <div className="max-w-xl space-y-4">
       <div className="rounded-2xl bg-sunk p-4">
         <div className="text-xs font-bold tracking-wider text-muted-foreground">ACCOUNT</div>
-        <div className="mt-1 font-medium">{email ? (email.endsWith("@users.horizon.app") ? "Username account" : email) : "Guest — no account needed"}</div>
-        {(isOwner || isAdmin) && <div className="mt-2 text-sm text-badge-owner">{isOwner ? "👑 Owner account" : "🛡️ Admin account"}</div>}
+        <div className="mt-1 font-medium">{email ? (email.endsWith("@users.horizon.app") ? "Username account" : "Signed in") : "Guest — no account needed"}</div>
       </div>
+      <MentionNotifications />
       <Button variant="destructive" onClick={signOut}>
         <LogOut /> Sign out
       </Button>
+    </div>
+  );
+}
+
+function MentionNotifications() {
+  const { me } = useHorizon();
+  const [perm, setPerm] = useState<NotificationPermission | "unsupported">("default");
+  useEffect(() => setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission), []);
+  async function enable() {
+    const result = await enableDesktopMentionNotifications();
+    setPerm(result);
+    if (result === "granted") toast.success("Desktop notifications are on for @mentions");
+    else if (result === "denied") toast.error("Your browser blocked notifications. You can allow them in the site settings next to the address bar.");
+  }
+  return (
+    <div className="rounded-2xl bg-sunk p-4">
+      <div className="text-xs font-bold tracking-wider text-muted-foreground">MENTIONS</div>
+      <p className="mt-1 text-sm">
+        People can ping you by typing <span className="rounded bg-primary/15 px-1 font-semibold text-primary">@{me.username}</span>. You get a sound and a pop-up while Horizon is open.
+      </p>
+      <div className="mt-3">
+        {perm === "granted" ? (
+          <span className="text-sm text-muted-foreground">Desktop notifications are on, so you also get pinged when Horizon is in another tab.</span>
+        ) : perm === "denied" ? (
+          <span className="text-sm text-muted-foreground">Desktop notifications are blocked in this browser. Allow them in the site settings next to the address bar.</span>
+        ) : perm === "unsupported" ? (
+          <span className="text-sm text-muted-foreground">This browser doesn't support desktop notifications.</span>
+        ) : (
+          <Button size="sm" onClick={enable}>Turn on desktop notifications</Button>
+        )}
+      </div>
     </div>
   );
 }

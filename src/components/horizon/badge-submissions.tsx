@@ -12,7 +12,7 @@ import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage } from "@/lib/horizon/data";
 import { findBadge } from "@/lib/badges";
 
-type Kind = "bug" | "art";
+type Kind = "bug";
 export interface Submission {
   id: string;
   user_id: string;
@@ -65,7 +65,7 @@ export function EarnBadges() {
         {owned ? (
           <Button variant="panel" disabled>Earned ✓</Button>
         ) : (
-          <Button onClick={() => setOpen(kind)}>{kind === "bug" ? "Report a bug" : "Submit artwork"}</Button>
+          <Button onClick={() => setOpen(kind)}>Report a bug</Button>
         )}
       </div>
     );
@@ -76,7 +76,6 @@ export function EarnBadges() {
       <h3 className="font-bold">Earn badges</h3>
       <p className="text-sm text-muted-foreground">Badges can't be bought. Send something in and the Horizon team will check it.</p>
       {card("bug", "Find a real bug and explain how to make it happen.")}
-      {card("art", "Share original artwork you made for Horizon.")}
       {!!mine.data?.length && (
         <div className="space-y-1.5 pt-2">
           <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Your submissions</div>
@@ -147,7 +146,7 @@ function SubmitDialog({ kind, onClose }: { kind: Kind | null; onClose: () => voi
         ) : null}
         <div className="flex gap-2">
           <Button variant="panel" onClick={() => fileRef.current?.click()} disabled={busy}>
-            <ImagePlus /> {image ? "Change image" : kind === "art" ? "Attach artwork" : "Add screenshot"}
+            <ImagePlus /> {image ? "Change image" : "Add screenshot"}
           </Button>
           <Button className="ml-auto" onClick={submit} disabled={busy}>
             <Send /> Send
@@ -169,6 +168,7 @@ export function ReviewQueue() {
         .from("badge_submissions")
         .select("id, user_id, badge, title, details, image_url, status, created_at, author:profiles!badge_submissions_user_id_fkey(username, display_name)")
         .eq("status", "pending")
+        .eq("badge", "bug")
         .order("created_at", { ascending: true });
       if (error) throw error;
       return data ?? [];
@@ -186,7 +186,7 @@ export function ReviewQueue() {
   return (
     <section className="max-w-4xl">
       <h3 className="font-bold">Badge submissions</h3>
-      <p className="mt-1 text-sm text-muted-foreground">Approve a bug report or artwork to give its badge.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Approve a bug report to give the Bug Hunter badge.</p>
       <div className="mt-3 space-y-2">
         {!queue.data?.length && <p className="text-sm text-muted-foreground">Nothing waiting for review.</p>}
         {queue.data?.map((s) => {

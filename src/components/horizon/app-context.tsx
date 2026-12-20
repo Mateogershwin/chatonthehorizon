@@ -3,7 +3,9 @@ import { useLocation } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { useLiveLists, useMyProfile, useRoles, type HUser, type Presence } from "@/lib/horizon/data";
 import { SunLogo } from "./cosmetics";
-import { applyTheme, readTheme } from "@/lib/themes";
+import { useThemeSync } from "./theme-picker";
+import { loadCommunityCosmetics } from "@/lib/community-cosmetics";
+import { useMentionPings } from "./mention-pings";
 import type { RoleFlags } from "@/lib/roles";
 
 interface HorizonCtx {
@@ -38,9 +40,16 @@ export function HorizonProvider({ uid, email, children }: { uid: string; email: 
   const [sideOpen, setSideOpen] = useState(false);
   const location = useLocation();
   useLiveLists(uid);
+  useMentionPings(uid, profile.data?.username ?? "");
 
   useEffect(() => setSideOpen(false), [location.pathname]);
-  useEffect(() => applyTheme(readTheme()), []);
+  useThemeSync(uid);
+  // Approved community decorations and nameplates people can wear.
+  useEffect(() => {
+    void loadCommunityCosmetics();
+    const t = setInterval(() => void loadCommunityCosmetics(), 5 * 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     const ch = supabase.channel("horizon-online", { config: { presence: { key: uid } } });

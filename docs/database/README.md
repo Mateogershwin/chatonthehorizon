@@ -1,0 +1,26 @@
+# Database
+
+Horizon's live site (Vercel) now uses its own Supabase project, not Lovable Cloud.
+The Vercel environment variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,
+`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` point at it and take priority over `.env`.
+The URL variables must be the bare project address (`https://<id>.supabase.co`), with no `/rest/v1/` on the end.
+
+Database changes are run by hand in the Supabase dashboard's SQL Editor.
+
+`community_wear.sql` makes the database only accept approved community decorations and nameplates
+when someone wears one, and takes an item off everyone if it is later taken down.
+
+`app_themes.sql` lets each person's app theme (Settings > Theme) follow them to every device.
+Before it is run, themes are remembered on each device only.
+
+`custom_bots.sql` lets server owners (and anyone with Manage Bots) make their own bots with `!commands`
+and reply templates, from Server settings > Bots. Replies are plain text with placeholders such as `{user}`
+and `{pick:a|b}`; nothing users write is run as code. Safe to run more than once.
+
+`forum_channels.sql` switches on forum channels: a server channel where members start posts with a title
+and others reply inside each post. Until it is run, the FORUMS section can't create forums.
+Safe to run more than once.
+
+`more_glome_rewards.sql` adds more ways to earn Glomes on the Earn page: check-in streak bonuses, a daily
+Glome spin, daily quests, achievements, and three more surveys and videos. Every payout is checked in the
+database. Until it is run, those show as locked and the original rewards keep working. Safe to run more than once.

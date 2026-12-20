@@ -1,8 +1,8 @@
-import { BadgeCheck, Bug, Code2, Coins, Crown, Gem, Palette, ShieldCheck, Terminal } from "lucide-react";
+import { BadgeCheck, Bug, Code2, Coins, Crown, Gem, ShieldCheck, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
 import type { HUser } from "@/lib/horizon/data";
 
-export type BadgeId = "owner" | "coowner" | "devmode" | "bug" | "art" | "og" | "admin" | "dev" | "staff" | "plus" | "plus_admin" | "glome_master" | "glome_king" | "verified_blue" | "verified_gold";
+export type BadgeId = "owner" | "coowner" | "devmode" | "bug" | "og" | "admin" | "dev" | "staff" | "plus" | "plus_admin" | "glome_master" | "glome_king" | "verified_blue" | "verified_gold";
 
 export interface BadgeDef {
   id: BadgeId;
@@ -98,7 +98,6 @@ export const BADGES: BadgeDef[] = [
   { id: "dev", name: "Current Developer", description: "Builds Horizon's core engine.", colorClass: "text-badge-dev", icon: (c) => <Code2 className={c} /> },
   { id: "staff", name: "Staff Member", description: "Official Horizon team member and moderator.", colorClass: "text-badge-staff", icon: (c) => <BadgeCheck className={c} /> },
   { id: "bug", name: "Bug Hunter", description: "Found and reported bugs in Horizon.", colorClass: "text-badge-bug", icon: (c) => <Bug className={c} /> },
-  { id: "art", name: "Horizon Artist", description: "Submitted artwork to the community.", colorClass: "text-badge-art", icon: (c) => <Palette className={c} /> },
   { id: "og", name: "OG Early Adopter", description: "Signed up during Horizon's early days.", colorClass: "text-badge-og", icon: (c) => OgStar(c) },
   { id: "glome_king", name: "King of Glomes", description: "Held 3,000 Glomes at once.", colorClass: "text-badge-owner", icon: (c) => <Crown className={c} /> },
   { id: "glome_master", name: "Master of Glomes", description: "Held 1,000 Glomes at once.", colorClass: "text-sun", icon: (c) => <Coins className={c} /> },
@@ -130,6 +129,6 @@ export function badgeForUser(id: string, user: Pick<HUser, "user_badges">): Badg
 }
 
 /** Badges any admin can give or take away. */
-export const GRANTABLE_BADGES: BadgeId[] = ["dev", "staff", "bug", "art", "og", "plus", "verified_blue", "verified_gold"];
+export const GRANTABLE_BADGES: BadgeId[] = ["dev", "staff", "bug", "og", "plus", "verified_blue", "verified_gold"];
 /** Powers only the owner, co-owners and dev mode users can hand out. */
 export const POWER_BADGES: BadgeId[] = ["admin", "coowner", "devmode"];

@@ -1,7 +1,8 @@
 import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { MentionBadge } from "@/components/horizon/mention-badge";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Copy, Hash, LogOut, Plus, Rocket, Settings, Sparkles, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Hash, LogOut, MicOff, HeadphoneOff, MessagesSquare, Plus, Rocket, Settings, Sparkles, Trash2, Video, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -10,9 +11,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MainPanel, SideColumn, TopBar } from "@/components/horizon/shell";
-import { ServerIcon } from "@/components/horizon/cosmetics";
+import { Avatar, ServerIcon } from "@/components/horizon/cosmetics";
+import { membersIn, useVoice, useVoiceRoster, VOICE_LIMIT } from "@/components/horizon/voice-channels";
 import { useHorizon } from "@/components/horizon/app-context";
-import { BOOST_LEVELS, BOOST_PRICE, boostLevel, errMsg, serverHasPermission, uploadImage, useServer, useWallet } from "@/lib/horizon/data";
+import { BOOST_LEVELS, BOOST_PRICE, boostLevel, errMsg, serverHasPermission, uploadImage, useServer, useWallet, type ChannelKind, type ChannelRow, type HUser } from "@/lib/horizon/data";
+import { isForumSetupMissing } from "@/lib/horizon/forum";
 import { ServerRolesManager } from "@/components/horizon/server-roles";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,8 +42,11 @@ function ServerLayout() {
   const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [boostOpen, setBoostOpen] = useState(false);
-  const [newChannel, setNewChannel] = useState<string | null>(null);
+  const [newChannel, setNewChannel] = useState<{ name: string; kind: ChannelKind } | null>(null);
   const qc = useQueryClient();
+  const voice = useVoice();
+  const navigate = useNavigate();
+  const roster = useVoiceRoster(serverId);
 
   if (server.isLoading) {
     return (
@@ -68,10 +74,14 @@ function ServerLayout() {
   const lvl = boostLevel(count);
 
   async function addChannel() {
-    const name = (newChannel ?? "").trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 32);
+    if (!newChannel) return;
+    const name = newChannel.name.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 32);
     if (!name) { setNewChannel(null); return; }
-    const { error } = await supabase.from("channels").insert({ server_id: serverId, name, position: channels.length });
-    if (error) { toast.error(errMsg(error)); return; }
+    const { error } = await supabase.from("channels").insert({ server_id: serverId, name, position: channels.length, kind: newChannel.kind });
+    if (error) {
+      toast.error(newChannel.kind === "forum" && isForumSetupMissing(error) ? "Forums need their database update first (forum_channels.sql)." : errMsg(error));
+      return;
+    }
     setNewChannel(null);
     qc.invalidateQueries({ queryKey: ["server", serverId] });
   }
@@ -108,16 +118,9 @@ function ServerLayout() {
           </div>
         }
       >
-        <div className="flex items-center justify-between px-3 pb-1 pt-2 text-[11px] font-bold tracking-wider text-muted-foreground">
-          TEXT CHANNELS
-          {canManageChannels && (
-            <button onClick={() => setNewChannel("")} title="Create channel" className="rounded p-0.5 hover:bg-accent hover:text-foreground">
-              <Plus className="h-4 w-4" />
-            </button>
-          )}
-        </div>
+        <SectionHeader label="TEXT CHANNELS" canAdd={canManageChannels} onAdd={() => setNewChannel({ name: "", kind: "text" })} />
         <div className="space-y-0.5">
-          {channels.map((c) => {
+          {channels.filter((c) => c.kind === "text").map((c) => {
             const active = location.pathname === `/app/server/${serverId}/${c.id}`;
             return (
               <Link
@@ -130,27 +133,56 @@ function ServerLayout() {
                 )}
               >
                 <Hash className="h-4 w-4 opacity-70" />
-                {c.name}
+                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                <MentionBadge mentionKey={`channel:${c.id}`} />
               </Link>
             );
           })}
-          {newChannel !== null && (
-            <div className="flex gap-1 px-1 pt-1">
-              <Input
-                autoFocus
-                value={newChannel}
-                onChange={(e) => setNewChannel(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") addChannel();
-                  if (e.key === "Escape") setNewChannel(null);
-                }}
-                placeholder="new-channel"
-                className="h-8"
-              />
-              <Button size="sm" onClick={addChannel}>
-                Add
-              </Button>
-            </div>
+          {newChannel?.kind === "text" && <NewChannelInput value={newChannel.name} onChange={(name) => setNewChannel({ name, kind: "text" })} onAdd={addChannel} onCancel={() => setNewChannel(null)} />}
+        </div>
+        <SectionHeader label="FORUMS" canAdd={canManageChannels} onAdd={() => setNewChannel({ name: "", kind: "forum" })} />
+        <div className="space-y-0.5">
+          {channels.filter((c) => c.kind === "forum").map((c) => {
+            const active = location.pathname === `/app/server/${serverId}/${c.id}`;
+            return (
+              <Link
+                key={c.id}
+                to="/app/server/$serverId/$channelId"
+                params={{ serverId, channelId: c.id }}
+                className={cn(
+                  "flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium transition",
+                  active ? "bg-gradient-active text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                <MessagesSquare className="h-4 w-4 opacity-70" />
+                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                <MentionBadge mentionKey={`channel:${c.id}`} />
+              </Link>
+            );
+          })}
+          {newChannel?.kind === "forum" && <NewChannelInput value={newChannel.name} onChange={(name) => setNewChannel({ name, kind: "forum" })} onAdd={addChannel} onCancel={() => setNewChannel(null)} />}
+          {!channels.some((c) => c.kind === "forum") && newChannel?.kind !== "forum" && canManageChannels && (
+            <p className="px-3 py-1 text-xs text-muted-foreground">Press + to add a forum for discussions.</p>
+          )}
+        </div>
+        <SectionHeader label="VOICE CHANNELS" canAdd={canManageChannels} onAdd={() => setNewChannel({ name: "", kind: "voice" })} />
+        <div className="space-y-0.5">
+          {channels.filter((c) => c.kind === "voice").map((c) => (
+            <VoiceChannelRow
+              key={c.id}
+              channel={c}
+              people={membersIn(roster, c.id)}
+              members={server.data?.members ?? []}
+              joined={voice.current?.channelId === c.id}
+              onJoin={() => {
+                navigate({ to: "/app/server/$serverId/$channelId", params: { serverId, channelId: c.id } });
+                void voice.join({ serverId, channelId: c.id, name: `${c.name} / ${s.name}` });
+              }}
+            />
+          ))}
+          {newChannel?.kind === "voice" && <NewChannelInput value={newChannel.name} onChange={(name) => setNewChannel({ name, kind: "voice" })} onAdd={addChannel} onCancel={() => setNewChannel(null)} />}
+          {!channels.some((c) => c.kind === "voice") && newChannel?.kind !== "voice" && (
+            <p className="px-3 py-1 text-xs text-muted-foreground">{canManageChannels ? "Press + to add a voice channel." : "No voice channels yet."}</p>
           )}
         </div>
       </SideColumn>
@@ -158,6 +190,82 @@ function ServerLayout() {
       <ServerSettings key={`${serverId}-${settingsOpen}`} open={settingsOpen} onOpenChange={setSettingsOpen} onOpenBoost={() => setBoostOpen(true)} serverId={serverId} />
       <ServerBoostModal open={boostOpen} onOpenChange={setBoostOpen} serverId={serverId} />
     </>
+  );
+}
+
+function SectionHeader({ label, canAdd, onAdd }: { label: string; canAdd: boolean; onAdd: () => void }) {
+  return (
+    <div className="flex items-center justify-between px-3 pb-1 pt-3 text-[11px] font-bold tracking-wider text-muted-foreground">
+      {label}
+      {canAdd && (
+        <button onClick={onAdd} title={`Create ${label.toLowerCase().replace(/s$/, "")}`} className="rounded p-0.5 hover:bg-accent hover:text-foreground">
+          <Plus className="h-4 w-4" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function NewChannelInput({ value, onChange, onAdd, onCancel }: { value: string; onChange: (v: string) => void; onAdd: () => void; onCancel: () => void }) {
+  return (
+    <div className="flex gap-1 px-1 pt-1">
+      <Input
+        autoFocus
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onAdd();
+          if (e.key === "Escape") onCancel();
+        }}
+        placeholder="new-channel"
+        className="h-8"
+      />
+      <Button size="sm" onClick={onAdd}>
+        Add
+      </Button>
+    </div>
+  );
+}
+
+function VoiceChannelRow({ channel, people, members, joined, onJoin }: {
+  channel: ChannelRow;
+  people: [string, { muted: boolean; deafened: boolean; cam: boolean }][];
+  members: HUser[];
+  joined: boolean;
+  onJoin: () => void;
+}) {
+  const full = !joined && people.length >= VOICE_LIMIT;
+  return (
+    <div>
+      <button
+        onClick={onJoin}
+        disabled={full}
+        title={full ? "This voice channel is full" : joined ? "You're in this voice channel" : "Join voice"}
+        className={cn(
+          "flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm font-medium transition disabled:opacity-60",
+          joined ? "bg-emerald-500/15 text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+        )}
+      >
+        <Volume2 className={cn("h-4 w-4 opacity-70", joined && "text-emerald-400 opacity-100")} />
+        <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+        {people.length > 0 && <span className="text-[11px] tabular-nums">{people.length}/{VOICE_LIMIT}</span>}
+      </button>
+      {people.length > 0 && (
+        <div className="space-y-0.5 pb-1 pl-8 pr-2">
+          {people.map(([id, m]) => {
+            const user = members.find((u) => u.id === id);
+            return (
+              <div key={id} className="flex items-center gap-2 py-0.5 text-xs text-muted-foreground">
+                {user ? <Avatar user={user} size={20} /> : <span className="h-5 w-5 rounded-full bg-sunk" />}
+                <span className="min-w-0 flex-1 truncate">{user?.display_name ?? "Someone"}</span>
+                {m.cam && <Video className="h-3.5 w-3.5 text-emerald-400" aria-label="Camera on" />}
+                {m.deafened ? <HeadphoneOff className="h-3.5 w-3.5 text-destructive" aria-label="Deafened" /> : m.muted && <MicOff className="h-3.5 w-3.5 text-destructive" aria-label="Muted" />}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -279,7 +387,7 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
             <div>
               <div className="text-sm font-bold text-foreground">Boost for 30 Days</div>
               <div className="text-xs text-muted-foreground">
-                {isPrivileged ? "Free with owner powers" : `Costs ${BOOST_PRICE} Glomes (Balance: ${wallet.data?.glomes ?? 0})`}
+                {isPrivileged ? "Free for you" : `Costs ${BOOST_PRICE} Glomes (Balance: ${wallet.data?.glomes ?? 0})`}
               </div>
             </div>
             <Button
@@ -415,7 +523,7 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
             </> : <div><h3 className="font-bold">{s.name}</h3><p className="mt-2 text-sm text-muted-foreground">{s.description || "No description"}</p><p className="mt-2 text-xs text-muted-foreground">{s.discoverable ? "Public server" : "Invite only"}</p></div>}
             {data.invite && <div className="flex items-center gap-3 border-t border-border pt-4"><div className="min-w-0 flex-1"><Label>Invite code</Label><code className="mt-1 block break-all text-lg font-bold text-sun">{data.invite}</code></div><Button size="sm" variant="panel" onClick={() => { navigator.clipboard.writeText(data.invite ?? ""); toast.success("Invite code copied"); }}><Copy /> Copy</Button></div>}
             <Button variant="panel" onClick={() => { onOpenChange(false); onOpenBoost(); }}><Rocket /> Server Boosting</Button>
-            {canManageChannels && <section className="border-t border-border pt-4"><h3 className="mb-2 text-sm font-bold">Channels</h3>{data.channels.map((channel) => <div key={channel.id} className="flex items-center gap-2 py-1"><Hash className="h-4 w-4 text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm">{channel.name}</span><Button size="icon" variant="ghost" aria-label={`Delete ${channel.name}`} onClick={() => deleteChannel(channel.id)}><Trash2 className="h-4 w-4" /></Button></div>)}</section>}
+            {canManageChannels && <section className="border-t border-border pt-4"><h3 className="mb-2 text-sm font-bold">Channels</h3>{data.channels.map((channel) => <div key={channel.id} className="flex items-center gap-2 py-1">{channel.kind === "voice" ? <Volume2 className="h-4 w-4 text-muted-foreground" /> : channel.kind === "forum" ? <MessagesSquare className="h-4 w-4 text-muted-foreground" /> : <Hash className="h-4 w-4 text-muted-foreground" />}<span className="min-w-0 flex-1 truncate text-sm">{channel.name}</span><Button size="icon" variant="ghost" aria-label={`Delete ${channel.name}`} onClick={() => deleteChannel(channel.id)}><Trash2 className="h-4 w-4" /></Button></div>)}</section>}
             {!s.is_official && <div className="border-t border-border pt-4">{isOwner ? <Button variant="destructive" onClick={del}><Trash2 /> Delete server</Button> : <Button variant="destructive" onClick={leave}><LogOut /> Leave server</Button>}</div>}
           </TabsContent>
           <TabsContent value="emojis" className="space-y-4 pt-3">

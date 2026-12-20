@@ -262,7 +262,7 @@ function EarnPage() {
         <div className="flex-1 space-y-6 overflow-y-auto p-4 md:p-6">
           {isOwner && (
             <p className="text-sm text-muted-foreground">
-              👑 As the owner you already have unlimited Glomes — but feel free to try these out.
+              You already have unlimited Glomes — but feel free to try these out.
             </p>
           )}
           <EarnBadges />

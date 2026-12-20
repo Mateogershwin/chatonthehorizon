@@ -1,20 +1,34 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileText, Paperclip, SendHorizonal, Trash2, X } from "lucide-react";
+import { FileText, Paperclip, Pencil, SendHorizonal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
-import { errMsg, highestRoleFor, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
+import { editMessage, errMsg, highestRoleFor, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
 import { findNameplate } from "@/lib/cosmetics";
+import { getCommunityCosmetic, useCommunityCosmeticsVersion } from "@/lib/community-cosmetics";
 import { SERVER_BOTS } from "@/lib/server-settings";
+import { customBotIdFromMessage, type CustomBot } from "@/lib/custom-bots";
+import { activeMentionQuery, canMentionEveryone, clearUnreadMentions, EVERYONE, insertMention, matchMembers, mentionsEveryone, mentionsUser, setViewingChat, splitMentions, type MentionKey } from "@/lib/horizon/mentions";
 
 function fmtTime(iso: string) {
   const d = new Date(iso);
   const today = new Date();
   const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === today.toDateString() ? `Today at ${t}` : `${d.toLocaleDateString()} ${t}`;
+}
+
+/** Name and emoji for a bot message: a built-in bot, a server's custom bot, or a bot that was deleted. */
+function botFor(botId: string | null, customBots: CustomBot[]): { name: string; emoji: string } | undefined {
+  if (!botId) return undefined;
+  const customId = customBotIdFromMessage(botId);
+  if (customId) {
+    const custom = customBots.find((b) => b.id === customId);
+    return custom ? { name: custom.name, emoji: custom.emoji } : { name: "Bot", emoji: "🤖" };
+  }
+  return SERVER_BOTS.find((candidate) => candidate.id === botId);
 }
 
 export function ChatView({
@@ -24,6 +38,9 @@ export function ChatView({
   empty,
   serverRoles = [],
   roleAssignments = [],
+  customBots = [],
+  members = [],
+  serverOwnerId,
 }: {
   target: ChatTarget;
   placeholder: string;
@@ -31,8 +48,13 @@ export function ChatView({
   empty?: ReactNode | undefined;
   serverRoles?: ServerRole[] | undefined;
   roleAssignments?: RoleAssignment[] | undefined;
+  customBots?: CustomBot[] | undefined;
+  /** People who can be @mentioned here (server members or DM members). */
+  members?: HUser[] | undefined;
+  /** Set in server channels: the owner and Administrators can ping @everyone. */
+  serverOwnerId?: string | null | undefined;
 }) {
-  const { uid, openProfile, roles } = useHorizon();
+  const { uid, me, openProfile, roles } = useHorizon();
   const messages = useMessages(target);
   const qc = useQueryClient();
   const [text, setText] = useState("");
@@ -41,6 +63,57 @@ export function ChatView({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  // A forum post's mentions count toward its forum channel.
+  const mentionKey: MentionKey = target.kind === "post" ? `channel:${target.channelId}` : `${target.kind}:${target.id}`;
+
+  // While this chat is open, mentions here count as read.
+  useEffect(() => {
+    setViewingChat(mentionKey);
+    clearUnreadMentions(mentionKey);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") clearUnreadMentions(mentionKey);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      setViewingChat(null);
+    };
+  }, [mentionKey]);
+
+  // Everyone who has posted here can be mentioned too, even if no member list was passed.
+  const authors = (messages.data ?? []).filter((m) => !m.bot_id).map((m) => m.author);
+  const mentionable = [...members, ...authors];
+  const byUsername = new Map(mentionable.filter((u) => u?.username).map((u) => [u.username.toLowerCase(), u]));
+  const isServerChat = target.kind !== "conversation";
+  const mayPingEveryone = (userId: string) =>
+    isServerChat && canMentionEveryone({ ownerId: serverOwnerId, roles: serverRoles, assignments: roleAssignments }, userId);
+  const iCanPingEveryone = mayPingEveryone(uid);
+  const showEveryone = !!mention && iCanPingEveryone && EVERYONE.startsWith(mention.query);
+  const suggestions = mention ? matchMembers(mentionable, mention.query, uid, showEveryone ? 7 : 8) : [];
+  const optionCount = suggestions.length + (showEveryone ? 1 : 0);
+
+  function updateMention(value: string, caret: number | null) {
+    const next = caret == null ? null : activeMentionQuery(value, caret);
+    setMention(next);
+    if (next?.query !== mention?.query) setMentionIndex(0);
+  }
+
+  function pickMention(name: string) {
+    const el = inputRef.current;
+    if (!mention || !el) return;
+    const caret = el.selectionStart ?? text.length;
+    const next = insertMention(text, mention.start, caret, name);
+    setText(next.text);
+    setMention(null);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(next.caret, next.caret);
+    });
+  }
 
   useEffect(() => {
     const el = scroller.current;
@@ -55,7 +128,10 @@ export function ChatView({
     const content = text.trim();
     if ((!content && !file) || sending) return;
     setSending(true);
-    const row = target.kind === "channel" ? { channel_id: target.id } : { conversation_id: target.id };
+    const row =
+      target.kind === "channel" ? { channel_id: target.id }
+      : target.kind === "post" ? { channel_id: target.channelId, post_id: target.id }
+      : { conversation_id: target.id };
     let att = {};
     if (file) {
       try {
@@ -66,7 +142,10 @@ export function ChatView({
     const { error } = await supabase.from("messages").insert({ ...row, ...att, author_id: uid, content: content.slice(0, 2000) });
     setSending(false);
     if (error) { toast.error(errMsg(error)); return; }
+    if (mentionsEveryone(content) && isServerChat && !iCanPingEveryone)
+      toast("Only the server owner and admins can ping @everyone, so nobody was pinged.");
     setText("");
+    setMention(null);
     setFile(null);
     qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
   }
@@ -75,6 +154,23 @@ export function ChatView({
     const { error } = await supabase.from("messages").delete().eq("id", m.id);
     if (error) { toast.error(errMsg(error)); return; }
     qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
+  }
+
+  async function saveEdit(m: MessageRow) {
+    if (!editing || savingEdit) return;
+    const content = editing.text.trim();
+    if (content === m.content.trim()) { setEditing(null); return; }
+    if (!content && !m.attachment_url) { toast.error("A message can't be empty. Delete it instead."); return; }
+    setSavingEdit(true);
+    try {
+      await editMessage(m.id, content.slice(0, 2000));
+      setEditing(null);
+      qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   const list = messages.data ?? [];
@@ -88,14 +184,26 @@ export function ChatView({
         )}
         {list.map((m, i) => {
           const prev = list[i - 1];
-          const bot = m.bot_id ? SERVER_BOTS.find((candidate) => candidate.id === m.bot_id) : undefined;
+          const bot = botFor(m.bot_id, customBots);
           const grouped =
             prev && prev.author_id === m.author_id && prev.bot_id === m.bot_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
           const role = bot ? null : highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.author_id);
-          const canDelete = (!m.bot_id && m.author_id === uid) || canModerate || (target.kind === "channel" && roles.isMod);
+          const canEdit = !m.bot_id && m.author_id === uid;
+          const canDelete = canEdit || canModerate || (target.kind !== "conversation" && roles.isMod);
+          const isEditing = editing?.id === m.id;
+          const pingsMe =
+            !!m.content &&
+            (mentionsUser(m.content, me.username) || (!m.bot_id && mentionsEveryone(m.content) && mayPingEveryone(m.author_id)));
 
           return (
-            <div key={m.id} className={cn("group relative flex gap-3 rounded-xl px-2 transition hover:bg-accent/40", grouped ? "py-0.5" : "mt-3 py-1.5")}>
+            <div
+              key={m.id}
+              className={cn(
+                "group relative flex gap-3 rounded-xl px-2 transition",
+                pingsMe ? "border-l-[3px] border-sun bg-sun/10 hover:bg-sun/15" : "hover:bg-accent/40",
+                grouped ? "py-0.5" : "mt-3 py-1.5",
+              )}
+            >
               <div className="w-10 flex-none">
                 {!grouped && (bot ? (
                   <span className="grid h-10 w-10 place-items-center rounded-full border border-border bg-sunk text-xl" aria-label={`${bot.name} bot`}>
@@ -128,23 +236,101 @@ export function ChatView({
                     <time className="ml-2 text-[11px] text-muted-foreground">{fmtTime(m.created_at)}</time>
                   </div>
                 )}
-                <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.content}</div>
+                {isEditing ? (
+                  <div className="my-1">
+                    <textarea
+                      autoFocus
+                      aria-label="Edit message"
+                      value={editing.text}
+                      maxLength={2000}
+                      rows={Math.min(8, editing.text.split("\n").length)}
+                      onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
+                      onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") { e.preventDefault(); setEditing(null); }
+                        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit(m); }
+                      }}
+                      className="w-full resize-none rounded-xl border border-primary bg-sunk px-3 py-2 text-[15px] outline-none ring-[3px] ring-primary/25"
+                    />
+                    <div className="mt-1 text-[11px] text-muted-foreground">
+                      Enter to{" "}
+                      <button type="button" onClick={() => saveEdit(m)} disabled={savingEdit} className="font-semibold text-primary hover:underline">save</button>
+                      {" "}· Esc to{" "}
+                      <button type="button" onClick={() => setEditing(null)} className="font-semibold text-primary hover:underline">cancel</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
+                    <MessageText content={m.content} myUsername={me.username} lookup={byUsername} onOpen={openProfile} everyoneWorks={!m.bot_id && mayPingEveryone(m.author_id)} />
+                    {m.edited_at && (
+                      <span className="ml-1 text-[11px] text-muted-foreground" title={`Edited ${fmtTime(m.edited_at)}`}>(edited)</span>
+                    )}
+                  </div>
+                )}
                 {m.attachment_url && <Attachment m={m} />}
               </div>
-              {canDelete && (
-                <button
-                  onClick={() => remove(m)}
-                  className="absolute right-2 top-1 hidden rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-destructive group-hover:block"
-                  title="Delete message"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+              {(canEdit || canDelete) && !isEditing && (
+                <div className="absolute right-2 top-1 hidden gap-1 group-hover:flex group-focus-within:flex">
+                  {canEdit && (
+                    <button
+                      onClick={() => setEditing({ id: m.id, text: m.content })}
+                      className="rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-foreground"
+                      title="Edit message"
+                      aria-label="Edit message"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button
+                      onClick={() => remove(m)}
+                      className="rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-destructive"
+                      title="Delete message"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           );
         })}
       </div>
-      <div className="px-3 pb-3 md:px-4 md:pb-4">
+      <div className="relative px-3 pb-3 md:px-4 md:pb-4">
+        {optionCount > 0 && (
+          <div role="listbox" aria-label="Mention someone" className="absolute inset-x-3 bottom-full z-20 mb-1 overflow-hidden rounded-2xl border border-border bg-panel p-1.5 shadow-lg md:inset-x-4">
+            <div className="px-2 pb-1 pt-0.5 text-[11px] font-bold tracking-wider text-muted-foreground">MEMBERS</div>
+            {showEveryone && (
+              <button
+                role="option"
+                aria-selected={mentionIndex === 0}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pickMention(EVERYONE)}
+                onMouseEnter={() => setMentionIndex(0)}
+                className={cn("flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-sm", mentionIndex === 0 ? "bg-accent" : "hover:bg-accent/60")}
+              >
+                <span className="grid h-[26px] w-[26px] place-items-center rounded-full bg-sun/25 text-sm font-bold text-sun">@</span>
+                <span className="font-semibold">@everyone</span>
+                <span className="truncate text-xs text-muted-foreground">Ping everyone in this server</span>
+              </button>
+            )}
+            {suggestions.map((u, j) => { const i = j + (showEveryone ? 1 : 0); return (
+              <button
+                key={u.id}
+                role="option"
+                aria-selected={i === mentionIndex}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pickMention(u.username)}
+                onMouseEnter={() => setMentionIndex(i)}
+                className={cn("flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-sm", i === mentionIndex ? "bg-accent" : "hover:bg-accent/60")}
+              >
+                <Avatar user={u} size={26} />
+                <span className="min-w-0 truncate font-semibold"><StyledName style={u.name_style}>{u.display_name}</StyledName></span>
+                <span className="truncate text-xs text-muted-foreground">@{u.username}</span>
+              </button>
+            ); })}
+          </div>
+        )}
         {file && (
           <div className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-panel px-3 py-2 text-sm">
             <FileText className="h-4 w-4 text-primary" />
@@ -179,8 +365,36 @@ export function ChatView({
             rows={1}
             value={text}
             maxLength={2000}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              updateMention(e.target.value, e.target.selectionStart);
+            }}
+            onSelect={(e) => updateMention(e.currentTarget.value, e.currentTarget.selectionStart)}
+            onBlur={() => setMention(null)}
             onKeyDown={(e) => {
+              if (optionCount) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  const step = e.key === "ArrowDown" ? 1 : -1;
+                  setMentionIndex((i) => (i + step + optionCount) % optionCount);
+                  return;
+                }
+                if (e.key === "Enter" || e.key === "Tab") {
+                  e.preventDefault();
+                  const i = Math.min(mentionIndex, optionCount - 1);
+                  if (showEveryone && i === 0) pickMention(EVERYONE);
+                  else {
+                    const pick = suggestions[i - (showEveryone ? 1 : 0)];
+                    if (pick) pickMention(pick.username);
+                  }
+                  return;
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setMention(null);
+                  return;
+                }
+              }
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 send();
@@ -199,6 +413,34 @@ export function ChatView({
           </button>
         </div>
       </div>
+    </>
+  );
+}
+
+function MessageText({ content, myUsername, lookup, onOpen, everyoneWorks }: { content: string; myUsername: string; lookup: Map<string, HUser>; onOpen: (id: string) => void; everyoneWorks: boolean }) {
+  if (!content || !content.includes("@")) return <>{content}</>;
+  return (
+    <>
+      {splitMentions(content).map((part, i) => {
+        if (part.type === "text") return <span key={i}>{part.text}</span>;
+        if (part.type === "everyone")
+          return everyoneWorks ? (
+            <span key={i} className="rounded-md bg-sun/25 px-1 font-semibold text-sun">{part.text}</span>
+          ) : (
+            <span key={i}>{part.text}</span>
+          );
+        const user = lookup.get(part.username);
+        const isMe = part.username === myUsername.toLowerCase();
+        if (!user && !isMe) return <span key={i}>{part.text}</span>;
+        const cls = cn("rounded-md px-1 font-semibold", isMe ? "bg-sun/25 text-sun" : "bg-primary/15 text-primary", user && "cursor-pointer hover:underline");
+        return user ? (
+          <button key={i} type="button" className={cls} onClick={() => onOpen(user.id)} title={`@${user.username}`}>
+            @{user.display_name}
+          </button>
+        ) : (
+          <span key={i} className={cls}>{part.text}</span>
+        );
+      })}
     </>
   );
 }
@@ -232,6 +474,7 @@ function Attachment({ m }: { m: MessageRow }) {
 
 export function MemberList({ members, title = "MEMBERS", ownerId, serverRoles = [], roleAssignments = [] }: { members: HUser[]; title?: string; ownerId?: string | null | undefined; serverRoles?: ServerRole[]; roleAssignments?: RoleAssignment[] }) {
   const { statusOf, openProfile } = useHorizon();
+  useCommunityCosmeticsVersion();
   const withStatus = members.map((m) => ({ m, s: statusOf(m) }));
   const online = withStatus.filter((x) => x.s !== "offline" && x.s !== "invisible");
   const offline = withStatus.filter((x) => x.s === "offline" || x.s === "invisible");
@@ -242,7 +485,18 @@ export function MemberList({ members, title = "MEMBERS", ownerId, serverRoles = 
           {label} — {rows.length}
         </div>
         {rows.map(({ m, s }) => {
-          const plate = findNameplate(m.nameplate);
+          const communityPlate = getCommunityCosmetic(m.nameplate, "plate");
+          const plate: { style: CSSProperties } | undefined = communityPlate
+            ? {
+                style: {
+                  backgroundImage: `url(${communityPlate.image_url})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                  color: "#fff",
+                  textShadow: "0 1px 3px rgb(0 0 0 / 0.8)",
+                },
+              }
+            : (findNameplate(m.nameplate) as { style: CSSProperties } | undefined);
           const role = highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.id);
           return (
             <button

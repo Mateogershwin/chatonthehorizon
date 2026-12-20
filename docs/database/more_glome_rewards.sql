@@ -1,7 +1,6 @@
 -- More ways to earn Glomes: daily streaks, a daily Glome spin, daily quests, achievements,
 -- and extra surveys and videos.
--- Run this once in Lovable (paste it into the chat and ask Lovable to apply it as a migration),
--- or in the Lovable Cloud SQL editor if your plan has one. It is safe to run more than once.
+-- Run once in the Supabase SQL Editor. Safe to run more than once.
 -- Until it has run, the Earn page shows these as "unlocks soon" and the existing rewards keep working.
 
 -- ===== Extra one-time surveys and videos (claimed through the existing claim_reward) =====
@@ -56,10 +55,10 @@ REVOKE ALL ON FUNCTION public.checkin_streak(uuid) FROM PUBLIC, anon, authentica
 CREATE OR REPLACE FUNCTION public.earn_metrics(_user uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT jsonb_build_object(
-    'messages_total', (SELECT count(*) FROM public.messages WHERE author_id = _user),
-    'messages_today', (SELECT count(*) FROM public.messages WHERE author_id = _user AND created_at >= current_date::timestamptz),
-    'dm_today', (SELECT count(*) FROM public.messages WHERE author_id = _user AND conversation_id IS NOT NULL AND created_at >= current_date::timestamptz),
-    'server_today', (SELECT count(*) FROM public.messages WHERE author_id = _user AND channel_id IS NOT NULL AND created_at >= current_date::timestamptz),
+    'messages_total', (SELECT count(*) FROM public.messages WHERE author_id = _user AND bot_id IS NULL),
+    'messages_today', (SELECT count(*) FROM public.messages WHERE author_id = _user AND bot_id IS NULL AND created_at >= current_date::timestamptz),
+    'dm_today', (SELECT count(*) FROM public.messages WHERE author_id = _user AND bot_id IS NULL AND conversation_id IS NOT NULL AND created_at >= current_date::timestamptz),
+    'server_today', (SELECT count(*) FROM public.messages WHERE author_id = _user AND bot_id IS NULL AND channel_id IS NOT NULL AND created_at >= current_date::timestamptz),
     'friends', (SELECT count(*) FROM public.friend_requests WHERE status = 'accepted' AND _user IN (requester_id, addressee_id)),
     'servers_joined', (SELECT count(*) FROM public.server_members m JOIN public.servers s ON s.id = m.server_id WHERE m.user_id = _user AND NOT s.is_official AND s.owner_id IS DISTINCT FROM _user),
     'servers_owned', (SELECT count(*) FROM public.servers WHERE owner_id = _user AND NOT is_official),

@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles, Compass } from "lucide-react";
+import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles, Compass, Palette } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,7 +14,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Avatar, GlomeIcon, NameTags, ServerIcon, StyledName, SunLogo } from "./cosmetics";
 import { useHorizon } from "./app-context";
+import { MentionBadge, ServerMentionBadge } from "./mention-badge";
 import { conversationTitle, errMsg, useConversations, useFriends, useMyServers, useWallet } from "@/lib/horizon/data";
+import { VoiceStatusBar } from "./voice-channels";
 
 // ---------- Rail ----------
 export function ServerRail({ className }: { className?: string }) {
@@ -45,12 +47,17 @@ export function ServerRail({ className }: { className?: string }) {
             to="/app/server/$serverId"
             params={{ serverId: s.id }}
             title={s.name}
-            className={cn(
-              "grid h-12 w-12 place-items-center overflow-hidden rounded-2xl border-[1.5px] bg-sunk transition hover:-translate-y-0.5",
-              active ? "border-primary bg-accent" : "border-transparent hover:border-primary/50",
-            )}
+            className="relative transition hover:-translate-y-0.5"
           >
-            <ServerIcon server={s} />
+            <span
+              className={cn(
+                "grid h-12 w-12 place-items-center overflow-hidden rounded-2xl border-[1.5px] bg-sunk",
+                active ? "border-primary bg-accent" : "border-transparent hover:border-primary/50",
+              )}
+            >
+              <ServerIcon server={s} />
+            </span>
+            <ServerMentionBadge serverId={s.id} className="absolute -bottom-1 -right-1" />
           </Link>
         );
       })}
@@ -166,6 +173,7 @@ export function SideColumn({ header, children }: { header: ReactNode; children: 
     <aside className="panel flex w-64 flex-none flex-col overflow-hidden">
       <div className="flex min-h-[57px] items-center border-b border-border px-4 py-3">{header}</div>
       <div className="flex-1 overflow-y-auto p-2">{children}</div>
+      <VoiceStatusBar />
       <UserBar />
     </aside>
   );
@@ -223,7 +231,7 @@ function UserBar() {
 }
 
 // ---------- Home sidebar ----------
-function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/earn" | "/app/admin" | "/app/discover"; icon: ReactNode; label: string; extra?: ReactNode }) {
+function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/earn" | "/app/admin" | "/app/discover" | "/app/community"; icon: ReactNode; label: string; extra?: ReactNode }) {
   const location = useLocation();
   const active = location.pathname === to;
   return (
@@ -249,6 +257,21 @@ export function HomeSidebar() {
   const location = useLocation();
   const [groupOpen, setGroupOpen] = useState(false);
   const [updateLogOpen, setUpdateLogOpen] = useState(false);
+  // The badge follows the newest Update Log entry; posting an update invalidates ["changelogs"] and refreshes it.
+  const latest = useQuery({
+    queryKey: ["changelogs", "latest"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("changelogs")
+        .select("version")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data?.version ?? null;
+    },
+  });
+  const latestVersion = latest.data;
   const incoming = friends.data?.filter((f) => f.status === "pending" && f.incoming).length ?? 0;
 
   return (
@@ -278,13 +301,16 @@ export function HomeSidebar() {
           }
         />
         <NavItem to="/app/earn" icon={<Coins className="h-4 w-4" />} label="Earn Glomes" />
+        <NavItem to="/app/community" icon={<Palette className="h-4 w-4" />} label="Community" />
         <button
           onClick={() => setUpdateLogOpen(true)}
           className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground"
         >
           <Sparkles className="h-4 w-4 text-sun" />
           <span className="flex-1 text-left">Update Log</span>
-          <span className="rounded-full bg-sun/20 px-1.5 py-0.2 text-[10px] font-bold text-sun">v1.4</span>
+          {latestVersion && (
+            <span className="rounded-full bg-sun/20 px-1.5 py-0.2 text-[10px] font-bold text-sun">v{latestVersion}</span>
+          )}
         </button>
         {isAdmin && <NavItem to="/app/admin" icon={<ShieldCheck className="h-4 w-4 text-badge-admin" />} label="Admin" />}
       </div>
@@ -319,6 +345,7 @@ export function HomeSidebar() {
                 <div className="truncate font-medium">{conversationTitle(c, uid)}</div>
                 {c.is_group && <div className="text-[11px] text-muted-foreground">{c.members.length} members</div>}
               </div>
+              <MentionBadge mentionKey={`conversation:${c.id}`} />
             </Link>
           );
         })}

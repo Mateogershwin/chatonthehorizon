@@ -1,0 +1,217 @@
+import { useSyncExternalStore } from "react";
+
+/**
+ * @mentions use the unique profile username (lowercase letters, numbers, `_` and `.`).
+ * A mention must start the message or follow a space/punctuation, so emails like
+ * a@b.com are not treated as pings.
+ */
+const MENTION_RE = /(^|[^a-zA-Z0-9_.@])@([a-zA-Z0-9_.]{2,32})/g;
+
+/** "@everyone" pings every member of a server. It is never treated as a username. */
+export const EVERYONE = "everyone";
+
+/** True when the text contains @everyone. */
+export function mentionsEveryone(content: string | null | undefined): boolean {
+  if (!content) return false;
+  for (const m of content.matchAll(MENTION_RE)) {
+    if (trimName(m[2] ?? "").toLowerCase() === EVERYONE) return true;
+  }
+  return false;
+}
+
+/**
+ * Only the server owner and people with a role that has Administrator can ping @everyone.
+ * Everyone else's "@everyone" is shown as plain text and pings nobody.
+ */
+export function canMentionEveryone(
+  server: {
+    ownerId: string | null | undefined;
+    roles: { id: string; permissions: string[] }[];
+    assignments: { role_id: string; user_id: string }[];
+  },
+  userId: string,
+): boolean {
+  if (server.ownerId && server.ownerId === userId) return true;
+  return server.assignments.some(
+    (a) =>
+      a.user_id === userId &&
+      !!server.roles.find((r) => r.id === a.role_id)?.permissions.includes("administrator"),
+  );
+}
+
+/** Usernames can contain dots, but a sentence-ending dot ("hi @sam.") is not part of the name. */
+function trimName(raw: string) {
+  return raw.replace(/\.+$/, "");
+}
+
+/** Every username mentioned in the text, lowercase and without duplicates. */
+export function parseMentions(content: string): string[] {
+  const out = new Set<string>();
+  for (const m of content.matchAll(MENTION_RE)) {
+    const name = trimName(m[2] ?? "").toLowerCase();
+    if (name.length >= 2 && name !== EVERYONE) out.add(name);
+  }
+  return [...out];
+}
+
+export function mentionsUser(content: string, username: string | null | undefined): boolean {
+  if (!username) return false;
+  return parseMentions(content).includes(username.toLowerCase());
+}
+
+export type MessagePart =
+  | { type: "text"; text: string }
+  | { type: "mention"; text: string; username: string }
+  | { type: "everyone"; text: string };
+
+/** Splits message text into plain text and @mention pieces for display. */
+export function splitMentions(content: string): MessagePart[] {
+  const parts: MessagePart[] = [];
+  let last = 0;
+  for (const m of content.matchAll(MENTION_RE)) {
+    const name = trimName(m[2] ?? "");
+    if (name.length < 2) continue;
+    const start = (m.index ?? 0) + (m[1] ?? "").length;
+    const end = start + 1 + name.length;
+    if (start > last) parts.push({ type: "text", text: content.slice(last, start) });
+    const text = content.slice(start, end);
+    parts.push(
+      name.toLowerCase() === EVERYONE
+        ? { type: "everyone", text }
+        : { type: "mention", text, username: name.toLowerCase() },
+    );
+    last = end;
+  }
+  if (last < content.length) parts.push({ type: "text", text: content.slice(last) });
+  return parts;
+}
+
+/** If the caret is right after "@something", returns what was typed after the @ and where the @ is. */
+export function activeMentionQuery(
+  text: string,
+  caret: number,
+): { query: string; start: number } | null {
+  const before = text.slice(0, caret);
+  const m = /(^|[^a-zA-Z0-9_.@])@([a-zA-Z0-9_.]{0,32})$/.exec(before);
+  if (!m) return null;
+  const typed = m[2] ?? "";
+  return { query: typed.toLowerCase(), start: caret - typed.length - 1 };
+}
+
+/** Replaces the "@partial" at start..caret with "@username " and returns the new text and caret. */
+export function insertMention(text: string, start: number, caret: number, username: string) {
+  const insert = `@${username} `;
+  const after = text
+    .slice(caret)
+    .replace(/^[a-zA-Z0-9_.]*/, "")
+    .replace(/^ /, "");
+  return { text: text.slice(0, start) + insert + after, caret: start + insert.length };
+}
+
+/** Best matches for an autocomplete query: names that start with it first, then ones that contain it. */
+export function matchMembers<T extends { id: string; username: string; display_name: string }>(
+  members: T[],
+  query: string,
+  excludeId?: string,
+  limit = 8,
+): T[] {
+  const q = query.toLowerCase();
+  const seen = new Set<string>();
+  const scored: { m: T; score: number }[] = [];
+  for (const m of members) {
+    if (!m?.username || m.id === excludeId || seen.has(m.id)) continue;
+    seen.add(m.id);
+    const u = m.username.toLowerCase();
+    const d = (m.display_name ?? "").toLowerCase();
+    let score = -1;
+    if (!q) score = 3;
+    else if (u.startsWith(q)) score = 0;
+    else if (d.startsWith(q)) score = 1;
+    else if (u.includes(q) || d.includes(q)) score = 2;
+    if (score >= 0) scored.push({ m, score });
+  }
+  return scored
+    .sort((a, b) => a.score - b.score || a.m.display_name.localeCompare(b.m.display_name))
+    .slice(0, limit)
+    .map((x) => x.m);
+}
+
+// ---------- Unread mentions ----------
+// Kept in the browser so the red @ counts survive a refresh.
+
+export type MentionKey = `channel:${string}` | `conversation:${string}`;
+type UnreadMap = Record<string, { count: number; serverId?: string | null }>;
+
+let storageKey = "horizon-mentions";
+let unread: UnreadMap = {};
+const listeners = new Set<() => void>();
+
+function emit() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(unread));
+  } catch {
+    /* storage can be unavailable (private mode) — counts just won't persist */
+  }
+  listeners.forEach((l) => l());
+}
+
+export function loadUnreadMentions(uid: string) {
+  storageKey = `horizon-mentions-${uid}`;
+  try {
+    unread = JSON.parse(localStorage.getItem(storageKey) ?? "{}") as UnreadMap;
+  } catch {
+    unread = {};
+  }
+  listeners.forEach((l) => l());
+}
+
+export function addUnreadMention(key: MentionKey, serverId?: string | null) {
+  const prev = unread[key];
+  unread = {
+    ...unread,
+    [key]: { count: (prev?.count ?? 0) + 1, serverId: serverId ?? prev?.serverId ?? null },
+  };
+  emit();
+}
+
+export function clearUnreadMentions(key: MentionKey) {
+  if (!unread[key]) return;
+  const { [key]: _gone, ...rest } = unread;
+  unread = rest;
+  emit();
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+function useUnreadMap() {
+  return useSyncExternalStore(
+    subscribe,
+    () => unread,
+    () => unread,
+  );
+}
+
+export function useUnreadMentions(key: MentionKey): number {
+  return useUnreadMap()[key]?.count ?? 0;
+}
+
+export function useServerUnreadMentions(serverId: string): number {
+  const map = useUnreadMap();
+  let total = 0;
+  for (const v of Object.values(map)) if (v.serverId === serverId) total += v.count;
+  return total;
+}
+
+/** Which chat the person is looking at right now, so we don't ping them for it. */
+let viewing: MentionKey | null = null;
+export function setViewingChat(key: MentionKey | null) {
+  viewing = key;
+}
+export function isViewingChat(key: MentionKey) {
+  return (
+    viewing === key && typeof document !== "undefined" && document.visibilityState === "visible"
+  );
+}

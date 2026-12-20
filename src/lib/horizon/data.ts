@@ -42,7 +42,7 @@ export interface HUser {
 export const PROFILE_SELECT =
   "id, username, display_name, status, bio, avatar_url, banner_url, decoration, effect, nameplate, frame, presence, server_tag_id, card_material, name_style, hidden_badges, created_at, user_badges(badge, expires_at, granted_at, plus_tier), tag_server:servers!profiles_server_tag_fk(id, name, tag, icon_emoji, icon_url, is_official)";
 
-export const BADGE_ORDER = ["owner", "coowner", "admin", "dev", "staff", "verified_gold", "verified_blue", "glome_king", "glome_master", "bug", "art", "og", "plus_admin", "plus", "devmode"];
+export const BADGE_ORDER = ["owner", "coowner", "admin", "dev", "staff", "verified_gold", "verified_blue", "glome_king", "glome_master", "bug", "og", "plus_admin", "plus", "devmode"];
 
 export function activeBadges(u: Pick<HUser, "user_badges">): string[] {
   const now = Date.now();
@@ -227,11 +227,22 @@ export function useMyServers(uid: string) {
   });
 }
 
+export type ChannelKind = "text" | "voice" | "forum";
+
 export interface ChannelRow {
   id: string;
   name: string;
   position: number;
   server_id: string;
+  kind: ChannelKind;
+}
+
+/** Load a server's channels. Falls back to all-text if the database has no `kind` column yet. */
+async function loadChannels(serverId: string) {
+  const withKind = await supabase.from("channels").select("id, name, position, server_id, kind").eq("server_id", serverId).order("position").order("created_at");
+  if (!withKind.error) return withKind;
+  const plain = await supabase.from("channels").select("id, name, position, server_id").eq("server_id", serverId).order("position").order("created_at");
+  return { ...plain, data: (plain.data ?? []).map((c) => ({ ...c, kind: "text" as const })) };
 }
 
 export type ServerPermission = "administrator" | "manage_server" | "manage_channels" | "manage_roles" | "manage_messages" | "kick_members" | "manage_bots";
@@ -300,7 +311,7 @@ export function useServer(serverId: string) {
           .select("id, name, tag, icon_emoji, icon_url, is_official, owner_id, banner_url, description, discoverable")
           .eq("id", serverId)
           .single(),
-        supabase.from("channels").select("id, name, position, server_id").eq("server_id", serverId).order("position").order("created_at"),
+        loadChannels(serverId),
         supabase.from("server_members").select(`user_id, profile:profiles!server_members_user_id_fkey(${PROFILE_SELECT})`).eq("server_id", serverId),
         supabase.from("server_invites").select("code").eq("server_id", serverId).maybeSingle(),
         supabase.from("server_boosts").select("user_id, expires_at").eq("server_id", serverId).gt("expires_at", new Date().toISOString()),
@@ -388,14 +399,19 @@ export interface MessageRow {
   attachment_name: string | null;
   attachment_type: string | null;
   attachment_size: number | null;
+  /** When the author last edited the message. Missing until docs/database/message_edits.sql is run. */
+  edited_at?: string | null;
   author: HUser;
 }
 
-export type ChatTarget = { kind: "channel" | "conversation"; id: string };
+/** Where messages are read and sent: a text channel, a DM/group, or one post inside a forum channel. */
+export type ChatTarget =
+  | { kind: "channel" | "conversation"; id: string }
+  | { kind: "post"; id: string; channelId: string };
 
 export function useMessages(target: ChatTarget) {
   const qc = useQueryClient();
-  const col = target.kind === "channel" ? "channel_id" : "conversation_id";
+  const col = target.kind === "channel" ? "channel_id" : target.kind === "post" ? "post_id" : "conversation_id";
   const key = ["messages", target.kind, target.id];
 
   useEffect(() => {
@@ -416,7 +432,7 @@ export function useMessages(target: ChatTarget) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("messages")
-        .select(`id, content, created_at, author_id, bot_id, attachment_url, attachment_name, attachment_type, attachment_size, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
+        .select(`*, author:profiles!messages_author_id_fkey(${PROFILE_SELECT})`)
         .eq(col, target.id)
         .order("created_at", { ascending: false })
         .limit(150);
@@ -424,6 +440,15 @@ export function useMessages(target: ChatTarget) {
       return ((data ?? []) as unknown as MessageRow[]).reverse();
     },
   });
+}
+
+/** Changes the text of one of your own messages and marks it as edited. */
+export async function editMessage(id: string, content: string) {
+  const { error } = await supabase.rpc("edit_message" as never, { _message: id, _content: content } as never);
+  if (!error) return;
+  // The function doesn't exist until the database update has been run.
+  if (error.code === "PGRST202" || error.code === "42883") throw new Error("Editing messages is almost ready. It needs a quick database update first.");
+  throw error;
 }
 
 /** Keeps friend + conversation + server lists fresh across users. */
@@ -473,7 +498,7 @@ async function resize(file: File, max: number): Promise<Blob> {
 }
 
 /** Uploads an image to the user's media folder and returns a long-lived link. */
-export async function uploadImage(uid: string, file: File, kind: "avatar" | "banner" | "server" | "art", max: number) {
+export async function uploadImage(uid: string, file: File, kind: "avatar" | "banner" | "server" | "art" | "community", max: number) {
   if (!file.type.startsWith("image/")) throw new Error("Please choose an image file");
   if (file.size > 8 * 1024 * 1024) throw new Error("Images must be under 8 MB");
   const blob = await resize(file, max);

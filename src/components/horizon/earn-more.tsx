@@ -10,8 +10,8 @@ import { Progress } from "@/components/ui/progress";
 import { GlomeIcon } from "@/components/horizon/cosmetics";
 import { errMsg } from "@/lib/horizon/data";
 
-// daily_rewards and the earn RPCs come from docs/database/more_glome_rewards.sql. Until Lovable
-// regenerates the Supabase types for them, this module talks to them through an untyped client.
+// daily_rewards and the earn RPCs come from docs/database/more_glome_rewards.sql. Until the generated
+// Supabase types include them, this module talks to them through an untyped client.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as SupabaseClient<any>;
 

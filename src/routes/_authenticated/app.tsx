@@ -3,6 +3,7 @@ import { HorizonProvider } from "@/components/horizon/app-context";
 import { ServerRail } from "@/components/horizon/shell";
 import { ProfileDialog } from "@/components/horizon/profile-dialog";
 import { CallProvider } from "@/components/horizon/calls";
+import { VoiceProvider } from "@/components/horizon/voice-channels";
 
 export const Route = createFileRoute("/_authenticated/app")({
   head: () => ({
@@ -23,11 +24,13 @@ function AppLayout() {
   return (
     <HorizonProvider uid={user.id} email={user.email ?? null}>
       <CallProvider>
+        <VoiceProvider>
         <div className="flex h-dvh gap-2 p-2 md:gap-2.5 md:p-2.5">
           <ServerRail className="hidden md:flex" />
           <Outlet />
         </div>
         <ProfileDialog />
+        </VoiceProvider>
       </CallProvider>
     </HorizonProvider>
   );
