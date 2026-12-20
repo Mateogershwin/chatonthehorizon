@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CornerUpLeft, FileText, Flag, Paperclip, Pencil, Reply, SendHorizonal, Trash2, X } from "lucide-react";
+import { CornerUpLeft, FileText, Flag, Paperclip, Pencil, Pin, PinOff, Reply, SendHorizonal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
-import { editMessage, errMsg, highestRoleFor, isMissingReplyColumn, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, useQuotedMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
+import { editMessage, errMsg, highestRoleFor, isMissingReplyColumn, JUMP_TO_MESSAGE_EVENT, setMessagePinned, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, useQuotedMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
 import { findNameplate } from "@/lib/cosmetics";
 import { getCommunityCosmetic, useCommunityCosmeticsVersion } from "@/lib/community-cosmetics";
 import { SERVER_BOTS } from "@/lib/server-settings";
@@ -14,6 +14,7 @@ import { customBotIdFromMessage, type CustomBot } from "@/lib/custom-bots";
 import { useTyping } from "@/lib/horizon/typing";
 import { GIF_TYPE, isGifNotAllowedYet, isGiphyLink, type GifResult } from "@/lib/horizon/gifs";
 import { STICKER_TYPE, type Sticker } from "@/lib/horizon/stickers";
+import { attachmentLabel } from "@/lib/horizon/message-preview";
 import { GifStickerPicker } from "./gif-sticker-picker";
 import { moderationErrorText } from "@/lib/horizon/moderation";
 import { ReportDialog } from "./moderation";
@@ -158,6 +159,18 @@ export function ChatView({
     setReplyingTo(null);
   }, [target.id]);
 
+  // The pinned messages list asks the chat to jump to a message.
+  const jumpRef = useRef(jumpTo);
+  jumpRef.current = jumpTo;
+  useEffect(() => {
+    const onJump = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (typeof id === "string") jumpRef.current(id);
+    };
+    window.addEventListener(JUMP_TO_MESSAGE_EVENT, onJump);
+    return () => window.removeEventListener(JUMP_TO_MESSAGE_EVENT, onJump);
+  }, []);
+
   function startReply(m: MessageRow) {
     setEditing(null);
     setReplyingTo(m);
@@ -252,6 +265,18 @@ export function ChatView({
     qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
   }
 
+  async function togglePin(m: MessageRow) {
+    const pin = !m.pinned_at;
+    try {
+      await setMessagePinned(m.id, pin);
+      toast(pin ? "Message pinned" : "Message unpinned");
+      qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
+      qc.invalidateQueries({ queryKey: ["pinned-messages", target.kind, target.id] });
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  }
+
   async function saveEdit(m: MessageRow) {
     if (!editing || savingEdit) return;
     const content = editing.text.trim();
@@ -303,6 +328,8 @@ export function ChatView({
           const canEdit = !m.bot_id && m.author_id === uid;
           const canDelete = canEdit || canModerate || (target.kind !== "conversation" && roles.isMod);
           const isEditing = editing?.id === m.id;
+          // Server channels: the owner, Manage Messages and Horizon staff. DMs and groups: anyone in the chat. Not in forum posts.
+          const canPin = target.kind === "conversation" || (target.kind === "channel" && (!!canModerate || roles.isMod));
           const repliesToMe = !!parent && !parent.bot_id && parent.author_id === uid && m.author_id !== uid;
           const pingsMe =
             repliesToMe ||
@@ -361,6 +388,7 @@ export function ChatView({
                       </>
                     )}
                     <time className="ml-2 text-[11px] text-muted-foreground">{fmtTime(m.created_at)}</time>
+                    {m.pinned_at && <PinnedTag />}
                   </div>
                 )}
                 {isEditing ? (
@@ -392,6 +420,7 @@ export function ChatView({
                     {m.edited_at && (
                       <span className="ml-1 text-[11px] text-muted-foreground" title={`Edited ${fmtTime(m.edited_at)}`}>(edited)</span>
                     )}
+                    {grouped && m.pinned_at && <PinnedTag />}
                   </div>
                 )}
                 {m.attachment_url && <Attachment m={m} />}
@@ -415,6 +444,16 @@ export function ChatView({
                       aria-label="Edit message"
                     >
                       <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {canPin && (
+                    <button
+                      onClick={() => togglePin(m)}
+                      className="rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-foreground"
+                      title={m.pinned_at ? "Unpin message" : "Pin message"}
+                      aria-label={m.pinned_at ? "Unpin message" : "Pin message"}
+                    >
+                      {m.pinned_at ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
                     </button>
                   )}
                   {!m.bot_id && m.author_id !== uid && (
@@ -597,6 +636,14 @@ export function ChatView({
   );
 }
 
+function PinnedTag() {
+  return (
+    <span className="ml-2 inline-flex items-center gap-0.5 rounded-md bg-sun/15 px-1.5 py-0.5 text-[10px] font-bold text-sun" title="Pinned message">
+      <Pin className="h-2.5 w-2.5" /> PINNED
+    </span>
+  );
+}
+
 function MessageText({ content, myUsername, lookup, onOpen, everyoneWorks }: { content: string; myUsername: string; lookup: Map<string, HUser>; onOpen: (id: string) => void; everyoneWorks: boolean }) {
   if (!content || !content.includes("@")) return <>{content}</>;
   return (
@@ -663,13 +710,6 @@ function ReplyQuote({
 
 function fmtSize(n: number) {
   return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-/** Short text for an attachment in a reply quote. */
-function attachmentLabel(m: MessageRow) {
-  if (m.attachment_type === STICKER_TYPE) return `Sticker: ${m.attachment_name ?? ""}`.trim();
-  if (m.attachment_type === GIF_TYPE && isGiphyLink(m.attachment_url)) return "GIF";
-  return `📎 ${m.attachment_name ?? "Attachment"}`;
 }
 
 function Attachment({ m }: { m: MessageRow }) {
