@@ -25,6 +25,7 @@ import { ServerBotsManager } from "@/components/horizon/server-bots";
 import { ServerStickersManager } from "@/components/horizon/server-stickers";
 import { ServerModeration } from "@/components/horizon/moderation";
 import { SERVER_EMOJIS } from "@/lib/server-settings";
+import { ServerEventsButton } from "@/components/horizon/server-events";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId")({
   head: () => ({ meta: [
@@ -122,6 +123,23 @@ function ServerLayout() {
           </div>
         }
       >
+        {s.banner_url && (
+          <div
+            className="-mx-2 -mt-2 mb-2 h-28 bg-cover bg-center"
+            style={{ backgroundImage: `url(${s.banner_url})` }}
+            role="img"
+            aria-label={`${s.name} banner`}
+          />
+        )}
+        <ServerEventsButton
+          serverId={serverId}
+          data={server.data}
+          onJoinVoice={(channelId) => {
+            const c = channels.find((x) => x.id === channelId);
+            navigate({ to: "/app/server/$serverId/$channelId", params: { serverId, channelId } });
+            if (c) void voice.join({ serverId, channelId, name: `${c.name} / ${s.name}` });
+          }}
+        />
         <SectionHeader label="TEXT CHANNELS" canAdd={canManageChannels} onAdd={() => setNewChannel({ name: "", kind: "text" })} />
         <div className="space-y-0.5">
           {channels.filter((c) => c.kind === "text").map((c) => {
@@ -308,7 +326,7 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
 
   const perks = [
     { level: 1, boosts: 2, title: "Level 1", perks: ["+50 Custom Server Emojis", "128 Kbps Audio Quality", "Animated Server Icon"] },
-    { level: 2, boosts: 7, title: "Level 2", perks: ["+100 Custom Server Emojis", "256 Kbps Audio Quality", "Custom Server Banner", "50 MB Upload Limit"] },
+    { level: 2, boosts: 7, title: "Level 2", perks: ["+100 Custom Server Emojis", "256 Kbps Audio Quality", "Animated (GIF) Server Banner", "50 MB Upload Limit"] },
     { level: 3, boosts: 14, title: "Level 3", perks: ["+250 Custom Server Emojis", "384 Kbps Studio Audio", "Custom Vanity Invite URL", "100 MB Upload Limit"] },
   ];
 
@@ -464,6 +482,28 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
     finally { setBusy(false); }
   }
 
+  async function uploadBanner(file?: File) {
+    if (!file || busy) return;
+    if (file.type === "image/gif" && boostLevel(data?.server.boost_count ?? 0) < 2) {
+      toast.error("Animated GIF banners unlock at Boost Level 2. Pick a still image, or boost the server.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const url = await uploadImage(uid, file, "banner", 1200);
+      const { error } = await supabase.from("servers").update({ banner_url: url }).eq("id", serverId);
+      if (error) throw error;
+      await refresh();
+    } catch (error) { toast.error(errMsg(error)); }
+    finally { setBusy(false); }
+  }
+
+  async function removeBanner() {
+    const { error } = await supabase.from("servers").update({ banner_url: null }).eq("id", serverId);
+    if (error) { toast.error(errMsg(error)); return; }
+    await refresh();
+  }
+
   async function removeIcon() {
     const { error } = await supabase.from("servers").update({ icon_url: null }).eq("id", serverId);
     if (error) { toast.error(errMsg(error)); return; }
@@ -515,6 +555,20 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
                 <div className="grid h-16 w-16 flex-none place-items-center overflow-hidden rounded-lg bg-sunk [&_span]:text-3xl [&_svg]:h-10 [&_svg]:w-10"><ServerIcon server={{ ...s, icon_emoji: emoji }} /></div>
                 <Button size="sm" variant="panel" asChild disabled={busy}><label className="cursor-pointer">Upload icon<input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => uploadIcon(e.target.files?.[0])} /></label></Button>
                 {s.icon_url && <Button size="sm" variant="ghost" onClick={removeIcon} disabled={busy}>Remove icon</Button>}
+              </div>
+              <div className="space-y-2">
+                <Label>Banner</Label>
+                <div
+                  className="grid h-28 place-items-center overflow-hidden rounded-xl border border-border bg-sunk bg-cover bg-center text-xs text-muted-foreground"
+                  style={s.banner_url ? { backgroundImage: `url(${s.banner_url})` } : undefined}
+                >
+                  {!s.banner_url && "No banner yet. It shows at the top of the channel list and in Discover."}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="panel" asChild disabled={busy}><label className="cursor-pointer">Upload banner<input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => { void uploadBanner(e.target.files?.[0]); e.target.value = ""; }} /></label></Button>
+                  {s.banner_url && <Button size="sm" variant="ghost" onClick={removeBanner} disabled={busy}>Remove banner</Button>}
+                  <span className="text-xs text-muted-foreground">Wide images work best (about 960 × 540). GIFs need Boost Level 2.</span>
+                </div>
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)_90px] gap-3">
                 <div className="space-y-1.5"><Label htmlFor="server-name">Name</Label><Input id="server-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={50} /></div>

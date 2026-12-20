@@ -52,3 +52,8 @@ Until it is run, the button says gifting is almost ready. Safe to run more than 
 `shop_badges.sql` removes the Master of Glomes and King of Glomes badges from everyone and stops them being
 handed out, and switches on Shop > Badges, where anyone can buy Glome rank badges and limited Christmas badges with Glomes. Until it is run, the
 badges tab shows "almost ready" (the old Glome badges are already hidden on profiles by the app). Safe to run more than once.
+
+`server_events.sql` switches on server events: the Events button at the top of a server's channel list, where the
+owner and anyone with Manage Server or the new Manage Events permission schedule events (in a voice channel or
+somewhere else), and members press "I'm interested". Until it is run, the Events screen says "almost ready".
+Server banners (Server settings > Overview) need no database change. Safe to run more than once.
