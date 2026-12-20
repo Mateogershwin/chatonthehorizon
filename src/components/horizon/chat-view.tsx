@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileText, Paperclip, Pencil, SendHorizonal, Trash2, X } from "lucide-react";
+import { CornerUpLeft, FileText, Paperclip, Pencil, Reply, SendHorizonal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
 import { useHorizon } from "./app-context";
-import { editMessage, errMsg, highestRoleFor, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
+import { editMessage, errMsg, highestRoleFor, isMissingReplyColumn, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, useQuotedMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
 import { findNameplate } from "@/lib/cosmetics";
 import { getCommunityCosmetic, useCommunityCosmeticsVersion } from "@/lib/community-cosmetics";
 import { SERVER_BOTS } from "@/lib/server-settings";
@@ -68,6 +68,8 @@ export function ChatView({
   const [mentionIndex, setMentionIndex] = useState(0);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [replyingTo, setReplyingTo] = useState<MessageRow | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
   // A forum post's mentions count toward its forum channel.
   const mentionKey: MentionKey = target.kind === "post" ? `channel:${target.channelId}` : `${target.kind}:${target.id}`;
   const { typingLine, notifyTyping, notifyStopped } = useTyping(`${target.kind}:${target.id}`, uid, me?.display_name || me?.username || "Someone");
@@ -144,7 +146,24 @@ export function ChatView({
 
   useEffect(() => {
     inputRef.current?.focus();
+    setReplyingTo(null);
   }, [target.id]);
+
+  function startReply(m: MessageRow) {
+    setEditing(null);
+    setReplyingTo(m);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  /** Scrolls to the message a reply quotes and makes it glow for a moment. */
+  function jumpTo(id: string) {
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
+    if (!el) { toast("That message is too far back to jump to."); return; }
+    stickToBottom.current = false;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFlashId(id);
+    window.setTimeout(() => setFlashId((cur) => (cur === id ? null : cur)), 1600);
+  }
 
   async function send() {
     const content = text.trim();
@@ -162,9 +181,19 @@ export function ChatView({
         att = { attachment_url: url, attachment_name: file.name.slice(0, 200), attachment_type: file.type || null, attachment_size: file.size };
       } catch (e) { setSending(false); toast.error(errMsg(e)); return; }
     }
-    const { error } = await supabase.from("messages").insert({ ...row, ...att, author_id: uid, content: content.slice(0, 2000) });
+    const base = { ...row, ...att, author_id: uid, content: content.slice(0, 2000) };
+    const replyTo = replyingTo && list.some((x) => x.id === replyingTo.id) ? replyingTo.id : null;
+    // reply_to_id isn't in the generated table types until the database update is run.
+    const insert = (payload: typeof base & { reply_to_id?: string }) => supabase.from("messages").insert(payload as never);
+    let { error } = await insert(replyTo ? { ...base, reply_to_id: replyTo } : base);
+    if (error && replyTo && isMissingReplyColumn(error)) {
+      // The database update for replies hasn't been run yet, so send it as a normal message.
+      ({ error } = await insert(base));
+      if (!error) toast("Replies are almost ready. They need a quick database update, so this was sent as a normal message.");
+    }
     setSending(false);
     if (error) { toast.error(errMsg(error)); return; }
+    setReplyingTo(null);
     notifyStopped();
     if (mentionsEveryone(content) && isServerChat && !iCanPingEveryone)
       toast("Only the server owner and admins can ping @everyone, so nobody was pinged.");
@@ -198,6 +227,10 @@ export function ChatView({
   }
 
   const list = messages.data ?? [];
+  const byId = new Map(list.map((m) => [m.id, m]));
+  const quoted = useQuotedMessages(list.flatMap((m) => (m.reply_to_id && !byId.has(m.reply_to_id) ? [m.reply_to_id] : [])));
+  for (const q of quoted.data ?? []) if (!byId.has(q.id)) byId.set(q.id, q);
+  const nameFor = (m: MessageRow) => botFor(m.bot_id, customBots)?.name ?? m.author?.display_name ?? "Someone";
 
   return (
     <>
@@ -220,25 +253,41 @@ export function ChatView({
         {list.map((m, i) => {
           const prev = list[i - 1];
           const bot = botFor(m.bot_id, customBots);
+          const parent = m.reply_to_id ? byId.get(m.reply_to_id) : undefined;
           const grouped =
-            prev && prev.author_id === m.author_id && prev.bot_id === m.bot_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
+            !m.reply_to_id && prev && prev.author_id === m.author_id && prev.bot_id === m.bot_id && new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
           const role = bot ? null : highestRoleFor({ roles: serverRoles, assignments: roleAssignments }, m.author_id);
           const canEdit = !m.bot_id && m.author_id === uid;
           const canDelete = canEdit || canModerate || (target.kind !== "conversation" && roles.isMod);
           const isEditing = editing?.id === m.id;
+          const repliesToMe = !!parent && !parent.bot_id && parent.author_id === uid && m.author_id !== uid;
           const pingsMe =
-            !!m.content &&
-            (mentionsUser(m.content, me.username) || (!m.bot_id && mentionsEveryone(m.content) && mayPingEveryone(m.author_id)));
+            repliesToMe ||
+            (!!m.content &&
+              (mentionsUser(m.content, me.username) || (!m.bot_id && mentionsEveryone(m.content) && mayPingEveryone(m.author_id))));
 
           return (
             <div
               key={m.id}
+              data-message-id={m.id}
               className={cn(
-                "group relative flex gap-3 rounded-xl px-2 transition",
+                "group relative rounded-xl px-2 transition",
                 pingsMe ? "border-l-[3px] border-sun bg-sun/10 hover:bg-sun/15" : "hover:bg-accent/40",
+                replyingTo?.id === m.id && "bg-primary/10 ring-1 ring-primary/40",
+                flashId === m.id && "bg-primary/20 ring-2 ring-primary/60",
                 grouped ? "py-0.5" : "mt-3 py-1.5",
               )}
             >
+              {m.reply_to_id && (
+                <ReplyQuote
+                  parent={parent}
+                  loading={quoted.isLoading}
+                  name={parent ? nameFor(parent) : ""}
+                  bot={parent ? botFor(parent.bot_id, customBots) : undefined}
+                  onJump={() => jumpTo(m.reply_to_id!)}
+                />
+              )}
+              <div className="flex gap-3">
               <div className="w-10 flex-none">
                 {!grouped && (bot ? (
                   <span className="grid h-10 w-10 place-items-center rounded-full border border-border bg-sunk text-xl" aria-label={`${bot.name} bot`}>
@@ -304,8 +353,17 @@ export function ChatView({
                 )}
                 {m.attachment_url && <Attachment m={m} />}
               </div>
-              {(canEdit || canDelete) && !isEditing && (
+              </div>
+              {!isEditing && (
                 <div className="absolute right-2 top-1 hidden gap-1 group-hover:flex group-focus-within:flex">
+                  <button
+                    onClick={() => startReply(m)}
+                    className="rounded-lg border border-border bg-panel p-1.5 text-muted-foreground hover:text-foreground"
+                    title="Reply"
+                    aria-label="Reply"
+                  >
+                    <Reply className="h-3.5 w-3.5" />
+                  </button>
                   {canEdit && (
                     <button
                       onClick={() => setEditing({ id: m.id, text: m.content })}
@@ -376,6 +434,16 @@ export function ChatView({
             ); })}
           </div>
         )}
+        {replyingTo && (
+          <div className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-panel px-3 py-2 text-sm">
+            <CornerUpLeft className="h-4 w-4 flex-none text-primary" />
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">
+              Replying to <span className="font-semibold text-foreground">{nameFor(replyingTo)}</span>
+              {replyingTo.content && <span className="ml-1.5">{replyingTo.content}</span>}
+            </span>
+            <button onClick={() => setReplyingTo(null)} aria-label="Cancel reply" title="Cancel reply" className="text-muted-foreground hover:text-destructive"><X className="h-4 w-4" /></button>
+          </div>
+        )}
         {file && (
           <div className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-panel px-3 py-2 text-sm">
             <FileText className="h-4 w-4 text-primary" />
@@ -442,6 +510,11 @@ export function ChatView({
                   return;
                 }
               }
+              if (e.key === "Escape" && replyingTo) {
+                e.preventDefault();
+                setReplyingTo(null);
+                return;
+              }
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 send();
@@ -489,6 +562,42 @@ function MessageText({ content, myUsername, lookup, onOpen, everyoneWorks }: { c
         );
       })}
     </>
+  );
+}
+
+/** The small line above a reply that shows who and what it answers. Click it to jump to that message. */
+function ReplyQuote({
+  parent,
+  loading,
+  name,
+  bot,
+  onJump,
+}: {
+  parent: MessageRow | undefined;
+  loading: boolean;
+  name: string;
+  bot: { name: string; emoji: string } | undefined;
+  onJump: () => void;
+}) {
+  const shell = "mb-0.5 ml-5 flex min-w-0 items-center gap-1.5 pl-7 text-[13px] text-muted-foreground";
+  // The curved line linking the quote to the reply's avatar below it.
+  const curve = <span aria-hidden className="pointer-events-none absolute left-[27px] top-[13px] h-[11px] w-[22px] rounded-tl-lg border-l-2 border-t-2 border-border" />;
+  if (!parent)
+    return (
+      <div className={shell}>
+        {curve}
+        <span className="italic">{loading ? "Loading message…" : "Original message was deleted"}</span>
+      </div>
+    );
+  const preview = parent.content?.trim() || (parent.attachment_url ? `📎 ${parent.attachment_name ?? "Attachment"}` : "");
+  return (
+    <button type="button" onClick={onJump} className={cn(shell, "w-full text-left hover:text-foreground")} title="Jump to message" aria-label={`Replying to ${name}: ${preview}`}>
+      {curve}
+      {bot ? <span className="text-xs">{bot.emoji}</span> : <Avatar user={parent.author} size={16} />}
+      <span className="flex-none font-semibold text-foreground/90">{bot ? bot.name : <StyledName style={parent.author.name_style}>{name}</StyledName>}</span>
+      <span className="min-w-0 truncate">{preview}</span>
+      {parent.edited_at && <span className="flex-none text-[11px]">(edited)</span>}
+    </button>
   );
 }
 

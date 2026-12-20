@@ -24,3 +24,6 @@ Safe to run more than once.
 `more_glome_rewards.sql` adds more ways to earn Glomes on the Earn page: check-in streak bonuses, a daily
 Glome spin, daily quests, achievements, and three more surveys and videos. Every payout is checked in the
 database. Until it is run, those show as locked and the original rewards keep working. Safe to run more than once.
+
+`message_replies.sql` switches on replies: the Reply button on a message adds a quote of it above your message.
+Until it is run, replies are sent as normal messages with a short note. Safe to run more than once.
