@@ -11,8 +11,13 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   Headphones,
   HeadphoneOff,
+  Maximize,
+  Maximize2,
   Mic,
   MicOff,
+  Minimize,
+  MonitorUp,
+  MonitorX,
   PhoneOff,
   Video,
   VideoOff,
@@ -23,6 +28,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { PeerLink, type SignalPayload } from "@/lib/horizon/rtc";
 import { CAMERA, getCallMedia, mediaError } from "@/lib/horizon/call-media";
+import { canFullscreen, toggleFullscreen, useIsFullscreen } from "@/lib/horizon/fullscreen";
 import { useHorizon } from "./app-context";
 
 /**
@@ -43,6 +49,8 @@ export interface VoiceMember {
   muted: boolean;
   deafened: boolean;
   cam: boolean;
+  /** Sharing their screen (sent instead of their camera while it lasts). */
+  sharing: boolean;
 }
 /** userId -> where they are, for one server. */
 export type VoiceRoster = Record<string, VoiceMember>;
@@ -59,6 +67,7 @@ interface VoiceCtx {
   muted: boolean;
   deafened: boolean;
   camOn: boolean;
+  sharing: boolean;
   /** Your own microphone (and camera) stream while connected. */
   local: MediaStream | null;
   /** Other people's streams, by user id. */
@@ -69,6 +78,7 @@ interface VoiceCtx {
   toggleMute: () => void;
   toggleDeafen: () => void;
   toggleCam: () => Promise<void>;
+  toggleShare: () => Promise<void>;
   /** Start listening to a server's voice roster; returns a stop function. */
   watchServer: (serverId: string) => () => void;
 }
@@ -101,7 +111,13 @@ export function parseRoster(state: Record<string, Partial<VoiceMember>[]>): Voic
   for (const [id, metas] of Object.entries(state)) {
     const m = metas[metas.length - 1];
     if (!m?.channelId) continue;
-    out[id] = { channelId: m.channelId, muted: !!m.muted, deafened: !!m.deafened, cam: !!m.cam };
+    out[id] = {
+      channelId: m.channelId,
+      muted: !!m.muted,
+      deafened: !!m.deafened,
+      cam: !!m.cam,
+      sharing: !!m.sharing,
+    };
   }
   return out;
 }
@@ -113,6 +129,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const [muted, setMuted] = useState(false);
   const [deafened, setDeafened] = useState(false);
   const [camOn, setCamOn] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [local, setLocal] = useState<MediaStream | null>(null);
   const [rosters, setRosters] = useState<Record<string, VoiceRoster>>({});
   const [remote, setRemote] = useState<Record<string, MediaStream>>({});
@@ -129,6 +146,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const muteBeforeDeafen = useRef(false);
   const camRef = useRef<MediaStreamTrack | null>(null);
   const camBusyRef = useRef(false);
+  const screenRef = useRef<MediaStreamTrack | null>(null);
   const joiningRef = useRef(false);
   rosterRef.current = rosters;
 
@@ -190,9 +208,13 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     localRef.current?.getTracks().forEach((t) => t.stop());
     camRef.current?.stop();
     camRef.current = null;
+    if (screenRef.current) screenRef.current.onended = null;
+    screenRef.current?.stop();
+    screenRef.current = null;
     localRef.current = null;
     setLocal(null);
     setCamOn(false);
+    setSharing(false);
     if (was) pushMeta(was.serverId);
     releaseRef.current?.();
     releaseRef.current = null;
@@ -250,6 +272,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           muted: false,
           deafened: false,
           cam: false,
+          sharing: false,
         };
         currentRef.current = target;
         setCurrent(target);
@@ -327,6 +350,18 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     updateMeta({ muted: nextMuted, deafened: next });
   }, [deafened, muted, setMic, updateMeta]);
 
+  /**
+   * Each person sends one video: their shared screen if they're sharing, otherwise their camera.
+   * The local stream holds only that track, so people who join later get it straight away.
+   */
+  const applyVideo = useCallback(async (stream: MediaStream) => {
+    const active = screenRef.current ?? camRef.current;
+    for (const t of stream.getVideoTracks()) if (t !== active) stream.removeTrack(t);
+    if (active && !stream.getVideoTracks().includes(active)) stream.addTrack(active);
+    for (const p of peersRef.current.values()) await p.setVideo(active, stream);
+    setLocal(stream);
+  }, []);
+
   const toggleCam = useCallback(async () => {
     const stream = localRef.current;
     if (!stream || camBusyRef.current) return;
@@ -335,9 +370,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       if (camRef.current) {
         const t = camRef.current;
         camRef.current = null;
-        for (const p of peersRef.current.values()) await p.setVideo(null, stream);
+        await applyVideo(stream);
         t.stop();
-        stream.removeTrack(t);
         setCamOn(false);
         updateMeta({ cam: false });
       } else {
@@ -347,9 +381,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           cam.getTracks().forEach((x) => x.stop());
           return;
         }
-        stream.addTrack(t);
         camRef.current = t;
-        for (const p of peersRef.current.values()) await p.setVideo(t, stream);
+        await applyVideo(stream);
         setCamOn(true);
         updateMeta({ cam: true });
       }
@@ -358,7 +391,45 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     } finally {
       camBusyRef.current = false;
     }
-  }, [updateMeta]);
+  }, [updateMeta, applyVideo]);
+
+  const stopShare = useCallback(async () => {
+    const t = screenRef.current;
+    if (!t) return;
+    t.onended = null;
+    screenRef.current = null;
+    t.stop();
+    setSharing(false);
+    updateMeta({ sharing: false });
+    if (localRef.current) await applyVideo(localRef.current);
+  }, [updateMeta, applyVideo]);
+
+  const toggleShare = useCallback(async () => {
+    const stream = localRef.current;
+    if (!stream) return;
+    if (screenRef.current) return stopShare();
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      toast.error(
+        "This browser can't share its screen. Try a computer browser like Chrome or Edge.",
+      );
+      return;
+    }
+    try {
+      const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const t = s.getVideoTracks()[0];
+      if (!t || localRef.current !== stream) {
+        s.getTracks().forEach((x) => x.stop());
+        return;
+      }
+      screenRef.current = t;
+      t.onended = () => void stopShare(); // the browser's own "Stop sharing" button
+      await applyVideo(stream);
+      setSharing(true);
+      updateMeta({ sharing: true });
+    } catch {
+      /* the user closed the screen picker */
+    }
+  }, [stopShare, updateMeta, applyVideo]);
 
   useEffect(
     () => () => {
@@ -377,6 +448,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         muted,
         deafened,
         camOn,
+        sharing,
         local,
         remote,
         rosters,
@@ -385,6 +457,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         toggleMute,
         toggleDeafen,
         toggleCam,
+        toggleShare,
         watchServer,
       }}
     >
@@ -409,7 +482,18 @@ function RemoteAudio({ stream, muted }: { stream: MediaStream; muted: boolean })
 export function VoiceStatusBar() {
   const voice = useContext(Ctx);
   if (!voice?.current) return null;
-  const { current, muted, deafened, camOn, toggleMute, toggleDeafen, toggleCam, leave } = voice;
+  const {
+    current,
+    muted,
+    deafened,
+    camOn,
+    sharing,
+    toggleMute,
+    toggleDeafen,
+    toggleCam,
+    toggleShare,
+    leave,
+  } = voice;
   const btn =
     "rounded-lg p-1.5 text-muted-foreground transition hover:bg-accent hover:text-foreground";
   return (
@@ -444,6 +528,16 @@ export function VoiceStatusBar() {
       >
         {camOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
       </button>
+      {canShareScreen() && (
+        <button
+          className={cn(btn, sharing && "text-emerald-400")}
+          onClick={() => void toggleShare()}
+          title={sharing ? "Stop sharing" : "Share your screen"}
+          aria-label={sharing ? "Stop sharing" : "Share your screen"}
+        >
+          {sharing ? <MonitorX className="h-4 w-4" /> : <MonitorUp className="h-4 w-4" />}
+        </button>
+      )}
       <button
         className={cn(btn, "hover:text-destructive")}
         onClick={leave}
@@ -456,21 +550,85 @@ export function VoiceStatusBar() {
   );
 }
 
-function StreamVideo({ stream, mirror }: { stream: MediaStream; mirror?: boolean }) {
-  const ref = useRef<HTMLVideoElement>(null);
+function canShareScreen() {
+  return typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
+}
+
+interface Tile {
+  id: string;
+  name: string;
+  avatar: ReactNode;
+  member: VoiceMember;
+  stream: MediaStream | null;
+  /** A shared screen: shown whole (letterboxed) instead of cropped. */
+  screen: boolean;
+  mirror: boolean;
+}
+
+function VoiceTile({ tile, className }: { tile: Tile; className?: string }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const { stream, member: m } = tile;
+  const videoTrack = stream?.getVideoTracks()[0] ?? null;
   useEffect(() => {
-    if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream;
-    void ref.current?.play().catch(() => {});
-  }, [stream]);
-  // Sound plays through the hidden audio elements, so the video itself stays muted.
+    const el = videoRef.current;
+    if (!el) return;
+    if (stream && el.srcObject !== stream) el.srcObject = stream;
+    if (!stream) el.srcObject = null;
+    void el.play().catch(() => {});
+  }, [stream, videoTrack]);
+  const full = () => toggleFullscreen(boxRef.current, videoRef.current);
   return (
-    <video
-      ref={ref}
-      autoPlay
-      playsInline
-      muted
-      className={cn("absolute inset-0 h-full w-full object-cover", mirror && "-scale-x-100")}
-    />
+    <div
+      ref={boxRef}
+      className={cn(
+        "relative overflow-hidden rounded-2xl border border-border",
+        tile.screen && stream ? "bg-black" : "bg-sunk",
+        className,
+      )}
+    >
+      {stream ? (
+        // Sound plays through the hidden audio elements, so the video itself stays muted.
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          onDoubleClick={full}
+          className={cn(
+            "absolute inset-0 h-full w-full",
+            tile.screen ? "object-contain" : "object-cover",
+            tile.mirror && "-scale-x-100",
+          )}
+        />
+      ) : (
+        <div className="grid h-full place-items-center">{tile.avatar}</div>
+      )}
+      {stream && (
+        <button
+          onClick={full}
+          className="absolute right-2 top-2 rounded-lg bg-black/60 p-1.5 text-white hover:bg-black/80"
+          title="Full screen"
+          aria-label={`Show ${tile.name} full screen`}
+        >
+          <Maximize2 className="h-4 w-4" />
+        </button>
+      )}
+      <div className="absolute bottom-2 left-2 flex max-w-[80%] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-xs font-semibold text-white">
+        {tile.screen && stream && (
+          <MonitorUp
+            className="h-3.5 w-3.5 flex-none text-emerald-400"
+            aria-label="Sharing screen"
+          />
+        )}
+        <span className="truncate">{tile.name}</span>
+        {m.deafened ? (
+          <HeadphoneOff className="h-3.5 w-3.5 flex-none text-red-400" aria-label="Deafened" />
+        ) : (
+          m.muted && <MicOff className="h-3.5 w-3.5 flex-none text-red-400" aria-label="Muted" />
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -482,7 +640,8 @@ export interface VoiceRoomPerson {
 
 /**
  * The main panel for a voice channel: one tile per person in it, showing their
- * camera when it's on and their picture when it's off.
+ * camera or shared screen when on and their picture when off. A shared screen
+ * takes the big spot, with everyone else in a strip underneath.
  */
 export function VoiceRoom({
   target,
@@ -495,6 +654,8 @@ export function VoiceRoom({
   const { uid } = useHorizon();
   const voice = useVoice();
   const roster = useVoiceRoster(target.serverId);
+  const [roomEl, setRoomEl] = useState<HTMLDivElement | null>(null);
+  const roomFull = useIsFullscreen(roomEl);
   const joined = voice.current?.channelId === target.channelId;
   const inRoom = membersIn(roster, target.channelId);
   // Show yourself straight away after joining, before presence catches up.
@@ -506,9 +667,32 @@ export function VoiceRoom({
         muted: voice.muted,
         deafened: voice.deafened,
         cam: voice.camOn,
+        sharing: voice.sharing,
       },
     ]);
   }
+  const tiles: Tile[] = inRoom.map(([id, m]) => {
+    const me = id === uid;
+    const videoOn = me ? voice.camOn || voice.sharing : m.cam || m.sharing;
+    const screen = me ? voice.sharing : m.sharing;
+    const stream = videoOn ? ((me ? voice.local : voice.remote[id]) ?? null) : null;
+    const person = people(id);
+    return {
+      id,
+      name: me ? `${person.name} (you)` : person.name,
+      avatar: person.avatar,
+      member: m,
+      stream,
+      screen,
+      mirror: me && !screen,
+    };
+  });
+  // Someone else's shared screen gets the big spot; your own only if nobody else is sharing.
+  const stage =
+    tiles.find((t) => t.id !== uid && t.screen && t.stream) ??
+    tiles.find((t) => t.id === uid && t.screen && t.stream) ??
+    null;
+  const others = stage ? tiles.filter((t) => t !== stage) : [];
   const full = !joined && inRoom.length >= VOICE_LIMIT;
   const cols =
     inRoom.length <= 1
@@ -519,60 +703,53 @@ export function VoiceRoom({
   const btn = "grid h-12 w-12 place-items-center rounded-full transition";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        {inRoom.length === 0 ? (
-          <div className="grid h-full place-items-center text-center text-muted-foreground">
-            <div>
-              <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-sunk">
-                <Volume2 className="h-8 w-8" />
-              </div>
-              <p className="mt-3 text-lg font-bold text-foreground">Nobody's here yet</p>
-              <p className="text-sm">Join to start talking. Turn your camera on to be seen.</p>
+    <div ref={setRoomEl} className="flex min-h-0 flex-1 flex-col bg-background">
+      {canFullscreen() && (
+        <div className="flex justify-end px-4 pt-3">
+          <button
+            onClick={() => toggleFullscreen(roomEl)}
+            className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
+            title={roomFull ? "Exit full screen" : "Full screen"}
+          >
+            {roomFull ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+            {roomFull ? "Exit full screen" : "Full screen"}
+          </button>
+        </div>
+      )}
+      {stage ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+          <VoiceTile key={stage.id} tile={stage} className="min-h-0 flex-1" />
+          {others.length > 0 && (
+            <div className="flex h-28 shrink-0 gap-3 overflow-x-auto">
+              {others.map((t) => (
+                <VoiceTile key={t.id} tile={t} className="aspect-video h-full shrink-0" />
+              ))}
             </div>
-          </div>
-        ) : (
-          <div className={cn("mx-auto grid max-w-5xl grid-cols-1 gap-3", cols)}>
-            {inRoom.map(([id, m]) => {
-              const me = id === uid;
-              const stream = me
-                ? voice.camOn
-                  ? voice.local
-                  : null
-                : m.cam
-                  ? voice.remote[id]
-                  : null;
-              const camOn = me ? voice.camOn : m.cam;
-              const person = people(id);
-              return (
-                <div
-                  key={id}
-                  className="relative aspect-video overflow-hidden rounded-2xl border border-border bg-sunk"
-                >
-                  {camOn && stream ? (
-                    <StreamVideo stream={stream} mirror={me} />
-                  ) : (
-                    <div className="grid h-full place-items-center">{person.avatar}</div>
-                  )}
-                  <div className="absolute bottom-2 left-2 flex max-w-[80%] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-xs font-semibold text-white">
-                    <span className="truncate">{me ? `${person.name} (you)` : person.name}</span>
-                    {m.deafened ? (
-                      <HeadphoneOff
-                        className="h-3.5 w-3.5 flex-none text-red-400"
-                        aria-label="Deafened"
-                      />
-                    ) : (
-                      m.muted && (
-                        <MicOff className="h-3.5 w-3.5 flex-none text-red-400" aria-label="Muted" />
-                      )
-                    )}
-                  </div>
+          )}
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {inRoom.length === 0 ? (
+            <div className="grid h-full place-items-center text-center text-muted-foreground">
+              <div>
+                <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-sunk">
+                  <Volume2 className="h-8 w-8" />
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                <p className="mt-3 text-lg font-bold text-foreground">Nobody's here yet</p>
+                <p className="text-sm">
+                  Join to start talking. Turn your camera on or share your screen to be seen.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className={cn("mx-auto grid grid-cols-1 gap-3", cols, !roomFull && "max-w-5xl")}>
+              {tiles.map((t) => (
+                <VoiceTile key={t.id} tile={t} className="aspect-video" />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex items-center justify-center gap-3 border-t border-border p-3">
         {joined ? (
           <>
@@ -599,6 +776,23 @@ export function VoiceRoom({
             >
               {voice.camOn ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}
             </button>
+            {canShareScreen() && (
+              <button
+                className={cn(
+                  btn,
+                  voice.sharing ? "bg-emerald-600 text-white" : "bg-sunk hover:bg-accent",
+                )}
+                onClick={() => void voice.toggleShare()}
+                title={voice.sharing ? "Stop sharing" : "Share your screen"}
+                aria-label={voice.sharing ? "Stop sharing" : "Share your screen"}
+              >
+                {voice.sharing ? (
+                  <MonitorX className="h-5 w-5" />
+                ) : (
+                  <MonitorUp className="h-5 w-5" />
+                )}
+              </button>
+            )}
             <button
               className={cn(
                 btn,

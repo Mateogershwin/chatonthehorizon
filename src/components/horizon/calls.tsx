@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
-  Expand, Maximize2, Mic, MicOff, Minimize2, MonitorUp, MonitorX, Phone, PhoneOff, Shrink, Video, VideoOff, Volume2, VolumeX,
+  Expand, Maximize, Maximize2, Mic, MicOff, Minimize, Minimize2, MonitorUp, MonitorX, Phone, PhoneOff, Shrink, Video, VideoOff, Volume2, VolumeX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { conversationTitle, errMsg, useConversations, type ConversationRow, type HUser } from "@/lib/horizon/data";
 import { PeerLink, startRingtone, type SignalPayload } from "@/lib/horizon/rtc";
 import { CAMERA, getCallMedia, mediaError } from "@/lib/horizon/call-media";
+import { canFullscreen, toggleFullscreen, useIsFullscreen } from "@/lib/horizon/fullscreen";
 import { Button } from "@/components/ui/button";
 import { useHorizon } from "./app-context";
 import { Avatar } from "./cosmetics";
@@ -670,6 +671,8 @@ function CallPanel(props: {
     if (!watching) setExpanded(null);
   }, [watching]);
   const big = expanded ?? watching;
+  const [panelEl, setPanelEl] = useState<HTMLDivElement | null>(null);
+  const panelFull = useIsFullscreen(panelEl);
 
   const controls = (
     <div className="flex flex-wrap items-center justify-center gap-2">
@@ -718,6 +721,7 @@ function CallPanel(props: {
         </div>
       ) : (
         <div
+          ref={setPanelEl}
           className={cn(
             "fixed z-50 flex flex-col overflow-hidden border border-primary/40 bg-background/95 shadow-sun backdrop-blur",
             big
@@ -741,6 +745,16 @@ function CallPanel(props: {
             >
               {big ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
             </button>
+            {canFullscreen() && (
+              <button
+                onClick={() => toggleFullscreen(panelEl)}
+                className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
+                aria-label={panelFull ? "Exit full screen" : "Full screen"}
+                title={panelFull ? "Exit full screen" : "Full screen"}
+              >
+                {panelFull ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+              </button>
+            )}
             <button onClick={() => props.onMinimize(true)} className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Minimise call">
               <Minimize2 className="h-4 w-4" />
             </button>
@@ -827,13 +841,7 @@ function Tile({
       el.srcObject = null;
     }
   }, [track, tick]);
-  const fullscreen = () => {
-    const box = boxRef.current;
-    const video = ref.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
-    if (document.fullscreenElement) return void document.exitFullscreen().catch(() => {});
-    if (box?.requestFullscreen) return void box.requestFullscreen().catch(() => video?.webkitEnterFullscreen?.());
-    video?.webkitEnterFullscreen?.(); // iPhone Safari only allows fullscreen on the video itself
-  };
+  const fullscreen = () => toggleFullscreen(boxRef.current, ref.current);
   return (
     <div
       ref={boxRef}
