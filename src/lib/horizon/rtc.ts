@@ -149,9 +149,24 @@ export class PeerLink {
   /** Swap (or add) the outgoing video track — used for camera and screen share. */
   async setVideo(track: MediaStreamTrack | null, stream: MediaStream) {
     this.videoTrack = track;
-    if (!this.videoSender) return;
-    this.videoSender.setStreams(stream);
-    await this.videoSender.replaceTrack(track);
+    if (!this.videoSender || this.pc.connectionState === "closed") return;
+    // A connection that is stuck mid-negotiation, or one that just closed, can make
+    // replaceTrack hang or throw. That used to freeze the camera button for everyone,
+    // so one bad link is skipped after a few seconds instead.
+    try {
+      this.videoSender.setStreams(stream);
+      await Promise.race([
+        this.videoSender.replaceTrack(track),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+    } catch (e) {
+      console.warn("couldn't swap video for", this.peer, e);
+    }
+  }
+
+  /** Swap the outgoing video on many links at once, never waiting on a stuck one. */
+  static async setVideoAll(links: Iterable<PeerLink>, track: MediaStreamTrack | null, stream: MediaStream) {
+    await Promise.all([...links].map((p) => p.setVideo(track, stream)));
   }
 
   close() {

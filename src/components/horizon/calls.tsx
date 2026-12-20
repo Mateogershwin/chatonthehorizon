@@ -376,7 +376,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     try {
     if (camRef.current) {
       const t = camRef.current;
-      if (!screenRef.current) for (const p of peersRef.current.values()) await p.setVideo(null, local);
+      if (!screenRef.current) await PeerLink.setVideoAll(peersRef.current.values(), null, local);
       t.stop();
       local.removeTrack(t);
       camRef.current = null;
@@ -388,7 +388,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (localRef.current !== local) { t.stop(); return; }
         local.addTrack(t);
         camRef.current = t;
-        if (!screenRef.current) for (const p of peersRef.current.values()) await p.setVideo(t, local);
+        if (!screenRef.current) await PeerLink.setVideoAll(peersRef.current.values(), t, local);
         setCamOn(true);
         pushMeta({ cam: true });
       } catch (error) {
@@ -410,7 +410,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     screenRef.current = null;
     setSharing(false);
     pushMeta({ sharing: false });
-    if (local) for (const p of peersRef.current.values()) await p.setVideo(camRef.current, local);
+    if (local) await PeerLink.setVideoAll(peersRef.current.values(), camRef.current, local);
   }, [pushMeta]);
   const toggleShare = async () => {
     const local = localRef.current;
@@ -423,7 +423,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (!t) return;
       screenRef.current = t;
       t.onended = () => void stopShare();
-      for (const p of peersRef.current.values()) await p.setVideo(t, local);
+      await PeerLink.setVideoAll(peersRef.current.values(), t, local);
       setSharing(true);
       pushMeta({ sharing: true });
     } catch {

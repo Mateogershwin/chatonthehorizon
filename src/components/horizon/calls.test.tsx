@@ -10,7 +10,10 @@ const mocks = vi.hoisted(() => {
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 vi.mock("./app-context", () => ({ useHorizon: () => ({ uid: "self", me: { display_name: "Test", avatar_url: null, decoration: null } }) }));
 vi.mock("./cosmetics", () => ({ Avatar: () => null }));
-vi.mock("@/lib/horizon/rtc", () => ({ PeerLink: vi.fn(), startRingtone: () => () => {} }));
+vi.mock("@/lib/horizon/rtc", () => ({
+  PeerLink: Object.assign(vi.fn(), { setVideoAll: vi.fn(async () => {}) }),
+  startRingtone: () => () => {},
+}));
 vi.mock("@/lib/horizon/data", () => ({ useConversations: () => ({ data: [] }), conversationTitle: () => "Call", errMsg: () => "Error" }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   channel: () => mocks.channel,
