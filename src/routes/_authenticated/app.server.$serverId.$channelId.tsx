@@ -8,6 +8,8 @@ import { useCustomBots } from "@/lib/custom-bots";
 import { ForumView } from "@/components/horizon/forum-view";
 import { VoiceRoom } from "@/components/horizon/voice-channels";
 import { Avatar } from "@/components/horizon/cosmetics";
+import { MessageSearch, SearchButton, useSearchShortcut } from "@/components/horizon/message-search";
+import { useState } from "react";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId/$channelId")({
   head: () => ({ meta: [
@@ -36,6 +38,10 @@ function ChannelPage() {
   const data = server.data;
   const channel = data?.channels.find((c) => c.id === channelId);
   const s = data?.server;
+  const [searchOpen, setSearchOpen] = useState(false);
+  useSearchShortcut(() => setSearchOpen(true));
+  const searchable = (data?.channels ?? []).filter((c) => c.kind !== "voice");
+  const searchButton = <span className="ml-auto"><SearchButton onClick={() => setSearchOpen(true)} /></span>;
 
   return (
     <>
@@ -45,6 +51,7 @@ function ChannelPage() {
             <TopBar>
               <Volume2 className="h-5 w-5 text-muted-foreground" />
               <span className="font-display font-bold">{channel.name}</span>
+              {searchButton}
             </TopBar>
             <VoiceRoom
               key={channelId}
@@ -69,6 +76,7 @@ function ChannelPage() {
             customBots={customBots.data?.bots ?? []}
             members={data?.members ?? []}
             serverOwnerId={s?.owner_id ?? null}
+            searchButton={searchButton}
           />
         ) : <>
         <TopBar>
@@ -77,6 +85,7 @@ function ChannelPage() {
           {s?.is_official && channel && TOPICS[channel.name] && (
             <span className="ml-2 hidden truncate border-l border-border pl-3 text-sm text-muted-foreground sm:inline">{TOPICS[channel.name]}</span>
           )}
+          {searchButton}
         </TopBar>
         {channel ? (
           <ChatView
@@ -105,6 +114,16 @@ function ChannelPage() {
         )}
         </>}
       </MainPanel>
+      {data && (
+        <MessageSearch
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
+          scope={{ kind: "server", serverId, channelIds: searchable.map((c) => c.id) }}
+          people={data.members}
+          channels={searchable}
+          title={data.server.name}
+        />
+      )}
       {server.data && <MemberList members={server.data.members} ownerId={s?.owner_id ?? null} serverRoles={server.data.roles} roleAssignments={server.data.assignments} />}
     </>
   );

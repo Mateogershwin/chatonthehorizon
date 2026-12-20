@@ -209,3 +209,20 @@ describe("GIFs and stickers", () => {
     expect(screen.getByLabelText("GIFs and stickers")).toBeVisible();
   });
 });
+
+describe("search jumps", () => {
+  it("scrolls to a search result once the chat has it", async () => {
+    const { requestJump, peekJump } = await import("@/lib/horizon/search");
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    requestJump({ targetId: "general", messageId: "member-message", createdAt: messages[0]!.created_at });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView target={{ kind: "channel", id: "general" }} placeholder="Message" />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect(peekJump()).toBeNull();
+    expect(document.querySelector('[data-message-id="member-message"]')?.className).toContain("ring-2");
+  });
+});

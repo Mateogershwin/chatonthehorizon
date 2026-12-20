@@ -12,6 +12,7 @@ import { Avatar } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
 import { conversationTitle, errMsg, useConversations } from "@/lib/horizon/data";
 import { useCalls, useActiveCall } from "@/components/horizon/calls";
+import { MessageSearch, SearchButton, useSearchShortcut } from "@/components/horizon/message-search";
 
 export const Route = createFileRoute("/_authenticated/app/dm/$conversationId")({
   head: () => ({ meta: [
@@ -33,6 +34,8 @@ function DmPage() {
   const navigate = useNavigate();
   const [addOpen, setAddOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useSearchShortcut(() => setSearchOpen(true));
   const c = convos.data?.find((x) => x.id === conversationId);
 
   const { startCall, joinCall, current } = useCalls();
@@ -103,6 +106,7 @@ function DmPage() {
           )}
 
           <div className="ml-auto flex items-center gap-1.5">
+            <SearchButton onClick={() => setSearchOpen(true)} />
             {c.is_group && (
               <>
                 <Button size="sm" variant="panel" onClick={() => setRenaming(c.name ?? "")} title="Rename">
@@ -163,6 +167,13 @@ function DmPage() {
         />
       </MainPanel>
       {c.is_group && <MemberList members={c.members} title="GROUP MEMBERS" ownerId={c.owner_id} />}
+      <MessageSearch
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        scope={{ kind: "conversation", conversationId }}
+        people={c.members}
+        title={c.is_group ? title : `@${title}`}
+      />
       <GroupDialog open={addOpen} onOpenChange={setAddOpen} conversationId={conversationId} existing={c.members.map((m) => m.id)} />
     </>
   );
