@@ -17,6 +17,7 @@ import { membersIn, useVoice, useVoiceRoster, VOICE_LIMIT } from "@/components/h
 import { useHorizon } from "@/components/horizon/app-context";
 import { ServerInviteLinks } from "@/components/horizon/server-invite-links";
 import { BOOST_LEVELS, BOOST_PRICE, boostLevel, errMsg, serverHasPermission, uploadImage, useServer, useWallet, type ChannelKind, type ChannelRow, type HUser } from "@/lib/horizon/data";
+import { animatedArtBlocked } from "@/lib/horizon/server-art";
 import { isForumSetupMissing } from "@/lib/horizon/forum";
 import { ServerRolesManager } from "@/components/horizon/server-roles";
 import { Switch } from "@/components/ui/switch";
@@ -339,7 +340,7 @@ function ServerBoostModal({ open, onOpenChange, serverId }: { open: boolean; onO
   }
 
   const perks = [
-    { level: 1, boosts: 2, title: "Level 1", perks: ["+50 Custom Server Emojis", "128 Kbps Audio Quality", "Animated Server Icon"] },
+    { level: 1, boosts: 2, title: "Level 1", perks: ["+50 Custom Server Emojis", "128 Kbps Audio Quality", "Animated (GIF) Server Icon"] },
     { level: 2, boosts: 7, title: "Level 2", perks: ["+100 Custom Server Emojis", "256 Kbps Audio Quality", "Animated (GIF) Server Banner", "50 MB Upload Limit"] },
     { level: 3, boosts: 14, title: "Level 3", perks: ["+250 Custom Server Emojis", "384 Kbps Studio Audio", "Custom Vanity Invite URL", "100 MB Upload Limit"] },
   ];
@@ -487,6 +488,8 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
 
   async function uploadIcon(file?: File) {
     if (!file || busy) return;
+    const blocked = animatedArtBlocked("icon", file, data?.server.boost_count ?? 0);
+    if (blocked) { toast.error(blocked); return; }
     setBusy(true);
     try {
       const url = await uploadImage(uid, file, "server", 256);
@@ -499,10 +502,8 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
 
   async function uploadBanner(file?: File) {
     if (!file || busy) return;
-    if (file.type === "image/gif" && boostLevel(data?.server.boost_count ?? 0) < 2) {
-      toast.error("Animated GIF banners unlock at Boost Level 2. Pick a still image, or boost the server.");
-      return;
-    }
+    const blocked = animatedArtBlocked("banner", file, data?.server.boost_count ?? 0);
+    if (blocked) { toast.error(blocked); return; }
     setBusy(true);
     try {
       const url = await uploadImage(uid, file, "banner", 1200);
@@ -569,8 +570,9 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
             {canManageServer ? <>
               <div className="flex items-center gap-4">
                 <div className="grid h-16 w-16 flex-none place-items-center overflow-hidden rounded-lg bg-sunk [&_span]:text-3xl [&_svg]:h-10 [&_svg]:w-10"><ServerIcon server={{ ...s, icon_emoji: emoji }} /></div>
-                <Button size="sm" variant="panel" asChild disabled={busy}><label className="cursor-pointer">Upload icon<input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => uploadIcon(e.target.files?.[0])} /></label></Button>
+                <Button size="sm" variant="panel" asChild disabled={busy}><label className="cursor-pointer">Upload icon<input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => { void uploadIcon(e.target.files?.[0]); e.target.value = ""; }} /></label></Button>
                 {s.icon_url && <Button size="sm" variant="ghost" onClick={removeIcon} disabled={busy}>Remove icon</Button>}
+                <span className="text-xs text-muted-foreground">Square images work best. Animated GIF icons need Boost Level 1.</span>
               </div>
               <div className="space-y-2">
                 <Label>Banner</Label>
