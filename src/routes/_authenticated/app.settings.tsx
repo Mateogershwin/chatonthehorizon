@@ -14,7 +14,7 @@ import { ProfileCard, STATUS_LABEL } from "@/components/horizon/cosmetics";
 import { ItemTile, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HUser } from "@/lib/horizon/data";
-import { canUseItem, catalog, itemInfo, type ItemKind } from "@/lib/cosmetics";
+import { canUseItem, catalog, isAdminOnly, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { ThemePicker } from "@/components/horizon/theme-picker";
@@ -69,7 +69,7 @@ const HOW_TO: Record<string, string> = {
 };
 
 function SettingsPage() {
-  const { me, uid, isOwner } = useHorizon();
+  const { me, uid, isOwner, isAdmin } = useHorizon();
   const owned = useOwnedItems(uid);
   const equip = useEquip();
   const badgeWear = useBadgeWear();
@@ -79,7 +79,11 @@ function SettingsPage() {
   const preview: HUser = { ...me, ...draft };
 
   async function pick(kind: ItemKind, id: string | null) {
-    if (id && !canUseItem(kind, id, { isOwner, owned: owned.data ?? [] })) {
+    if (id && !canUseItem(kind, id, { isOwner, isAdmin, owned: owned.data ?? [] })) {
+      if (isAdminOnly(kind, id)) {
+        toast("Only Horizon admins can wear this one");
+        return;
+      }
       const { price } = itemInfo(kind, id);
       toast(`This one costs ${price} Glomes`, {
         action: { label: "Open shop", onClick: () => navigate({ to: "/app/shop" }) },
@@ -119,7 +123,7 @@ function SettingsPage() {
                 </p>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2.5">
                   <ItemTile kind={tab} id={null} name="None" user={me} owned={[]} selected={!me[KIND_COLUMN[tab]]} onClick={() => pick(tab, null)} />
-                  {catalog(tab).map((it) => (
+                  {catalog(tab).filter((it) => isAdmin || isOwner || !isAdminOnly(tab, it.id)).map((it) => (
                     <ItemTile
                       key={it.id}
                       kind={tab}

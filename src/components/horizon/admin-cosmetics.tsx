@@ -17,6 +17,7 @@ import { errMsg, PROFILE_SELECT, type HUser } from "@/lib/horizon/data";
 import { loadShopRows, useShopVersion } from "@/lib/horizon/shop-rows";
 import {
   catalog,
+  isAdminOnly,
   ITEM_KINDS,
   itemInfo,
   itemKey,
@@ -53,6 +54,7 @@ const cleanName = (s: string) => s.trim().replace(/^@/, "").toLowerCase();
 /** Items worth managing: anything sold, exclusive, or already in the shop table. */
 function premiumItems(kind: ItemKind) {
   return catalog(kind).filter((it) => {
+    if (isAdminOnly(kind, it.id)) return false;
     const i = itemInfo(kind, it.id);
     return i.price > 0 || i.exclusive || !!shopRow(kind, it.id);
   });
@@ -296,6 +298,7 @@ function ShopEditor() {
     void version;
     const term = q.trim().toLowerCase();
     return catalog(kind).filter((it) => {
+      if (isAdminOnly(kind, it.id)) return false;
       const i = itemInfo(kind, it.id);
       const inShop = i.price > 0 || i.exclusive;
       if (show === "shop" && !inShop) return false;

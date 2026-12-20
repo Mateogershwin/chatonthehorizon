@@ -665,6 +665,66 @@
     opacity: 0.35;
   }
 }
+/* Admin-only decorations */
+.hz-ad-sweep {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: hz-spin 3.2s linear infinite;
+}
+.hz-ad-blip {
+  animation: hz-ad-blip 3.2s ease-in-out infinite;
+}
+.hz-ad-glow {
+  filter: drop-shadow(0 0 3px #ff4d4d) drop-shadow(0 0 6px #ff4d4d88);
+}
+.hz-ad-glint {
+  animation: hz-ad-glint 2.4s ease-in-out infinite;
+}
+.hz-ad-tap {
+  transform-box: view-box;
+  transform-origin: 56% 46%;
+  animation: hz-ad-tap 1.8s ease-in infinite;
+}
+.hz-ad-spark {
+  opacity: 0;
+  animation: hz-ad-spark 1.8s ease-out infinite;
+}
+@keyframes hz-ad-blip {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  15% {
+    opacity: 1;
+  }
+}
+@keyframes hz-ad-glint {
+  50% {
+    filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #ffd36e);
+  }
+}
+@keyframes hz-ad-tap {
+  0%,
+  55%,
+  100% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(-22deg);
+  }
+}
+@keyframes hz-ad-spark {
+  0%,
+  52% {
+    opacity: 0;
+  }
+  58% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .hz-art-bob,
   .hz-art-sway,
@@ -677,6 +737,11 @@
   .hz-hk-orbit,
   .hz-hk-dangle,
   .hz-hk-spore,
+  .hz-ad-sweep,
+  .hz-ad-blip,
+  .hz-ad-glint,
+  .hz-ad-tap,
+  .hz-ad-spark,
   .hz-xm-bulb {
     animation: none;
   }
