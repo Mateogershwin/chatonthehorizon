@@ -8,6 +8,7 @@ import { useCustomBots } from "@/lib/custom-bots";
 import { ForumView } from "@/components/horizon/forum-view";
 import { VoiceRoom } from "@/components/horizon/voice-channels";
 import { Avatar } from "@/components/horizon/cosmetics";
+import { PinnedMessagesButton } from "@/components/horizon/pinned-messages";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId/$channelId")({
   head: () => ({ meta: [
@@ -30,7 +31,7 @@ const TOPICS: Record<string, string> = {
 
 function ChannelPage() {
   const { serverId, channelId } = Route.useParams();
-  const { uid } = useHorizon();
+  const { uid, roles } = useHorizon();
   const server = useServer(serverId);
   const customBots = useCustomBots(serverId);
   const data = server.data;
@@ -76,6 +77,16 @@ function ChannelPage() {
           <span className="font-display font-bold">{channel?.name ?? "…"}</span>
           {s?.is_official && channel && TOPICS[channel.name] && (
             <span className="ml-2 hidden truncate border-l border-border pl-3 text-sm text-muted-foreground sm:inline">{TOPICS[channel.name]}</span>
+          )}
+          {channel && (
+            <div className="ml-auto">
+              <PinnedMessagesButton
+                key={channelId}
+                target={{ kind: "channel", id: channelId }}
+                canUnpin={(data ? serverHasPermission(data, uid, "manage_messages") : false) || roles.isMod}
+                customBots={customBots.data?.bots ?? []}
+              />
+            </div>
           )}
         </TopBar>
         {channel ? (
