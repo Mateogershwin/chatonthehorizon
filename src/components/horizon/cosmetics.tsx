@@ -342,6 +342,111 @@ function TreeTopStar() {
   );
 }
 
+/** A sprig of mistletoe on a red ribbon, swaying gently over the top of the avatar. */
+function Mistletoe() {
+  const leaf = (rot: number, k: number) => (
+    <ellipse key={k} cx="0" cy="-9" rx="4.2" ry="10" fill={k % 2 ? "#3aa35a" : "#1f7a3a"} stroke="#0b4d1e" strokeWidth=".9" transform={`rotate(${rot})`} />
+  );
+  return (
+    <Art k="xm-mistletoe">
+      <g className="hz-xm-sway">
+        <path d="M50 -25 V -6" stroke="#d0142c" strokeWidth="2.4" strokeLinecap="round" />
+        <g transform="translate(50 -6)">
+          {[-130, -60, 60, 130, -95, 95].map((r, i) => leaf(r, i))}
+          <circle cx="-3" cy="2" r="3" fill="#f6fff4" stroke="#b8cdb6" strokeWidth=".7" />
+          <circle cx="3" cy="2.5" r="3" fill="#f6fff4" stroke="#b8cdb6" strokeWidth=".7" />
+          <circle cx="0" cy="-2" r="3" fill="#ffffff" stroke="#b8cdb6" strokeWidth=".7" />
+          <circle cx="-.8" cy="-2.9" r=".9" fill="#fff" />
+        </g>
+        <g transform="translate(50 -19)">
+          <path d="M0 0 L-9 -5 L-9 5 Z M0 0 L9 -5 L9 5 Z" fill="#d0142c" stroke="#7a0010" strokeWidth="1" strokeLinejoin="round" />
+          <circle r="2.4" fill="#b30f25" />
+        </g>
+      </g>
+    </Art>
+  );
+}
+
+const BAUBLES = [
+  { x: 6, len: 14, r: 7, col: "#d0142c", d: 0 },
+  { x: 24, len: 4, r: 6, col: "#ffd700", d: -0.6 },
+  { x: 76, len: 4, r: 6, col: "#1f8a3a", d: -1.1 },
+  { x: 94, len: 14, r: 7, col: "#2b6fe0", d: -0.3 },
+];
+
+/** Shiny Christmas baubles hanging on gold threads around the top of the avatar. */
+function HangingBaubles() {
+  return (
+    <Art k="xm-baubles">
+      <path d="M-6 -12 Q 50 -30 106 -12" fill="none" stroke="#c9a227" strokeWidth="1.6" strokeLinecap="round" />
+      {BAUBLES.map((b, i) => {
+        const top = -12 - Math.sin((b.x / 100) * Math.PI) * 9 + 0.5;
+        return (
+          <g key={i} className="hz-xm-swing" style={{ transformOrigin: `${b.x}px ${top.toFixed(1)}px`, animationDelay: `${b.d}s` }}>
+            <path d={`M${b.x} ${top.toFixed(1)} V ${(top + b.len).toFixed(1)}`} stroke="#c9a227" strokeWidth="1" />
+            <rect x={b.x - 2.4} y={top + b.len - 1} width="4.8" height="3.4" rx="1" fill="#e6c25a" stroke="#8a6a00" strokeWidth=".6" />
+            <circle cx={b.x} cy={top + b.len + 2.4 + b.r} r={b.r} fill={b.col} stroke="#0006" strokeWidth=".8" />
+            <path
+              d={`M${b.x - b.r + 1.2} ${(top + b.len + 2.4 + b.r).toFixed(1)} h ${(b.r * 2 - 2.4).toFixed(1)}`}
+              stroke="#fff8"
+              strokeWidth="1.2"
+              strokeDasharray="1.6 1.6"
+            />
+            <ellipse cx={b.x - b.r * 0.35} cy={top + b.len + 2.4 + b.r * 0.6} rx={b.r * 0.25} ry={b.r * 0.4} fill="#fff" opacity=".75" />
+          </g>
+        );
+      })}
+    </Art>
+  );
+}
+
+/** A little snowman peeking in at the bottom left (the status dot sits bottom right). */
+function SnowmanBuddy() {
+  return (
+    <Art k="xm-snowman">
+      <g className="hz-xm-wobble" style={{ transformOrigin: "6px 116px" }}>
+        <circle cx="6" cy="102" r="15" fill="#fbfdff" stroke="#a9c7e0" strokeWidth="1.4" />
+        <circle cx="6" cy="78" r="11" fill="#fbfdff" stroke="#a9c7e0" strokeWidth="1.4" />
+        <circle cx="6" cy="97" r="1.6" fill="#2a2a33" />
+        <circle cx="6" cy="104" r="1.6" fill="#2a2a33" />
+        <path d="M-4 86 Q 6 91 16 86 L 17 89 Q 6 94 -5 89 Z" fill="#d0142c" stroke="#7a0010" strokeWidth=".8" />
+        <path d="M12 88 l 3 9 l 4 -1 l -3 -9 Z" fill="#d0142c" stroke="#7a0010" strokeWidth=".8" />
+        <circle cx="2.5" cy="75" r="1.5" fill="#2a2a33" />
+        <circle cx="9.5" cy="75" r="1.5" fill="#2a2a33" />
+        <path d="M6 79 L 16 81 L 6 82 Z" fill="#ff8a1f" stroke="#c25a00" strokeWidth=".6" strokeLinejoin="round" />
+        <path d="M2 83 Q 6 85.5 10 83" fill="none" stroke="#2a2a33" strokeWidth="1" strokeLinecap="round" />
+        <rect x="-5" y="67" width="22" height="3.2" rx="1.2" fill="#1d1d26" />
+        <rect x="-1" y="55" width="14" height="13" rx="1.5" fill="#1d1d26" />
+        <rect x="-1" y="63" width="14" height="2.6" fill="#d0142c" />
+        <path d="M-8 96 L -20 86 M-15 90 l -2 -6 M-15 90 l -6 0" stroke="#6b3e1e" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+      </g>
+    </Art>
+  );
+}
+
+/** A gingerbread person peeking over the top right corner and waving. */
+function GingerbreadPal() {
+  return (
+    <Art k="xm-gingerbread">
+      <g transform="translate(92 6) rotate(18)">
+        <g className="hz-xm-wave" style={{ transformOrigin: "9px -10px" }}>
+          <path d="M8 -10 L 22 -22" stroke="#b5672e" strokeWidth="8" strokeLinecap="round" />
+          <path d="M14 -16 l 3 -3" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" />
+        </g>
+        <path d="M-8 -10 L -20 -2" stroke="#b5672e" strokeWidth="8" strokeLinecap="round" />
+        <rect x="-10" y="-16" width="20" height="26" rx="9" fill="#b5672e" stroke="#7a3f14" strokeWidth="1.2" />
+        <circle cx="0" cy="-26" r="11" fill="#b5672e" stroke="#7a3f14" strokeWidth="1.2" />
+        <circle cx="-4" cy="-28" r="1.6" fill="#2a1608" />
+        <circle cx="4" cy="-28" r="1.6" fill="#2a1608" />
+        <path d="M-4.5 -22 Q 0 -18.5 4.5 -22" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" />
+        <path d="M-10 -12 q 2.5 2 5 0 q 2.5 2 5 0 q 2.5 2 5 0 q 2.5 2 5 0" fill="none" stroke="#fff" strokeWidth="1.2" strokeLinecap="round" />
+        <circle cx="0" cy="-6" r="1.8" fill="#d0142c" />
+        <circle cx="0" cy="1" r="1.8" fill="#1f8a3a" />
+      </g>
+    </Art>
+  );
+}
+
 // ---------- New Year collection (original designs, owner releases it from Admin) ----------
 const NY_GOLD = "#ffd36e";
 const NY_COLOURS = ["#ffd36e", "#ff5fa2", "#5fd4ff", "#b48cff", "#7dff9a", "#ff8a3d"];
@@ -1091,6 +1196,10 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   xm_wreath: () => <HollyWreath key="xw" />,
   xm_antlers: (s) => [<ReindeerAntlers key="xa" />, orb(5, ["#ffd700", "#fff"], 7, s * 0.12, false, 58)],
   xm_star: (s) => [<TreeTopStar key="xt" />, orb(8, ["#ffd700", "#fff6c8", "#ff3b3b", "#3bff6b"], 6, s * 0.13, false, 56)],
+  xm_mistletoe: (s) => [<Mistletoe key="xmi" />, rise("♥", 3, s * 0.14, "#ff4d6d", 32)],
+  xm_baubles: () => <HangingBaubles key="xb" />,
+  xm_snowman: (s) => [<SnowmanBuddy key="xsn" />, rise("❄", 4, s * 0.13, "#e6f4ff", 33)],
+  xm_gingerbread: () => <GingerbreadPal key="xg" />,
   ny_fireworks: () => <MidnightFireworks key="nf" />,
   ny_partyhat: (s) => [<PartyHat key="nh" />, orb(6, ["#ffd36e", "#ff5fa2", "#5fd4ff"], 7, s * 0.12, false, 56)],
   ny_clock: () => <MidnightClock key="nc" />,

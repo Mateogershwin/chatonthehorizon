@@ -7,7 +7,7 @@ import { errMsg, useLiveLists, useMyProfile, useRoles, type HUser, type Presence
 import { SunLogo } from "./cosmetics";
 import { useThemeSync } from "./theme-picker";
 import { loadCommunityCosmetics } from "@/lib/community-cosmetics";
-import { loadShopRows, useShopVersion } from "@/lib/horizon/shop-rows";
+import { loadShopRows, syncMissingShopRows, useShopVersion } from "@/lib/horizon/shop-rows";
 import { useMentionPings } from "./mention-pings";
 import type { RoleFlags } from "@/lib/roles";
 import { keepPushInSync } from "@/lib/pwa";
@@ -72,6 +72,12 @@ export function HorizonProvider({ uid, email, children }: { uid: string; email: 
     }, 5 * 60 * 1000);
     return () => clearInterval(t);
   }, []);
+
+  // When an admin opens the app, put any newly added shop items on sale (no SQL file needed).
+  const amAdmin = !!roles.data?.isAdmin;
+  useEffect(() => {
+    if (amAdmin) void syncMissingShopRows();
+  }, [amAdmin]);
 
   const me = profile.data;
   const myPresence = me?.presence ?? "online";

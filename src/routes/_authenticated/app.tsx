@@ -4,6 +4,7 @@ import { ServerRail } from "@/components/horizon/shell";
 import { ProfileDialog } from "@/components/horizon/profile-dialog";
 import { CallProvider } from "@/components/horizon/calls";
 import { VoiceProvider } from "@/components/horizon/voice-channels";
+import { ChristmasSnow } from "@/components/horizon/christmas-snow";
 
 export const Route = createFileRoute("/_authenticated/app")({
   head: () => ({
@@ -30,6 +31,7 @@ function AppLayout() {
           <Outlet />
         </div>
         <ProfileDialog />
+        <ChristmasSnow />
         </VoiceProvider>
       </CallProvider>
     </HorizonProvider>

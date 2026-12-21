@@ -27,6 +27,7 @@ import { ReportDialog } from "./moderation";
 import { MessageActionsSheet, type MessageActions } from "./message-actions-sheet";
 import { useLongPress } from "@/hooks/use-long-press";
 import { activeMentionQuery, canMentionEveryone, clearUnreadMentions, EVERYONE, insertMention, matchMembers, mentionsEveryone, mentionsUser, setViewingChat, splitMentions, type MentionKey } from "@/lib/horizon/mentions";
+import { isFestiveMessage, snowBurst } from "./christmas-snow";
 
 function fmtTime(iso: string) {
   const d = new Date(iso);
@@ -201,6 +202,16 @@ export function ChatView({
     el.scrollTop = el.scrollHeight;
   }, [lastId, target.id]);
 
+  // Someone else says "Merry Christmas" while you're in the chat: it snows harder for a moment.
+  const seenLast = useRef<{ target: string; id: string | undefined } | null>(null);
+  useEffect(() => {
+    const prev = seenLast.current;
+    seenLast.current = { target: target.id, id: lastId };
+    if (!prev || prev.target !== target.id || !prev.id || prev.id === lastId) return;
+    const last = messages.data?.at(-1);
+    if (last && last.author_id !== uid && isFestiveMessage(last.content ?? "")) snowBurst();
+  }, [lastId, target.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Images and embeds load after the first scroll and push the newest message out of view.
   // While you're at the bottom, stay there as they grow.
   useEffect(() => {
@@ -289,6 +300,7 @@ export function ChatView({
     if (error) { toast.error(moderationErrorText(error) ?? errMsg(error)); return; }
     setReplyingTo(null);
     notifyStopped();
+    if (isFestiveMessage(content)) snowBurst();
     if (mentionsEveryone(content) && isServerChat && !iCanPingEveryone)
       toast("Only the server owner and admins can ping @everyone, so nobody was pinged.");
     setText("");
