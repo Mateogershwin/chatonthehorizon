@@ -34,10 +34,10 @@ export function isMissingLeaderboard(e: unknown) {
   );
 }
 
-/** The owner always comes first (unlimited Glomes), then everyone else by Glomes, most first. */
+/** Everyone, the owner included, is ranked by the Glomes in their wallet, most first. */
 export function rankLeaderboard(rows: LeaderboardRow[]) {
   return [...rows]
-    .sort((a, b) => Number(b.is_owner) - Number(a.is_owner) || Number(b.glomes) - Number(a.glomes))
+    .sort((a, b) => Number(b.glomes) - Number(a.glomes))
     .map((r, i) => ({ ...r, rank: i + 1 }));
 }
 
@@ -120,7 +120,7 @@ export function GlomeLeaderboard() {
                 )}
               </span>
               <span className="flex items-center gap-1 font-display font-bold">
-                <GlomeIcon /> {r.is_owner ? "∞" : Number(r.glomes).toLocaleString()}
+                <GlomeIcon /> {Number(r.glomes).toLocaleString()}
               </span>
             </button>
           </li>

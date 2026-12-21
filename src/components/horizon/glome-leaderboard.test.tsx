@@ -42,16 +42,16 @@ function renderBoard() {
 }
 
 describe("rankLeaderboard", () => {
-  it("puts the owner first, then sorts by Glomes", () => {
+  it("ranks the owner by their real Glomes like everyone else", () => {
     const ranked = rankLeaderboard([
       row({ user_id: "a", glomes: 100 }),
       row({ user_id: "owner", glomes: 5, is_owner: true }),
       row({ user_id: "b", glomes: 900 }),
     ]);
     expect(ranked.map((r) => [r.user_id, r.rank])).toEqual([
-      ["owner", 1],
-      ["b", 2],
-      ["a", 3],
+      ["b", 1],
+      ["a", 2],
+      ["owner", 3],
     ]);
   });
 });
@@ -59,7 +59,7 @@ describe("rankLeaderboard", () => {
 describe("GlomeLeaderboard", () => {
   beforeEach(() => state.rpc.mockReset());
 
-  it("shows the owner with unlimited Glomes and everyone else's totals", async () => {
+  it("shows the owner's real Glome total, not infinity", async () => {
     state.rpc.mockResolvedValue({
       data: [
         row({ user_id: "b", display_name: "Bea", username: "bea", glomes: 1200 }),
@@ -67,7 +67,7 @@ describe("GlomeLeaderboard", () => {
           user_id: "o",
           display_name: "CookieKnight",
           username: "cookieknight",
-          glomes: 0,
+          glomes: 3400,
           is_owner: true,
         }),
       ],
@@ -76,7 +76,8 @@ describe("GlomeLeaderboard", () => {
     renderBoard();
     expect(await screen.findByText("CookieKnight")).toBeTruthy();
     expect(screen.getByText("Owner")).toBeTruthy();
-    expect(screen.getByText(/∞/)).toBeTruthy();
+    expect(screen.queryByText(/∞/)).toBeNull();
+    expect(screen.getByText(/3,400/)).toBeTruthy();
     expect(screen.getByText(/1,200/)).toBeTruthy();
     expect(state.rpc).toHaveBeenCalledWith("glome_leaderboard", { _limit: 50 });
     const items = screen.getAllByRole("listitem");

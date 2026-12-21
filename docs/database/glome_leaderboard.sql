@@ -1,12 +1,12 @@
 -- Glome leaderboard: the Community page shows the top Glome holders on Horizon.
--- Run once in the Supabase SQL Editor. Safe to run more than once.
+-- Run in the Supabase SQL Editor. Safe to run more than once (rerun it if you ran an older copy).
 -- Until it has run, the leaderboard says it's almost ready.
 --
 -- Wallets stay private (people can still only read their own wallet row). This function only
 -- hands out names, pictures and Glome totals for the top holders.
--- The Horizon owner is always included and always first, because their Glomes are unlimited
--- (the app shows them as ∞). Everyone else is ranked by Glomes, most first, and people with
--- 0 Glomes are left out.
+-- Everyone is ranked by the Glomes actually in their wallet, most first, the owner included
+-- (the owner's real balance is shown, not ∞). The owner is always listed even with 0 Glomes;
+-- other people with 0 Glomes are left out.
 
 CREATE OR REPLACE FUNCTION public.glome_leaderboard(_limit int DEFAULT 50)
 RETURNS TABLE (
@@ -25,7 +25,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   FROM public.profiles p
   LEFT JOIN public.wallets w ON w.user_id = p.id
   WHERE public.is_true_owner(p.id) OR coalesce(w.glomes, 0) > 0
-  ORDER BY public.is_true_owner(p.id) DESC, coalesce(w.glomes, 0) DESC, p.created_at ASC
+  ORDER BY coalesce(w.glomes, 0) DESC, p.created_at ASC
   LIMIT greatest(1, least(coalesce(_limit, 50), 100))
 $$;
 
