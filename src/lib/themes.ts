@@ -96,6 +96,12 @@ export const THEMES: ClientTheme[] = [
     blurb: "A 1980s green screen. All boxes, no circles.",
     colors: { bg: "#020a02", accent: "#33ff33", glow: "#33ff33" },
   },
+  {
+    id: "christmas",
+    name: "Christmas",
+    blurb: "Pine green, berry red and gold, with falling snow.",
+    colors: { bg: "#0b1f16", accent: "#e23a3a", glow: "#f4c542" },
+  },
 ];
 
 export const DEFAULT_CUSTOM: ThemeColors = { bg: "#151226", accent: "#ec4899", glow: "#22d3ee" };

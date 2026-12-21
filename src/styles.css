@@ -1400,3 +1400,56 @@
 [data-theme="retro"] * {
   scrollbar-color: #1a7a1a #020a02;
 }
+
+/* Christmas theme: pine green, berry red and gold (colours in src/lib/themes.ts),
+   with soft snow drifting down over the app. The snow ignores clicks, and stops
+   for people who ask for less motion. */
+[data-theme="christmas"] {
+  --gradient-primary: linear-gradient(135deg, #e23a3a, #b51f2a);
+  --gradient-banner: linear-gradient(120deg, #7a1620, #14402b 55%, #8a6a14);
+  --gradient-app:
+    radial-gradient(900px 500px at 12% -10%, rgb(226 58 58 / 0.16), transparent),
+    radial-gradient(700px 400px at 100% 110%, rgb(244 197 66 / 0.12), transparent),
+    radial-gradient(1200px 300px at 50% 115%, rgb(255 255 255 / 0.07), transparent),
+    #0b1f16;
+}
+
+[data-theme="christmas"] body::after {
+  content: "";
+  position: fixed;
+  inset: -300px 0 0;
+  z-index: 2147483647;
+  pointer-events: none;
+  opacity: 0.7;
+  background-image:
+    radial-gradient(3.5px 3.5px at 20px 30px, #fff, transparent),
+    radial-gradient(3px 3px at 90px 160px, #fff, transparent),
+    radial-gradient(4px 4px at 170px 80px, #fff, transparent),
+    radial-gradient(2.5px 2.5px at 240px 220px, #fff, transparent),
+    radial-gradient(3px 3px at 60px 260px, #fff, transparent),
+    radial-gradient(3.5px 3.5px at 280px 120px, #fff, transparent),
+    radial-gradient(2.5px 2.5px at 130px 290px, #fff, transparent),
+    radial-gradient(3px 3px at 200px 10px, #fff, transparent);
+  background-size: 300px 300px;
+  animation: hz-snowfall 18s linear infinite;
+}
+
+@keyframes hz-snowfall {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 300px, 0);
+  }
+}
+
+[data-theme="christmas"] ::selection {
+  background: #e23a3a;
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="christmas"] body::after {
+    animation: none;
+  }
+}

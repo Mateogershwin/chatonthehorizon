@@ -105,6 +105,7 @@ export function ThemePicker({ uid }: { uid: string }) {
           <ThemeTile
             key={t.id}
             retro={t.id === "retro"}
+            christmas={t.id === "christmas"}
             name={t.name}
             blurb={t.blurb}
             colors={t.colors}
@@ -179,6 +180,7 @@ export function ThemePicker({ uid }: { uid: string }) {
 
 function ThemeTile({
   retro = false,
+  christmas = false,
   name,
   blurb,
   colors,
@@ -187,6 +189,8 @@ function ThemeTile({
 }: {
   /** Square, pixel-font preview for the Retro Terminal theme. */
   retro?: boolean;
+  /** Snowy preview with a candy-cane stripe for the Christmas theme. */
+  christmas?: boolean;
   name: string;
   blurb: string;
   colors: ThemeColors;
@@ -209,12 +213,18 @@ function ThemeTile({
         style={{
           background: retro
             ? `repeating-linear-gradient(to bottom, #0000004d 0 1px, transparent 1px 3px), ${colors.bg}`
-            : `radial-gradient(120px 70px at 20% 0%, ${colors.accent}55, transparent), radial-gradient(120px 70px at 100% 100%, ${colors.glow}40, transparent), ${colors.bg}`,
+            : christmas
+              ? `radial-gradient(2px 2px at 18% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 42% 62%, #fff, transparent), radial-gradient(2px 2px at 66% 22%, #fff, transparent), radial-gradient(1.5px 1.5px at 84% 70%, #fff, transparent), radial-gradient(1.5px 1.5px at 30% 82%, #fffc, transparent), radial-gradient(120px 70px at 100% 100%, ${colors.glow}40, transparent), ${colors.bg}`
+              : `radial-gradient(120px 70px at 20% 0%, ${colors.accent}55, transparent), radial-gradient(120px 70px at 100% 100%, ${colors.glow}40, transparent), ${colors.bg}`,
         }}
       >
         <span
           className="absolute bottom-2 left-2 h-3 w-14 rounded-full"
-          style={{ background: colors.accent }}
+          style={{
+            background: christmas
+              ? `repeating-linear-gradient(-45deg, ${colors.accent} 0 5px, #fff 5px 10px)`
+              : colors.accent,
+          }}
         />
         <span
           className="absolute right-2 top-2 h-4 w-4 rounded-full"
@@ -224,7 +234,7 @@ function ThemeTile({
           className="absolute left-2 top-2 text-[11px] font-bold"
           style={{ color: retro ? colors.accent : textOn(colors.bg) }}
         >
-          {retro ? "C:\\>_" : "Aa"}
+          {retro ? "C:\\>_" : christmas ? "🎄" : "Aa"}
         </span>
         {selected && (
           <span
