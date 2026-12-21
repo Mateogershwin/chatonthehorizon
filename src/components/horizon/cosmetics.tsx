@@ -1,5 +1,6 @@
 import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { Flame } from "lucide-react";
 import {
   findDecoration,
   findEffect,
@@ -13,6 +14,7 @@ import {
 import { badgeForUser, findBadge } from "@/lib/badges";
 import { adjustTransform, useCommunityCosmetic } from "@/lib/community-cosmetics";
 import { activeBadges, type HUser, type Presence, type TagServer } from "@/lib/horizon/data";
+import { daysOnHorizon, showsDayStreak } from "@/lib/horizon/day-streak";
 
 // ---------- Brand ----------
 export function SunLogo({ className }: { className?: string }) {
@@ -1197,9 +1199,19 @@ export function ProfileBadgeBox({ user, className }: { user: HUser; className?: 
   const badges = shownBadges(user)
     .map((id) => findBadge(id))
     .filter((b): b is NonNullable<typeof b> => !!b?.shop);
-  if (!badges.length) return null;
+  const streak = showsDayStreak(activeBadges(user)) ? daysOnHorizon(user.created_at) : 0;
+  if (!badges.length && !streak) return null;
   return (
     <div className={cn("inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border/60 bg-sunk/85 p-0.5 backdrop-blur", className)}>
+      {streak > 0 && (
+        <span
+          title={`${streak.toLocaleString()} ${streak === 1 ? "day" : "days"} on Horizon`}
+          className="inline-flex h-6 items-center gap-1 rounded-md bg-orange-500/15 px-1.5 text-xs font-bold text-orange-400"
+        >
+          <Flame className="h-4 w-4" />
+          {streak.toLocaleString()}
+        </span>
+      )}
       {badges.map((b) => (
         <span key={b.id} title={`${b.name}: ${b.description}`} className={cn("grid h-6 w-6 place-items-center", b.colorClass)}>
           {b.icon("h-5 w-5")}
