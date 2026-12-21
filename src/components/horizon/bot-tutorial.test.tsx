@@ -58,10 +58,20 @@ describe("BotTutorial", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("Watch it all lets the cursor do every step by itself", async () => {
+  it("plays by itself as a Watch & earn video and pays once at the end", async () => {
     vi.useFakeTimers();
-    render(<BotTutorial userName="Steve" onClose={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: /Watch it all/ }));
+    const onFinish = vi.fn();
+    render(
+      <BotTutorial
+        userName="Steve"
+        onClose={() => {}}
+        autoplay
+        onFinish={onFinish}
+        rewardNote="Watch to the end to earn 150 Glomes"
+      />,
+    );
+    expect(screen.getByText("Watch to the end to earn 150 Glomes")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Pause/ })).toBeTruthy();
     for (let i = 0; i < 400 && !screen.queryByText("You did it!"); i++) {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(250);
@@ -69,5 +79,15 @@ describe("BotTutorial", () => {
     }
     expect(screen.getByText("You did it!")).toBeTruthy();
     expect(screen.getByText("🌅 Sunrise Club")).toBeTruthy();
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    // Starting again doesn't pay a second time.
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: /Watch it all/ }));
+    for (let i = 0; i < 400 && !screen.queryByText("You did it!"); i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(250);
+      });
+    }
+    expect(onFinish).toHaveBeenCalledTimes(1);
   });
 });

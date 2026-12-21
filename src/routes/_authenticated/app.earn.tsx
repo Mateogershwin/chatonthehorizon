@@ -35,6 +35,7 @@ import {
   WeeklyQuests,
   useEarnExtras,
 } from "@/components/horizon/earn-extra";
+import { BotTutorialDialog } from "@/components/horizon/bot-tutorial";
 
 export const Route = createFileRoute("/_authenticated/app/earn")({
   head: () => ({
@@ -197,8 +198,12 @@ const VIDEOS = [
   },
 ] as const;
 
+/** The bot tutorial, played as a Watch & earn video: the cursor shows how to make a bot and join a server. */
+const TUTORIAL_VIDEO = { id: "v7", t: "How to Make a Bot & Join a Server", r: 150 } as const;
+
 function EarnPage() {
-  const { uid, isOwner, isAdmin } = useHorizon();
+  const { uid, me, isOwner, isAdmin } = useHorizon();
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const wallet = useWallet(uid);
   const claims = useClaims(uid);
   const dailyClaims = useDailyClaims(uid);
@@ -394,9 +399,41 @@ function EarnPage() {
                 </Button>
               </Row>
             ))}
+            <Row
+              title={TUTORIAL_VIDEO.t}
+              sub="Video · a cursor shows you every step · about 40 seconds"
+              reward={TUTORIAL_VIDEO.r}
+            >
+              <Button
+                onClick={() => setTutorialOpen(true)}
+                disabled={done(TUTORIAL_VIDEO.id) || !live(TUTORIAL_VIDEO.id)}
+                variant={done(TUTORIAL_VIDEO.id) || !live(TUTORIAL_VIDEO.id) ? "panel" : "default"}
+              >
+                {done(TUTORIAL_VIDEO.id) ? (
+                  "Done ✓"
+                ) : !live(TUTORIAL_VIDEO.id) ? (
+                  "Soon"
+                ) : (
+                  <>
+                    <Play /> Watch
+                  </>
+                )}
+              </Button>
+            </Row>
           </section>
         </div>
       </MainPanel>
+      <BotTutorialDialog
+        open={tutorialOpen}
+        onOpenChange={setTutorialOpen}
+        userName={me.display_name}
+        title={TUTORIAL_VIDEO.t}
+        autoplay
+        rewardNote={`Watch to the end to earn ${TUTORIAL_VIDEO.r} Glomes`}
+        onFinish={() => {
+          if (!done(TUTORIAL_VIDEO.id)) void claim(TUTORIAL_VIDEO.id, TUTORIAL_VIDEO.r);
+        }}
+      />
       <SurveyDialog
         survey={survey}
         onClose={() => setSurvey(null)}

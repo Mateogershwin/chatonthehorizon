@@ -66,22 +66,41 @@ export function BotTutorialDialog({
   open,
   onOpenChange,
   userName,
+  title = "Bot tutorial",
+  autoplay = false,
+  onFinish,
+  rewardNote,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   userName?: string | undefined;
+  title?: string;
+  /** Start with the cursor playing every step (the Watch & earn video). */
+  autoplay?: boolean;
+  /** Called once when the last step is done. */
+  onFinish?: (() => void) | undefined;
+  /** Shown under each step, e.g. "Finish to earn 150 Glomes". */
+  rewardNote?: string | undefined;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[96dvh] overflow-y-auto rounded-3xl border-border bg-panel p-4 sm:max-w-3xl sm:p-6">
         <DialogTitle className="flex items-center gap-2 text-lg font-bold">
-          <GraduationCap className="h-5 w-5 text-sun" /> Bot tutorial
+          <GraduationCap className="h-5 w-5 text-sun" /> {title}
         </DialogTitle>
         <DialogDescription className="-mt-2 text-sm">
           Practise making a bot and joining a server. This is a practice copy of Horizon, so nothing
           you do here is real.
         </DialogDescription>
-        {open && <BotTutorial userName={userName || "You"} onClose={() => onOpenChange(false)} />}
+        {open && (
+          <BotTutorial
+            userName={userName || "You"}
+            onClose={() => onOpenChange(false)}
+            autoplay={autoplay}
+            onFinish={onFinish}
+            rewardNote={rewardNote}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -90,11 +109,24 @@ export function BotTutorialDialog({
 type Cursor = { x: number; y: number; press: number; chip: string | null };
 
 /** The practice screen, the animated cursor, and the coach box under it. */
-export function BotTutorial({ userName, onClose }: { userName: string; onClose: () => void }) {
+export function BotTutorial({
+  userName,
+  onClose,
+  autoplay = false,
+  onFinish,
+  rewardNote,
+}: {
+  userName: string;
+  onClose: () => void;
+  autoplay?: boolean;
+  onFinish?: (() => void) | undefined;
+  rewardNote?: string | undefined;
+}) {
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<TutorialValues>(EMPTY_TUTORIAL_VALUES);
   const [acting, setActing] = useState(false);
-  const [auto, setAuto] = useState(false);
+  const [auto, setAuto] = useState(autoplay);
+  const finishFired = useRef(false);
   const [nudge, setNudge] = useState<string | null>(null);
   const [cursor, setCursor] = useState<Cursor>({ x: 40, y: 40, press: 0, chip: null });
   const stage = useRef<HTMLDivElement>(null);
@@ -147,7 +179,11 @@ export function BotTutorial({ userName, onClose }: { userName: string; onClose: 
   useEffect(() => () => void run.current++, []);
 
   useEffect(() => {
-    if (finished) markTutorialDone();
+    if (!finished || finishFired.current) return;
+    finishFired.current = true;
+    markTutorialDone();
+    onFinish?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finished]);
 
   const advance = useCallback(() => setStep((s) => Math.min(s + 1, STEPS.length)), []);
@@ -631,6 +667,7 @@ export function BotTutorial({ userName, onClose }: { userName: string; onClose: 
             <p className="text-muted-foreground">{current.say}</p>
             {current.action === "paste" && <CopyInvite />}
             {nudge && <p className="text-xs font-bold text-sun">{nudge}</p>}
+            {rewardNote && <p className="text-xs font-bold text-sun">{rewardNote}</p>}
             <div className="flex flex-wrap gap-2 pt-1">
               {current.action !== "click" && (
                 <Button size="sm" onClick={submitTyping} disabled={acting}>
