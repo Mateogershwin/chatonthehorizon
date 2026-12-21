@@ -64,7 +64,7 @@ export const BOT_TUTORIAL_STEPS: TutorialStep[] = [
     part: 1,
     action: "click",
     title: "Open Server settings",
-    say: "Press the gear next to the server name.",
+    say: "Click the server's name at the top of the channel list. That opens its settings.",
   },
   {
     target: "bots-tab",
@@ -151,7 +151,7 @@ export const BOT_TUTORIAL_STEPS: TutorialStep[] = [
     part: 2,
     action: "click",
     title: "Join a friend's server",
-    say: "Your bot works! Now let's join another server. Click the + in the server list.",
+    say: "Your bot works! Now let's join another server. Click the green + in the server list.",
   },
   {
     target: "join-tab",

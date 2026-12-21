@@ -1,22 +1,36 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
+  BarChart3,
   Check,
+  ChevronDown,
+  Compass,
   Copy,
   GraduationCap,
   Hash,
+  Paperclip,
   Pause,
+  Pencil,
   Play,
   Plus,
   SendHorizonal,
   Settings,
+  Smile,
+  Trash2,
   Wand2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { fillBotReply, normalizeTrigger } from "@/lib/custom-bots";
+import { BOT_PLACEHOLDERS, fillBotReply, normalizeTrigger } from "@/lib/custom-bots";
+import { SERVER_BOTS } from "@/lib/server-settings";
+import { SunLogo } from "./cosmetics";
 import {
   BOT_TUTORIAL_STEPS,
   EMPTY_TUTORIAL_VALUES,
@@ -35,6 +49,9 @@ import {
 const STEPS = BOT_TUTORIAL_STEPS;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const GLIDE_MS = 650;
+/** The practice screen is drawn at this size, like a laptop window, then scaled to fit. */
+const STAGE_W = 980;
+const STAGE_H = 560;
 
 /** Button that opens the guided bot tutorial. */
 export function BotTutorialButton({
@@ -84,7 +101,7 @@ export function BotTutorialDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[96dvh] overflow-y-auto rounded-3xl border-border bg-panel p-4 sm:max-w-3xl sm:p-6">
+      <DialogContent className="max-h-[96dvh] overflow-y-auto rounded-3xl border-border bg-panel p-4 sm:max-w-4xl sm:p-6">
         <DialogTitle className="flex items-center gap-2 text-lg font-bold">
           <GraduationCap className="h-5 w-5 text-sun" /> {title}
         </DialogTitle>
@@ -130,6 +147,8 @@ export function BotTutorial({
   const [nudge, setNudge] = useState<string | null>(null);
   const [cursor, setCursor] = useState<Cursor>({ x: 40, y: 40, press: 0, chip: null });
   const stage = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
   const targets = useRef(new Map<TutorialTarget, HTMLElement>());
   const run = useRef(0);
   const finished = step >= STEPS.length;
@@ -148,13 +167,15 @@ export function BotTutorial({
     if (!box) return;
     const el = current && targets.current.get(current.target);
     const outer = box.getBoundingClientRect();
+    // The stage is scaled to fit, so screen pixels are turned back into stage pixels.
+    const k = outer.width ? outer.width / STAGE_W : 1;
     if (!el) {
-      setCursor((c) => ({ ...c, x: outer.width / 2, y: outer.height / 2 }));
+      setCursor((c) => ({ ...c, x: STAGE_W / 2, y: STAGE_H / 2 }));
       return;
     }
     const r = el.getBoundingClientRect();
-    const x = r.left - outer.left + Math.min(r.width * 0.55, r.width - 6);
-    const y = r.top - outer.top + r.height * 0.62;
+    const x = (r.left - outer.left + Math.min(r.width * 0.55, r.width - 6)) / k;
+    const y = (r.top - outer.top + r.height * 0.62) / k;
     setCursor((c) => ({ ...c, x, y }));
   }, [current]);
 
@@ -162,15 +183,30 @@ export function BotTutorial({
   useLayoutEffect(() => {
     setNudge(null);
     const el = current && targets.current.get(current.target);
-    el?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    // Scroll only the dialog's own list, never the page or the practice screen.
+    const list = el?.closest<HTMLElement>("[data-tour-scroll]");
+    if (el && list) {
+      const a = el.getBoundingClientRect();
+      const b = list.getBoundingClientRect();
+      if (a.bottom > b.bottom - 8) list.scrollTop += a.bottom - b.bottom + 24;
+      else if (a.top < b.top + 8) list.scrollTop -= b.top - a.top + 24;
+    }
     const id = requestAnimationFrame(measure);
     return () => cancelAnimationFrame(id);
   }, [step, measure, current]);
 
-  useEffect(() => {
-    const box = stage.current;
-    if (!box || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => measure());
+  // Fit the full-size app layout into whatever width the dialog has.
+  useLayoutEffect(() => {
+    const box = frame.current;
+    if (!box) return;
+    const fit = () => {
+      const w = box.clientWidth;
+      if (w) setScale(Math.min(1, w / STAGE_W));
+      requestAnimationFrame(measure);
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(fit);
     ro.observe(box);
     return () => ro.disconnect();
   }, [measure]);
@@ -289,126 +325,199 @@ export function BotTutorial({
 
   return (
     <div className="space-y-3">
-      {/* ---------- Practice screen ---------- */}
+      {/* ---------- Practice screen: the real Horizon layout, scaled to fit ---------- */}
       <div
-        ref={stage}
-        data-testid="tutorial-stage"
-        className="relative flex h-[340px] select-none overflow-hidden rounded-2xl border border-border bg-background text-sm sm:h-[380px]"
+        ref={frame}
+        className="relative w-full select-none overflow-hidden rounded-2xl border border-border bg-background"
+        style={{ height: STAGE_H * scale }}
       >
-        {/* Server list */}
-        <div className="flex w-14 flex-none flex-col items-center gap-2 border-r border-border bg-sunk py-3">
-          <button
-            ref={reg("server")}
-            data-tour="server"
-            aria-label="Moon Base server"
-            onClick={() => press("server")}
-            className={cn(
-              "grid h-10 w-10 place-items-center rounded-2xl bg-panel text-xl transition",
-              serverOpen && !joined && "rounded-xl border-2 border-sun",
-              hl("server"),
-            )}
-          >
-            🌙
-          </button>
-          {joined && (
-            <span className="grid h-10 w-10 animate-in zoom-in place-items-center rounded-xl border-2 border-sun bg-panel text-xl">
-              🌅
+        <div
+          ref={stage}
+          data-testid="tutorial-stage"
+          className="absolute left-0 top-0 flex gap-2.5 bg-background p-2.5 text-left"
+          style={{
+            width: STAGE_W,
+            height: STAGE_H,
+            transform: `scale(${scale})`,
+            transformOrigin: "0 0",
+          }}
+        >
+          {/* Server rail (same as ServerRail) */}
+          <nav className="panel flex w-[74px] flex-none flex-col items-center gap-2.5 py-3">
+            <span
+              className={cn(
+                "grid h-12 w-12 place-items-center rounded-2xl border-[1.5px] bg-sunk",
+                !serverOpen ? "border-sun shadow-sun" : "border-transparent",
+              )}
+            >
+              <SunLogo className="h-7 w-7" />
             </span>
-          )}
-          <span className="h-px w-8 bg-border" />
-          <button
-            ref={reg("add-server")}
-            data-tour="add-server"
-            aria-label="Add a server"
-            onClick={() => press("add-server")}
-            className={cn(
-              "grid h-10 w-10 place-items-center rounded-2xl bg-panel text-emerald-400",
-              hl("add-server"),
-            )}
-          >
-            <Plus className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Channel list (wider screens) */}
-        {serverOpen && (
-          <div className="hidden w-36 flex-none flex-col gap-1 border-r border-border bg-panel p-2 sm:flex">
-            <p className="px-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Channels
-            </p>
-            {["general", "memes", "art"].map((c, i) => (
+            <div className="h-px w-8 bg-border" />
+            <button
+              ref={reg("server")}
+              data-tour="server"
+              title="Moon Base"
+              aria-label="Moon Base server"
+              onClick={() => press("server")}
+              className={cn("relative rounded-2xl", hl("server"))}
+            >
               <span
-                key={c}
                 className={cn(
-                  "flex items-center gap-1 rounded-lg px-2 py-1 text-muted-foreground",
-                  i === 0 && "bg-sunk text-foreground",
+                  "grid h-12 w-12 place-items-center overflow-hidden rounded-2xl border-[1.5px] bg-sunk text-2xl",
+                  serverOpen && !joined ? "border-primary bg-accent" : "border-transparent",
                 )}
               >
-                <Hash className="h-3.5 w-3.5" /> {c}
+                🌙
               </span>
-            ))}
-          </div>
-        )}
+            </button>
+            {joined && (
+              <span className="grid h-12 w-12 place-items-center overflow-hidden rounded-2xl border-[1.5px] border-primary bg-accent text-2xl animate-in zoom-in">
+                🌅
+              </span>
+            )}
+            <button
+              ref={reg("add-server")}
+              data-tour="add-server"
+              title="Create or join a server"
+              aria-label="Add a server"
+              onClick={() => press("add-server")}
+              className={cn(
+                "grid h-12 w-12 place-items-center rounded-2xl border-[1.5px] border-dashed border-border bg-sunk text-online",
+                hl("add-server"),
+              )}
+            >
+              <Plus className="h-5 w-5" />
+            </button>
+            <span className="grid h-12 w-12 place-items-center rounded-2xl border-[1.5px] border-transparent bg-sunk text-sun">
+              <Compass className="h-5 w-5" />
+            </span>
+          </nav>
 
-        {/* Chat */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {serverOpen ? (
-            <>
-              <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-                <span className="truncate font-bold">
-                  {joined ? "🌅 Sunrise Club" : "🌙 Moon Base"}
-                </span>
-                <span className="hidden items-center text-muted-foreground sm:flex">
-                  <Hash className="h-3.5 w-3.5" />
-                  general
-                </span>
-                {!joined && (
-                  <button
-                    ref={reg("settings")}
-                    data-tour="settings"
-                    aria-label="Server settings"
-                    onClick={() => press("settings")}
-                    className={cn(
-                      "ml-auto rounded-lg p-1.5 text-muted-foreground hover:bg-sunk",
-                      hl("settings"),
-                    )}
-                  >
-                    <Settings className="h-4 w-4" />
-                  </button>
-                )}
+          {/* Channel list (same as SideColumn) */}
+          <aside className="panel flex w-60 flex-none flex-col overflow-hidden">
+            <div className="flex min-h-[57px] items-center border-b border-border px-4 py-3">
+              {serverOpen ? (
+                <button
+                  ref={reg("settings")}
+                  data-tour="settings"
+                  title="Server settings"
+                  onClick={() => press("settings")}
+                  className={cn(
+                    "flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left",
+                    hl("settings"),
+                  )}
+                >
+                  <span className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-sunk text-lg">
+                    {joined ? "🌅" : "🌙"}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-display font-bold">
+                    {joined ? "Sunrise Club" : "Moon Base"}
+                  </span>
+                  <ChevronDown className="h-4 w-4 flex-none text-muted-foreground" />
+                </button>
+              ) : (
+                <span className="font-display font-bold">Direct messages</span>
+              )}
+            </div>
+            <div className="flex-1 overflow-hidden p-2">
+              {serverOpen ? (
+                <>
+                  <p className="px-3 pb-1.5 pt-2 text-[11px] font-bold tracking-wider text-muted-foreground">
+                    TEXT CHANNELS
+                  </p>
+                  <div className="space-y-0.5">
+                    {["general", "memes", "art"].map((c, i) => (
+                      <span
+                        key={c}
+                        className={cn(
+                          "flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium",
+                          i === 0 ? "bg-gradient-active text-foreground" : "text-muted-foreground",
+                        )}
+                      >
+                        <Hash className="h-4 w-4 opacity-70" /> {c}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-1">
+                  {["Nova", "Pixel"].map((n) => (
+                    <span
+                      key={n}
+                      className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm text-muted-foreground"
+                    >
+                      <Face name={n} size={32} /> {n}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="m-2 flex items-center gap-2.5 rounded-2xl border border-border bg-sunk p-2">
+              <Face name={userName} size={36} />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold">{userName}</p>
+                <p className="text-xs text-online">Online</p>
               </div>
-              <div className="flex-1 space-y-2 overflow-hidden p-3">
-                {joined ? (
-                  <Msg who="Sunrise Club" bot emoji="🌅">
-                    Welcome to Sunrise Club, {userName}! 🎉 You joined with an invite code.
-                  </Msg>
-                ) : (
-                  <>
-                    <Msg who="Nova" emoji="🦊">
-                      anyone know how to make a bot?
-                    </Msg>
-                    {sent && (
-                      <>
-                        <Msg who={userName} emoji="🙂">
-                          !{trigger}
-                        </Msg>
-                        <Msg who={botName} bot emoji="🤖">
-                          {fillBotReply(values.reply || "Hey {user}! 👋", {
-                            user: userName,
-                            username: userName,
-                            server: "Moon Base",
-                            channel: "general",
-                            members: 12,
-                            args: "",
-                          })}
-                        </Msg>
-                      </>
-                    )}
-                  </>
-                )}
-              </div>
-              {!joined && (
-                <div className="flex items-center gap-2 border-t border-border p-2">
+            </div>
+          </aside>
+
+          {/* Chat (same as MainPanel + ChatView) */}
+          <main className="panel flex min-w-0 flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-[57px] items-center gap-2 border-b border-border px-5 py-3">
+              {serverOpen ? (
+                <>
+                  <Hash className="h-5 w-5 text-muted-foreground" />
+                  <span className="font-display font-bold">general</span>
+                </>
+              ) : (
+                <span className="font-display font-bold">Home</span>
+              )}
+            </div>
+            <div className="flex-1 overflow-hidden px-3 py-2">
+              {!serverOpen ? (
+                <div className="grid h-full place-items-center text-center text-muted-foreground">
+                  <p>
+                    <SunLogo className="mx-auto mb-2 h-12 w-12" />
+                    Pick a server on the left.
+                  </p>
+                </div>
+              ) : joined ? (
+                <Msg who="Sunny" bot emoji="☀️">
+                  Welcome to Sunrise Club, {userName}! 🎉
+                </Msg>
+              ) : (
+                <>
+                  <Msg who="Nova">anyone know how to make a bot?</Msg>
+                  {sent && (
+                    <>
+                      <Msg who={userName}>!{trigger}</Msg>
+                      <Msg who={botName} bot emoji="🤖">
+                        {fillBotReply(values.reply || "Hey {user}! 👋", {
+                          user: userName,
+                          username: userName,
+                          server: "Moon Base",
+                          channel: "general",
+                          members: 12,
+                          args: "",
+                        })}
+                      </Msg>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+            {serverOpen && (
+              <div className="px-4 pb-4">
+                <div className="flex items-end gap-2 rounded-2xl border border-border bg-sunk p-2">
+                  <span className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground">
+                    <Paperclip className="h-4 w-4" />
+                  </span>
+                  <span className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground">
+                    <BarChart3 className="h-4 w-4" />
+                  </span>
+                  <span className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground">
+                    <Smile className="h-4 w-4" />
+                  </span>
                   <input
                     ref={reg("chat-input")}
                     data-tour="chat-input"
@@ -419,7 +528,7 @@ export function BotTutorial({
                     onChange={(e) => set("chat", e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && submitTyping()}
                     className={cn(
-                      "min-w-0 flex-1 rounded-xl bg-sunk px-3 py-2 outline-none placeholder:text-muted-foreground",
+                      "min-h-[40px] min-w-0 flex-1 rounded-lg bg-transparent px-2 py-2 text-[15px] outline-none placeholder:text-muted-foreground",
                       hl("chat-input"),
                     )}
                   />
@@ -428,203 +537,196 @@ export function BotTutorial({
                     data-tour="send"
                     aria-label="Send"
                     onClick={() => press("send")}
-                    className={cn("rounded-xl bg-primary p-2 text-primary-foreground", hl("send"))}
+                    className={cn(
+                      "grid h-10 w-10 place-items-center rounded-xl bg-gradient-primary text-primary-foreground",
+                      !values.chat.trim() && !live("send") && "opacity-40",
+                      hl("send"),
+                    )}
                   >
                     <SendHorizonal className="h-4 w-4" />
                   </button>
                 </div>
-              )}
-            </>
-          ) : (
-            <div className="grid flex-1 place-items-center p-6 text-center text-muted-foreground">
-              <p>
-                <span className="mb-2 block text-3xl">👋</span>
-                Pick a server on the left to start.
-              </p>
-            </div>
-          )}
-        </div>
+              </div>
+            )}
+          </main>
 
-        {/* Server settings */}
-        {show("settings", "close-settings") && (
-          <div className="absolute inset-2 flex flex-col overflow-hidden rounded-2xl border border-border bg-panel shadow-2xl animate-in fade-in zoom-in-95 sm:inset-4">
-            <div className="flex items-center border-b border-border px-3 py-2">
-              <span className="font-bold">Server settings</span>
+          {/* Server settings (same as the real settings dialog) */}
+          {show("settings", "close-settings") && (
+            <FakeDialog className="max-w-2xl">
               <button
                 ref={reg("close-settings")}
                 data-tour="close-settings"
                 aria-label="Close settings"
                 onClick={() => press("close-settings")}
-                className={cn(
-                  "ml-auto rounded-lg p-1 text-muted-foreground hover:bg-sunk",
-                  hl("close-settings"),
-                )}
+                className={cn("absolute right-4 top-4 rounded-sm opacity-70", hl("close-settings"))}
               >
                 <X className="h-4 w-4" />
               </button>
-            </div>
-            <div className="flex gap-1 border-b border-border px-2 py-1.5 text-xs">
-              {["Overview", "Roles"].map((t, i) => (
-                <span
-                  key={t}
-                  className={cn(
-                    "rounded-md px-2 py-1 text-muted-foreground",
-                    i === 0 && !passed(step, "bots-tab") && "bg-sunk text-foreground",
-                  )}
-                >
-                  {t}
-                </span>
-              ))}
-              <button
-                ref={reg("bots-tab")}
-                data-tour="bots-tab"
-                onClick={() => press("bots-tab")}
-                className={cn(
-                  "rounded-md px-2 py-1 text-muted-foreground",
-                  passed(step, "bots-tab") && "bg-sunk font-bold text-foreground",
-                  hl("bots-tab"),
-                )}
+              <p className="flex items-center gap-2 text-lg font-semibold leading-none tracking-tight">
+                <Settings className="h-5 w-5" /> Moon Base settings
+              </p>
+              <Tabs value={passed(step, "bots-tab") ? "bots" : "overview"}>
+                <TabsList className="grid h-auto w-full grid-cols-7">
+                  {["overview", "welcome", "emojis", "stickers", "roles"].map((t) => (
+                    <TabsTrigger key={t} value={t} className="px-2 capitalize">
+                      {t}
+                    </TabsTrigger>
+                  ))}
+                  <TabsTrigger
+                    ref={reg("bots-tab")}
+                    data-tour="bots-tab"
+                    value="bots"
+                    className={cn("px-2", hl("bots-tab"))}
+                    onClick={() => press("bots-tab")}
+                  >
+                    Bots
+                  </TabsTrigger>
+                  <TabsTrigger value="moderation" className="px-2">
+                    Moderation
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+              <div
+                data-tour-scroll
+                className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1"
+                onScroll={measure}
               >
-                Bots
-              </button>
-            </div>
-            <div className="flex-1 space-y-3 overflow-y-auto p-3" onScroll={measure}>
-              {!passed(step, "bots-tab") ? (
-                <div className="space-y-2 text-muted-foreground">
-                  <p className="font-bold text-foreground">🌙 Moon Base</p>
-                  <p>Server name, icon, banner and invite links live here.</p>
+                {!passed(step, "bots-tab") ? (
+                  <div className="flex items-center gap-4 pt-3">
+                    <div className="grid h-16 w-16 flex-none place-items-center rounded-lg bg-sunk text-3xl">
+                      🌙
+                    </div>
+                    <Button size="sm" variant="panel" tabIndex={-1}>
+                      Upload icon
+                    </Button>
+                  </div>
+                ) : (
+                  <BotsPage
+                    step={step}
+                    values={values}
+                    botName={botName}
+                    trigger={trigger}
+                    userName={userName}
+                    acting={acting}
+                    reg={reg}
+                    hl={hl}
+                    live={live}
+                    press={press}
+                    set={set}
+                    submitTyping={submitTyping}
+                  />
+                )}
+              </div>
+            </FakeDialog>
+          )}
+
+          {/* Create or join a server (same as the real + dialog) */}
+          {show("add-server", "join-btn") && (
+            <FakeDialog className="max-w-lg rounded-3xl" center>
+              <p className="text-lg font-semibold leading-none tracking-tight">
+                Your place to hang out
+              </p>
+              <Tabs value={passed(step, "join-tab") ? "join" : "create"}>
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="create">Create</TabsTrigger>
+                  <TabsTrigger
+                    ref={reg("join-tab")}
+                    data-tour="join-tab"
+                    value="join"
+                    className={hl("join-tab")}
+                    onClick={() => press("join-tab")}
+                  >
+                    Join
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+              {passed(step, "join-tab") ? (
+                <div className="space-y-4 pt-3">
+                  <div className="space-y-1.5">
+                    <Label>Invite code</Label>
+                    <Input
+                      ref={reg("invite-input")}
+                      data-tour="invite-input"
+                      value={values.invite}
+                      readOnly={!live("invite-input") || acting}
+                      placeholder="Invite link or code, e.g. horizon"
+                      onChange={(e) => set("invite", e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && submitTyping()}
+                      className={hl("invite-input")}
+                    />
+                  </div>
+                  <Button
+                    ref={reg("join-btn")}
+                    data-tour="join-btn"
+                    onClick={() => press("join-btn")}
+                    className={cn("w-full", hl("join-btn"))}
+                  >
+                    Join server
+                  </Button>
                 </div>
               ) : (
-                <BotsPage
-                  step={step}
-                  values={values}
-                  botName={botName}
-                  trigger={trigger}
-                  acting={acting}
-                  reg={reg}
-                  hl={hl}
-                  live={live}
-                  press={press}
-                  set={set}
-                  submitTyping={submitTyping}
+                <div className="space-y-4 pt-3">
+                  <div className="space-y-1.5">
+                    <Label>Server name</Label>
+                    <Input readOnly tabIndex={-1} placeholder="The Sunrise Club" />
+                  </div>
+                  <Button className="w-full" tabIndex={-1}>
+                    Create server
+                  </Button>
+                </div>
+              )}
+            </FakeDialog>
+          )}
+
+          {/* The animated cursor */}
+          {!finished && (
+            <div
+              aria-hidden
+              data-testid="tutorial-cursor"
+              className="pointer-events-none absolute left-0 top-0 z-[70] transition-transform ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none"
+              style={{
+                transform: `translate(${cursor.x}px, ${cursor.y}px)`,
+                transitionDuration: `${GLIDE_MS}ms`,
+              }}
+            >
+              <span
+                key={cursor.press}
+                className="absolute -left-4 -top-4 h-8 w-8 rounded-full bg-sun/50 opacity-0 [animation:ping_.6s_ease-out_1]"
+              />
+              <svg
+                width="30"
+                height="30"
+                viewBox="0 0 24 24"
+                className="drop-shadow-[0_2px_4px_rgba(0,0,0,.6)]"
+              >
+                <path
+                  d="M3 2l7.5 19 2.6-7.6L21 10.8z"
+                  fill="white"
+                  stroke="black"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
                 />
+              </svg>
+              {cursor.chip && (
+                <span className="absolute left-6 top-6 whitespace-nowrap rounded-md bg-sun px-2 py-0.5 text-xs font-bold text-black">
+                  {cursor.chip}
+                </span>
               )}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Create / join a server */}
-        {show("add-server", "join-btn") && (
-          <div className="absolute inset-x-3 top-1/2 -translate-y-1/2 space-y-3 rounded-2xl border border-border bg-panel p-4 shadow-2xl animate-in fade-in zoom-in-95 sm:inset-x-auto sm:left-1/2 sm:w-80 sm:-translate-x-1/2">
-            <p className="font-bold">Your place to hang out</p>
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-sunk p-1 text-xs">
-              <span
-                className={cn(
-                  "rounded-md py-1 text-center",
-                  !passed(step, "join-tab") && "bg-panel font-bold",
-                )}
-              >
-                Create
-              </span>
-              <button
-                ref={reg("join-tab")}
-                data-tour="join-tab"
-                onClick={() => press("join-tab")}
-                className={cn(
-                  "rounded-md py-1 text-center",
-                  passed(step, "join-tab") && "bg-panel font-bold",
-                  hl("join-tab"),
-                )}
-              >
-                Join
-              </button>
+          {finished && (
+            <div className="absolute inset-0 z-[80] grid place-items-center bg-background/80 p-6 text-center backdrop-blur-sm animate-in fade-in">
+              <div className="space-y-2">
+                <p className="text-5xl">🎉🤖🌅</p>
+                <p className="text-2xl font-bold">You did it!</p>
+                <p className="text-lg text-muted-foreground">
+                  You made a bot, gave it a command, and joined a server with an invite.
+                </p>
+              </div>
             </div>
-            {passed(step, "join-tab") ? (
-              <>
-                <label className="block space-y-1">
-                  <span className="text-xs font-bold">Invite code</span>
-                  <input
-                    ref={reg("invite-input")}
-                    data-tour="invite-input"
-                    value={values.invite}
-                    readOnly={!live("invite-input") || acting}
-                    placeholder="Invite link or code"
-                    onChange={(e) => set("invite", e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && submitTyping()}
-                    className={cn(
-                      "w-full rounded-lg bg-sunk px-3 py-2 outline-none placeholder:text-muted-foreground",
-                      hl("invite-input"),
-                    )}
-                  />
-                </label>
-                <button
-                  ref={reg("join-btn")}
-                  data-tour="join-btn"
-                  onClick={() => press("join-btn")}
-                  className={cn(
-                    "w-full rounded-lg bg-primary py-2 font-bold text-primary-foreground",
-                    hl("join-btn"),
-                  )}
-                >
-                  Join server
-                </button>
-              </>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                Make your own server, or join one with a code.
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* The animated cursor */}
-        {!finished && (
-          <div
-            aria-hidden
-            data-testid="tutorial-cursor"
-            className="pointer-events-none absolute left-0 top-0 z-30 transition-transform ease-[cubic-bezier(.3,.7,.2,1)] motion-reduce:transition-none"
-            style={{
-              transform: `translate(${cursor.x}px, ${cursor.y}px)`,
-              transitionDuration: `${GLIDE_MS}ms`,
-            }}
-          >
-            <span
-              key={cursor.press}
-              className="absolute -left-3 -top-3 h-6 w-6 rounded-full bg-sun/50 opacity-0 [animation:ping_.6s_ease-out_1]"
-            />
-            <svg
-              width="26"
-              height="26"
-              viewBox="0 0 24 24"
-              className="drop-shadow-[0_2px_4px_rgba(0,0,0,.6)]"
-            >
-              <path
-                d="M3 2l7.5 19 2.6-7.6L21 10.8z"
-                fill="white"
-                stroke="black"
-                strokeWidth="1.4"
-                strokeLinejoin="round"
-              />
-            </svg>
-            {cursor.chip && (
-              <span className="absolute left-5 top-5 whitespace-nowrap rounded-md bg-sun px-1.5 py-0.5 text-[10px] font-bold text-black">
-                {cursor.chip}
-              </span>
-            )}
-          </div>
-        )}
-
-        {finished && (
-          <div className="absolute inset-0 z-40 grid place-items-center bg-background/80 p-6 text-center backdrop-blur-sm animate-in fade-in">
-            <div className="space-y-2">
-              <p className="text-4xl">🎉🤖🌅</p>
-              <p className="text-lg font-bold">You did it!</p>
-              <p className="text-muted-foreground">
-                You made a bot, gave it a command, and joined a server with an invite.
-              </p>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* ---------- Coach box ---------- */}
@@ -699,11 +801,38 @@ export function BotTutorial({
   );
 }
 
+/** A dialog box drawn inside the practice screen, styled like the app's real dialogs. */
+function FakeDialog({
+  children,
+  className,
+  center,
+}: {
+  children: ReactNode;
+  className?: string;
+  center?: boolean;
+}) {
+  return (
+    <div className="absolute inset-0 z-50 rounded-2xl bg-black/80 animate-in fade-in">
+      <div
+        className={cn(
+          "absolute left-1/2 flex w-full -translate-x-1/2 flex-col gap-4 rounded-lg border border-border bg-panel p-6 shadow-lg",
+          center ? "top-1/2 -translate-y-1/2" : "bottom-5 top-5",
+          className,
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The real Bots page: Horizon's own bots, then "Your own bots". */
 function BotsPage({
   step,
   values,
   botName,
   trigger,
+  userName,
   acting,
   reg,
   hl,
@@ -716,6 +845,7 @@ function BotsPage({
   values: TutorialValues;
   botName: string;
   trigger: string;
+  userName: string;
   acting: boolean;
   reg: (id: TutorialTarget) => (el: HTMLElement | null) => void;
   hl: (id: TutorialTarget) => string;
@@ -726,157 +856,255 @@ function BotsPage({
 }) {
   const made = passed(step, "make-bot");
   const saved = passed(step, "save-command");
+  const commandOpen = passed(step, "add-command") && !saved;
+  const preview = fillBotReply(values.reply, {
+    user: userName,
+    username: userName,
+    server: "Moon Base",
+    channel: "general",
+    members: 12,
+    args: "something",
+  });
   return (
-    <>
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="font-bold">Your own bots</p>
-          <p className="text-xs text-muted-foreground">Make a bot and give it !commands.</p>
-        </div>
-        {!passed(step, "new-bot") && (
-          <button
-            ref={reg("new-bot")}
-            data-tour="new-bot"
-            onClick={() => press("new-bot")}
-            className={cn(
-              "flex flex-none items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-bold text-primary-foreground",
-              hl("new-bot"),
-            )}
-          >
-            <Plus className="h-3.5 w-3.5" /> New bot
-          </button>
-        )}
-      </div>
-
-      {passed(step, "new-bot") && !made && (
-        <div className="space-y-2 rounded-xl border border-border bg-sunk p-2.5">
-          <div className="flex items-end gap-2">
-            <span className="grid h-9 w-9 flex-none place-items-center rounded-lg bg-panel text-lg">
-              🤖
+    <div className="pt-3">
+      <div className="divide-y divide-border">
+        {SERVER_BOTS.slice(0, made ? 2 : 3).map((bot) => (
+          <div key={bot.id} className="flex items-start gap-3 py-4">
+            <span className="grid h-10 w-10 flex-none place-items-center rounded-lg bg-sunk text-2xl">
+              {bot.emoji}
             </span>
-            <label className="block min-w-0 flex-1 space-y-1">
-              <span className="text-xs font-bold">Bot name</span>
-              <input
-                ref={reg("bot-name")}
-                data-tour="bot-name"
-                value={values.botName}
-                maxLength={32}
-                readOnly={!live("bot-name") || acting}
-                placeholder="Helper Bot"
-                onChange={(e) => set("botName", e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && submitTyping()}
-                className={cn(
-                  "w-full rounded-lg bg-panel px-2 py-1.5 outline-none placeholder:text-muted-foreground",
-                  hl("bot-name"),
-                )}
-              />
-            </label>
-          </div>
-          <button
-            ref={reg("make-bot")}
-            data-tour="make-bot"
-            onClick={() => press("make-bot")}
-            className={cn(
-              "rounded-lg bg-primary px-2.5 py-1.5 text-xs font-bold text-primary-foreground",
-              hl("make-bot"),
-            )}
-          >
-            Make bot
-          </button>
-        </div>
-      )}
-
-      {made && (
-        <div className="space-y-2 rounded-xl border border-border p-2.5 animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <span className="grid h-9 w-9 place-items-center rounded-lg bg-sunk text-lg">🤖</span>
-            <div className="min-w-0">
-              <p className="truncate font-bold">
-                {botName}
-                <span className="ml-1.5 rounded bg-primary px-1 py-0.5 align-middle text-[9px] font-bold text-primary-foreground">
-                  BOT
-                </span>
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {saved ? "1 command" : "No commands yet"}
-              </p>
-            </div>
-          </div>
-          {saved && (
-            <p className="flex gap-2 text-xs">
-              <code className="font-bold text-sun">!{trigger}</code>
-              <span className="min-w-0 break-words text-muted-foreground">{values.reply}</span>
-            </p>
-          )}
-          {!passed(step, "add-command") && (
-            <button
-              ref={reg("add-command")}
-              data-tour="add-command"
-              onClick={() => press("add-command")}
-              className={cn(
-                "flex items-center gap-1 rounded-lg bg-sunk px-2.5 py-1.5 text-xs font-bold",
-                hl("add-command"),
+            <div className="min-w-0 flex-1">
+              <h3 className="font-bold">{bot.name}</h3>
+              <p className="text-sm text-muted-foreground">{bot.detail}</p>
+              {"commands" in bot && (
+                <p className="mt-2 break-words font-mono text-xs text-muted-foreground">
+                  {bot.commands}
+                </p>
               )}
-            >
-              <Plus className="h-3.5 w-3.5" /> Add command
-            </button>
-          )}
-          {passed(step, "add-command") && !saved && (
-            <div className="space-y-2 rounded-lg bg-sunk p-2">
-              <label className="block space-y-1">
-                <span className="text-xs font-bold">Command</span>
-                <span className="flex items-center gap-1">
-                  <span className="font-mono font-bold text-sun">!</span>
-                  <input
-                    ref={reg("cmd-trigger")}
-                    data-tour="cmd-trigger"
-                    value={values.trigger}
-                    readOnly={!live("cmd-trigger") || acting}
-                    placeholder="hello"
-                    onChange={(e) => set("trigger", e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && submitTyping()}
-                    className={cn(
-                      "min-w-0 flex-1 rounded-lg bg-panel px-2 py-1.5 font-mono outline-none placeholder:text-muted-foreground",
-                      hl("cmd-trigger"),
-                    )}
-                  />
-                </span>
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-bold">The bot replies</span>
-                <input
-                  ref={reg("cmd-reply")}
-                  data-tour="cmd-reply"
-                  value={values.reply}
-                  readOnly={!live("cmd-reply") || acting}
-                  placeholder="Hey {user}! 👋"
-                  onChange={(e) => set("reply", e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && submitTyping()}
-                  className={cn(
-                    "w-full rounded-lg bg-panel px-2 py-1.5 outline-none placeholder:text-muted-foreground",
-                    hl("cmd-reply"),
-                  )}
-                />
-              </label>
-              <button
-                ref={reg("save-command")}
-                data-tour="save-command"
-                onClick={() => press("save-command")}
-                className={cn(
-                  "rounded-lg bg-primary px-2.5 py-1.5 text-xs font-bold text-primary-foreground",
-                  hl("save-command"),
-                )}
-              >
-                Save command
-              </button>
             </div>
+            <Switch
+              aria-label={`Enable ${bot.name}`}
+              checked={bot.id !== "sentinel"}
+              tabIndex={-1}
+            />
+          </div>
+        ))}
+      </div>
+      <section className="mt-2 border-t border-border pt-4">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="font-bold">Your own bots</h3>
+            <p className="text-sm text-muted-foreground">
+              Make a bot for this server. Give it commands like{" "}
+              <code className="text-sun">!hello</code> and write what it says back. Anyone can type{" "}
+              <code className="text-sun">!commands</code> to see them all.
+            </p>
+          </div>
+          {!passed(step, "new-bot") && (
+            <Button
+              ref={reg("new-bot")}
+              data-tour="new-bot"
+              size="sm"
+              onClick={() => press("new-bot")}
+              className={hl("new-bot")}
+            >
+              <Plus /> New bot
+            </Button>
           )}
         </div>
-      )}
-    </>
+
+        {!passed(step, "new-bot") && (
+          <p className="mt-4 text-sm text-muted-foreground">
+            No custom bots yet. Press New bot to make one.
+          </p>
+        )}
+
+        {passed(step, "new-bot") && !made && (
+          <div className="mt-4 space-y-3 rounded-xl border border-border bg-sunk p-3">
+            <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-3">
+              <div className="space-y-1.5">
+                <Label>Emoji</Label>
+                <Input value="🤖" readOnly tabIndex={-1} className="text-center text-xl" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Bot name</Label>
+                <Input
+                  ref={reg("bot-name")}
+                  data-tour="bot-name"
+                  value={values.botName}
+                  maxLength={32}
+                  readOnly={!live("bot-name") || acting}
+                  placeholder="Helper Bot"
+                  onChange={(e) => set("botName", e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && submitTyping()}
+                  className={hl("bot-name")}
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Welcome message (optional)</Label>
+              <Textarea
+                readOnly
+                tabIndex={-1}
+                placeholder="Welcome to {server}, {user}! 🎉"
+                className="min-h-[60px]"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button
+                ref={reg("make-bot")}
+                data-tour="make-bot"
+                size="sm"
+                onClick={() => press("make-bot")}
+                className={hl("make-bot")}
+              >
+                Make bot
+              </Button>
+              <Button size="sm" variant="ghost" tabIndex={-1}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {made && (
+          <div className="py-4 animate-in fade-in">
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 flex-none place-items-center rounded-lg bg-sunk text-2xl">
+                🤖
+              </span>
+              <div className="min-w-0 flex-1">
+                <h4 className="font-bold">
+                  {botName}
+                  <span className="ml-1.5 rounded-md bg-primary px-1.5 py-0.5 align-middle text-[9px] font-bold text-primary-foreground">
+                    BOT
+                  </span>
+                </h4>
+                <p className="text-sm text-muted-foreground">
+                  {saved ? "1 command" : "No commands yet"}
+                </p>
+              </div>
+              <span className="grid h-10 w-10 place-items-center text-muted-foreground">
+                <Pencil className="h-4 w-4" />
+              </span>
+              <span className="grid h-10 w-10 place-items-center text-muted-foreground">
+                <Trash2 className="h-4 w-4" />
+              </span>
+              <Switch aria-label={`Turn ${botName} on`} checked tabIndex={-1} />
+            </div>
+
+            {saved && (
+              <ul className="mt-3 space-y-2 pl-[52px]">
+                <li className="flex items-start gap-2 text-sm">
+                  <code className="flex-none font-bold text-sun">!{trigger}</code>
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-muted-foreground">
+                    {values.reply}
+                  </span>
+                </li>
+              </ul>
+            )}
+
+            {commandOpen && (
+              <div className="mt-3 ml-[52px] space-y-3 rounded-xl border border-border bg-sunk p-3">
+                <div className="space-y-1.5">
+                  <Label>Command</Label>
+                  <div className="flex items-center gap-1">
+                    <span className="font-mono font-bold text-sun">!</span>
+                    <Input
+                      ref={reg("cmd-trigger")}
+                      data-tour="cmd-trigger"
+                      value={values.trigger}
+                      readOnly={!live("cmd-trigger") || acting}
+                      placeholder="hello"
+                      onChange={(e) => set("trigger", e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && submitTyping()}
+                      className={cn("font-mono", hl("cmd-trigger"))}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>The bot replies</Label>
+                  <Textarea
+                    ref={reg("cmd-reply")}
+                    data-tour="cmd-reply"
+                    value={values.reply}
+                    readOnly={!live("cmd-reply") || acting}
+                    placeholder="Hey {user}! 👋"
+                    onChange={(e) => set("reply", e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        submitTyping();
+                      }
+                    }}
+                    className={cn("min-h-[60px]", hl("cmd-reply"))}
+                  />
+                  <div className="flex flex-wrap gap-1">
+                    {BOT_PLACEHOLDERS.map((p) => (
+                      <span
+                        key={p.code}
+                        className="rounded-md border border-border bg-panel px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                      >
+                        {p.code}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                {values.reply.trim() && (
+                  <div className="rounded-lg border border-border bg-panel p-2 text-sm">
+                    <span className="text-xs font-bold text-muted-foreground">Preview</span>
+                    <p className="whitespace-pre-wrap break-words">{preview}</p>
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <Button
+                    ref={reg("save-command")}
+                    data-tour="save-command"
+                    size="sm"
+                    onClick={() => press("save-command")}
+                    className={hl("save-command")}
+                  >
+                    Save command
+                  </Button>
+                  <Button size="sm" variant="ghost" tabIndex={-1}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {!passed(step, "add-command") && (
+              <Button
+                ref={reg("add-command")}
+                data-tour="add-command"
+                size="sm"
+                variant="panel"
+                className={cn("mt-3 ml-[52px]", hl("add-command"))}
+                onClick={() => press("add-command")}
+              >
+                <Plus /> Add command
+              </Button>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
 
+/** A round letter avatar for the made-up people in the practice screen. */
+function Face({ name, size }: { name: string; size: number }) {
+  return (
+    <span
+      className="grid flex-none place-items-center rounded-full bg-gradient-primary font-bold text-primary-foreground"
+      style={{ width: size, height: size, fontSize: size * 0.42 }}
+    >
+      {(name.trim()[0] ?? "?").toUpperCase()}
+    </span>
+  );
+}
+
+/** A chat message, drawn like the real ones. */
 function Msg({
   who,
   emoji,
@@ -884,25 +1112,36 @@ function Msg({
   children,
 }: {
   who: string;
-  emoji: string;
+  emoji?: string;
   bot?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-2 animate-in fade-in slide-in-from-bottom-1">
-      <span className="grid h-7 w-7 flex-none place-items-center rounded-full bg-panel">
-        {emoji}
-      </span>
-      <div className="min-w-0">
-        <p className="text-xs font-bold">
-          {who}
-          {bot && (
-            <span className="ml-1 rounded bg-primary px-1 py-0.5 align-middle text-[8px] font-bold text-primary-foreground">
-              BOT
-            </span>
+    <div className="mt-3 flex gap-3 rounded-xl px-2 py-1.5 animate-in fade-in slide-in-from-bottom-1">
+      <div className="w-10 flex-none">
+        {bot ? (
+          <span className="grid h-10 w-10 place-items-center rounded-full border border-border bg-sunk text-xl">
+            {emoji}
+          </span>
+        ) : (
+          <Face name={who} size={40} />
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center">
+          {bot ? (
+            <>
+              <span className="font-bold text-sun">{who}</span>
+              <span className="ml-1.5 rounded-md bg-primary px-1.5 py-0.5 text-[9px] font-bold text-primary-foreground">
+                BOT
+              </span>
+            </>
+          ) : (
+            <span className="font-bold">{who}</span>
           )}
-        </p>
-        <p className="break-words">{children}</p>
+          <time className="ml-2 text-[11px] text-muted-foreground">Today</time>
+        </div>
+        <p className="whitespace-pre-wrap break-words text-[15px]">{children}</p>
       </div>
     </div>
   );

@@ -78,7 +78,7 @@ describe("BotTutorial", () => {
       });
     }
     expect(screen.getByText("You did it!")).toBeTruthy();
-    expect(screen.getByText("🌅 Sunrise Club")).toBeTruthy();
+    expect(screen.getByText("Sunrise Club")).toBeTruthy();
     expect(onFinish).toHaveBeenCalledTimes(1);
     // Starting again doesn't pay a second time.
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
