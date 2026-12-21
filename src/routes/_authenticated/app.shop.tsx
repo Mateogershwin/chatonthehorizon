@@ -15,7 +15,7 @@ import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
 import { useShopVersion } from "@/lib/horizon/shop-rows";
 import { canSeeItem, catalog, collectionOf, isDropReleased, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
-import { PlusBadgeIcon, plusTierFor, SHOP_BADGES, shopBadgeOnSale, type ShopBadgeShelf } from "@/lib/badges";
+import { findBadge, PlusBadgeIcon, plusTierFor, SHOP_BADGES, shopBadgeOnSale, type ShopBadgeShelf } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { GiftGlomesDialog, glomeGiftAmount } from "@/components/horizon/gift-glomes";
 
@@ -158,7 +158,7 @@ function ShopPage() {
               </div>
             </>
           )}
-          {tab === "badges" && <BadgesTab />}
+          {tab === "badges" && <BadgesTab onGift={(id, name, price) => setGift({ item: `badge:${id}`, label: `${name} badge`, price })} />}
           {tab === "plus" && <PlusTab onGift={() => setGift({ item: "plus", label: "HorizonPLUS", price: PLUS_PRICE })} />}
           {tab === "gifts" && <GiftsTab />}
         </div>
@@ -334,8 +334,8 @@ function ChristmasShelf({ kind, onBuy }: { kind: ItemKind; onBuy: (kind: ItemKin
   );
 }
 
-/** Badges anyone can buy with Glomes. They show next to your name like earned badges. */
-function BadgesTab() {
+/** Badges anyone can buy with Glomes, for themselves or as a gift. They show next to your name like earned badges. */
+function BadgesTab({ onGift }: { onGift: (id: string, name: string, price: number) => void }) {
   const { uid, me, isOwner } = useHorizon();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
@@ -383,19 +383,26 @@ function BadgesTab() {
             </>
           )}
         </span>
-        {has ? (
-          <Button size="sm" variant={badgeWear.wearing(b.id) ? "panel" : "default"} onClick={() => badgeWear.setWearing(b.id, !badgeWear.wearing(b.id))}>
-            {badgeWear.wearing(b.id) ? "Take off" : "Put on"}
-          </Button>
-        ) : onSale ? (
-          <Button size="sm" variant="sun" disabled={busy === b.id} onClick={() => buyBadge(b.id, b.name)}>
-            Buy
-          </Button>
-        ) : (
-          <Button size="sm" variant="panel" disabled>
-            Sold out
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {has ? (
+            <Button size="sm" variant={badgeWear.wearing(b.id) ? "panel" : "default"} onClick={() => badgeWear.setWearing(b.id, !badgeWear.wearing(b.id))}>
+              {badgeWear.wearing(b.id) ? "Take off" : "Put on"}
+            </Button>
+          ) : onSale ? (
+            <Button size="sm" variant="sun" disabled={busy === b.id} onClick={() => buyBadge(b.id, b.name)}>
+              Buy
+            </Button>
+          ) : (
+            <Button size="sm" variant="panel" disabled>
+              Sold out
+            </Button>
+          )}
+          {onSale && (
+            <Button size="sm" variant="panel" title="Gift to a friend" aria-label={`Gift ${b.name} to a friend`} onClick={() => onGift(b.id, b.name, b.shop.price)}>
+              <Gift />
+            </Button>
+          )}
+        </div>
       </div>
     );
   };
@@ -492,8 +499,16 @@ function GiftDialog({ gift, onClose }: { gift: { item: string; label: string; pr
 
   async function send() {
     if (!gift || !to.trim()) { toast.error("Choose who to gift"); return; }
-    const { error } = await supabase.rpc("send_gift", { _username: to.trim().replace(/^@/, ""), _item: gift.item });
-    if (error) { toast.error(errMsg(error)); return; }
+    const username = to.trim().replace(/^@/, "");
+    const badge = gift.item.startsWith("badge:") ? gift.item.slice("badge:".length) : null;
+    const { error } = badge
+      ? await supabase.rpc("gift_badge" as never, { _username: username, _badge: badge } as never)
+      : await supabase.rpc("send_gift", { _username: username, _item: gift.item });
+    if (error) {
+      const notReady = badge && /gift_badge|schema cache|PGRST202/i.test(`${error.message} ${error.code}`);
+      toast.error(notReady ? "Badge gifting is almost ready. Check back soon!" : errMsg(error));
+      return;
+    }
     toast.success(`Gift sent to @${to.trim().replace(/^@/, "")}!`);
     qc.invalidateQueries({ queryKey: ["wallet", uid] });
     qc.invalidateQueries({ queryKey: ["gifts", uid] });
@@ -553,6 +568,7 @@ function GiftsTab() {
     if (item === "plus") return "HorizonPLUS (10 days)";
     const glomes = glomeGiftAmount(item);
     if (glomes !== null) return `${glomes.toLocaleString()} Glomes`;
+    if (item.startsWith("badge:")) return `${findBadge(item.slice("badge:".length))?.name ?? "Shop"} badge`;
     const [kind, id] = item.split(":") as [ItemKind, string];
     const it = catalog(kind)?.find((x) => x.id === id);
     return `${it?.name ?? id} ${KIND_LABEL[kind]?.toLowerCase() ?? ""}`;
@@ -571,7 +587,7 @@ function GiftsTab() {
       </div>
       <GiftGlomesDialog open={giftGlomes} onClose={() => setGiftGlomes(false)} />
       {!gifts.data?.length && (
-        <p className="text-muted-foreground">No gifts yet. Send Glomes above, or use the gift button on a premium item or on HorizonPLUS.</p>
+        <p className="text-muted-foreground">No gifts yet. Send Glomes above, or use the gift button on a premium item, a shop badge or HorizonPLUS.</p>
       )}
       {(gifts.data ?? []).map((g) => {
         const sent = g.from_user === uid;
