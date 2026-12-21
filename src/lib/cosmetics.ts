@@ -148,7 +148,7 @@ export const DECORATIONS: Decoration[] = [
   { id: "ad_wings", name: "Sentinel Wings", ring: "conic-gradient(#1b1f2b,#c9d2e3,#ff4d4d,#c9d2e3,#1b1f2b)", anim: spin(4) },
   { id: "ad_halo", name: "Warden's Halo", ring: "repeating-conic-gradient(#ff4d4d 0 18deg,#1b1f2b 18deg 36deg)", anim: spin(9) },
   { id: "ad_hammer", name: "Judge's Hammer", ring: "conic-gradient(#6b4a2b,#c9d2e3,#ff4d4d,#c9d2e3,#6b4a2b)", anim: pulse(1.8) },
-  // Auction relics (ids start with "au_"): one of each exists, and it's only won in the Auction House
+  // Auction relics (ids start with "au_"): one of each exists, and it's only won in the Mythical Vault
   { id: "au_orrery", name: "Celestial Orrery", ring: "conic-gradient(#5a3d12,#ffe6a3,#c9953b,#fff3c4,#5a3d12)", anim: spin(9) },
   { id: "au_emberwing", name: "Emberwing Ascendant", ring: "conic-gradient(#9b001c,#ff4d00,#ffb300,#fff3a0,#ff4d00,#9b001c)", anim: spin(2.2) },
   { id: "au_leviathan", name: "Abyssal Leviathan", ring: "conic-gradient(#04141c,#0f8f8a,#7ffff0,#1f5fbf,#04141c)", anim: spin(6) },
@@ -466,12 +466,12 @@ export const isAdminOnly = (kind: ItemKind, id: string) => kind === "deco" && id
 
 /**
  * Auction relics: one-of-a-kind decorations that are never sold in the shop. The only way to get
- * one is to win it in Community > Auction House (glome_auctions.sql makes their shop rows exclusive,
+ * one is to win it in Community > Mythical Vault (glome_auctions.sql makes their shop rows exclusive,
  * so the database only lets the winner wear it).
  */
 export const isRelic = (kind: ItemKind, id: string) => kind === "deco" && id.startsWith("au_");
 export const RELICS = DECORATIONS.filter((d) => isRelic("deco", d.id));
-/** A line of lore for each relic, shown in the Auction House. */
+/** A line of lore for each relic, shown in the Mythical Vault. */
 export const RELIC_LORE: Record<string, string> = {
   au_orrery: "A brass sky-engine from the first Horizon observatory. Its planets still keep perfect time.",
   au_emberwing: "Wings that rekindle every dawn. Whoever wears them never quite cools down.",

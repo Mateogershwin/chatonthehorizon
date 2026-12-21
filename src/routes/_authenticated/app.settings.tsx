@@ -92,8 +92,8 @@ function SettingsPage() {
         return;
       }
       if (isRelic(kind, id)) {
-        toast("This relic is one of a kind. Win it in the Auction House", {
-          action: { label: "Auction House", onClick: () => navigate({ to: "/app/community", search: { tab: "auctions" } }) },
+        toast("This relic is one of a kind. Win it in the Mythical Vault", {
+          action: { label: "Mythical Vault", onClick: () => navigate({ to: "/app/community", search: { tab: "auctions" } }) },
         });
         return;
       }

@@ -34,7 +34,7 @@ const TABS = [
   { id: "creations", label: "Creations" },
   { id: "leaderboard", label: "Glome leaderboard" },
   { id: "minigames", label: "Minigames" },
-  { id: "auctions", label: "Auction House" },
+  { id: "auctions", label: "Mythical Vault" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
