@@ -19,6 +19,7 @@ import { conversationTitle, errMsg, useConversations, useFriends, useMyServers, 
 import { inviteCodeFromInput } from "@/lib/horizon/invites";
 import { VoiceStatusBar } from "./voice-channels";
 import { StatusPicker } from "./status-picker";
+import { BotTutorialButton } from "./bot-tutorial";
 import { STATUS_LABEL } from "./cosmetics";
 
 // ---------- Rail ----------
@@ -90,7 +91,7 @@ export function ServerRail({ className }: { className?: string }) {
 const EMOJIS = ["🎮", "🎨", "🎵", "📚", "⚽", "🍕", "🚀", "🌙", "🔥", "🐱", "💻", "🌸"];
 
 function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const { uid } = useHorizon();
+  const { uid, me } = useHorizon();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState("");
@@ -163,6 +164,9 @@ function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
             <Button onClick={join} disabled={busy} className="w-full">
               Join server
             </Button>
+            <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+              Not sure how? <BotTutorialButton userName={me.display_name} label="Take the tutorial" variant="ghost" className="h-7 px-2" />
+            </div>
           </TabsContent>
         </Tabs>
       </DialogContent>

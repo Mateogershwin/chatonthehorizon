@@ -7,6 +7,7 @@ import { errMsg, type ServerData } from "@/lib/horizon/data";
 import { canManageServerBots, SERVER_BOTS } from "@/lib/server-settings";
 import { useHorizon } from "./app-context";
 import { CustomBotsManager } from "./custom-bots";
+import { BotTutorialButton } from "./bot-tutorial";
 
 export function ServerBotsManager({ serverId, data }: { serverId: string; data: ServerData }) {
   const { uid, me, isOwner } = useHorizon();
@@ -30,6 +31,11 @@ export function ServerBotsManager({ serverId, data }: { serverId: string; data: 
 
   return (
     <>
+    <div className="flex items-center gap-3 rounded-xl border border-sun/40 bg-sunk p-3">
+      <span className="text-2xl">🖱️</span>
+      <p className="min-w-0 flex-1 text-sm text-muted-foreground">New to bots? A cursor shows you how to make one, add commands, and join a server.</p>
+      <BotTutorialButton userName={me.display_name} label="Show me how" />
+    </div>
     <div className="divide-y divide-border">
       {SERVER_BOTS.map((bot) => (
         <div key={bot.id} className="flex items-start gap-3 py-4">
