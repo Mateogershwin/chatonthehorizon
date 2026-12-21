@@ -6,6 +6,7 @@ import {
   NAMEPLATES,
   NAME_STYLES,
   collectionOf,
+  isUnreleased,
   type ItemKind,
 } from "@/lib/cosmetics";
 import type { HUser } from "./data";
@@ -97,9 +98,9 @@ const TAGS = [
   null,
 ];
 
-/** Only items any member could wear: no admin-only or owner-exclusive cosmetics. */
+/** Only items any member could wear: no admin-only, owner-exclusive or not-yet-released cosmetics. */
 const wearable = (kind: ItemKind, items: { id: string }[]) =>
-  items.map((i) => i.id).filter((id) => !["admin", "owner"].includes(collectionOf(kind, id)));
+  items.map((i) => i.id).filter((id) => !["admin", "owner"].includes(collectionOf(kind, id)) && !isUnreleased(kind, id));
 
 /** Small seeded random number generator, so everyone sees the same profiles on the same day. */
 function seeded(seed: string) {

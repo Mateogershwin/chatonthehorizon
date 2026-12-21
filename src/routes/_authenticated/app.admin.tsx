@@ -15,6 +15,7 @@ import { findBadge, GRANTABLE_BADGES, POWER_BADGES } from "@/lib/badges";
 import { ReviewQueue } from "@/components/horizon/badge-submissions";
 import { HorizonModeration } from "@/components/horizon/moderation";
 import { AdminDecorationTools } from "@/components/horizon/admin-cosmetics";
+import { OwnerDrops } from "@/components/horizon/owner-drops";
 import { canChangeMemberBadge } from "@/lib/badge-permissions";
 
 export const Route = createFileRoute("/_authenticated/app/admin")({
@@ -103,6 +104,8 @@ function AdminPage() {
               </Button>
             </div>
           </section>
+
+          <OwnerDrops />
 
           <AdminDecorationTools />
 

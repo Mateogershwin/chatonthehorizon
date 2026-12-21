@@ -755,6 +755,119 @@
     opacity: 0;
   }
 }
+/* New Year collection */
+.hz-ny-burst {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  opacity: 0;
+  filter: drop-shadow(0 0 2px currentColor) drop-shadow(0 0 5px currentColor);
+  animation: hz-ny-burst 2.8s ease-out infinite;
+}
+@keyframes hz-ny-burst {
+  0% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  65%,
+  100% {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+}
+.hz-ny-fall {
+  animation: hz-ny-fall 3s linear infinite;
+}
+@keyframes hz-ny-fall {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(4px, 70px);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-3px, 140px);
+    opacity: 0;
+  }
+}
+.hz-ny-spin {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hz-ny-spin 1.1s linear infinite;
+}
+@keyframes hz-ny-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.hz-ny-sparks {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 0 2px #ffd36e) drop-shadow(0 0 5px #ffb300);
+  animation: hz-ny-sparks 0.3s steps(3) infinite;
+}
+@keyframes hz-ny-sparks {
+  0% {
+    transform: scale(0.85) rotate(0deg);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.1) rotate(12deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.95) rotate(24deg);
+    opacity: 0.85;
+  }
+}
+.hz-ny-twinkle {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hz-ny-twinkle 1.6s ease-in-out infinite;
+}
+@keyframes hz-ny-twinkle {
+  0%,
+  100% {
+    transform: scale(0.4);
+    opacity: 0.3;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+/* Clock second hand: pin to the avatar centre in user units (see .hz-ad-sweep). */
+.hz-ny-tick {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  animation: hz-ny-tick 60s steps(60) infinite;
+}
+@keyframes hz-ny-tick {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.hz-ny-shelf {
+  background:
+    radial-gradient(circle at 12% 20%, #ffd36e22 0 2px, transparent 3px),
+    radial-gradient(circle at 70% 35%, #ff5fa222 0 2px, transparent 3px),
+    radial-gradient(circle at 40% 80%, #5fd4ff22 0 2px, transparent 3px),
+    linear-gradient(135deg, #15131c, #231a3a 60%, #2b2140);
+  background-size: 90px 90px, 120px 120px, 70px 70px, auto;
+}
 @media (prefers-reduced-motion: reduce) {
   .hz-art-bob,
   .hz-art-sway,
@@ -772,8 +885,17 @@
   .hz-ad-glint,
   .hz-ad-tap,
   .hz-ad-spark,
+  .hz-ny-burst,
+  .hz-ny-fall,
+  .hz-ny-spin,
+  .hz-ny-sparks,
+  .hz-ny-twinkle,
+  .hz-ny-tick,
   .hz-xm-bulb {
     animation: none;
+  }
+  .hz-ny-burst {
+    opacity: 1;
   }
 }
 

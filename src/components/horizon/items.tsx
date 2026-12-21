@@ -98,10 +98,10 @@ export function ItemTile({
   owned: string[];
   onClick: () => void;
 }) {
-  const { isOwner, isAdmin } = useHorizon();
+  const { isOwner, isAdmin, roles } = useHorizon();
   useShopVersion();
   const info = id ? itemInfo(kind, id) : { rarity: "Free" as const, price: 0 };
-  const usable = !id || canUseItem(kind, id, { isOwner, isAdmin, owned });
+  const usable = !id || canUseItem(kind, id, { isOwner, isAdmin, isTrueOwner: roles.isTrueOwner, owned });
   return (
     <button
       onClick={onClick}

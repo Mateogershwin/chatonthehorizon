@@ -14,7 +14,7 @@ import { ItemPreview, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/h
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
 import { useShopVersion } from "@/lib/horizon/shop-rows";
-import { catalog, collectionOf, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
+import { canSeeItem, catalog, collectionOf, isDropReleased, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 import { PlusBadgeIcon, plusTierFor, SHOP_BADGES, shopBadgeOnSale, type ShopBadgeShelf } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { GiftGlomesDialog, glomeGiftAmount } from "@/components/horizon/gift-glomes";
@@ -98,11 +98,12 @@ function ShopPage() {
           {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
 
             <>
+              <NewYearShelf kind={tab} onBuy={buy} onGift={(item, label, price) => setGift({ item, label, price })} />
               <ChristmasShelf kind={tab} onBuy={buy} />
               <p className="mb-4 text-sm text-muted-foreground">Premium {KIND_LABEL[tab].toLowerCase()}s. Free ones live in Settings.</p>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
                 {catalog(tab)
-                  .filter((it) => { const i = itemInfo(tab, it.id); return i.price > 0 && !i.hidden && !isLimited(tab, it.id); })
+                  .filter((it) => { const i = itemInfo(tab, it.id); return i.price > 0 && !i.hidden && !isLimited(tab, it.id) && collectionOf(tab, it.id) !== "ny"; })
                   .map((it) => {
                     const info = itemInfo(tab, it.id);
                     const has = isOwner || owned.data?.includes(itemKey(tab, it.id));
@@ -164,6 +165,97 @@ function ShopPage() {
       </MainPanel>
       <GiftDialog gift={gift} onClose={() => setGift(null)} />
     </>
+  );
+}
+
+/**
+ * The New Year collection. Until the owner presses Release in Admin, only the owner can see this
+ * shelf (co-owners, dev mode and admins can't). After that it's on sale to everyone.
+ */
+function NewYearShelf({
+  kind,
+  onBuy,
+  onGift,
+}: {
+  kind: ItemKind;
+  onBuy: (kind: ItemKind, id: string) => void;
+  onGift: (item: string, label: string, price: number) => void;
+}) {
+  const { uid, me, isOwner, roles } = useHorizon();
+  const owned = useOwnedItems(uid);
+  const equip = useEquip();
+  useShopVersion();
+  const released = isDropReleased("newyear");
+  const items = catalog(kind).filter((it) => collectionOf(kind, it.id) === "ny" && canSeeItem(kind, it.id, roles));
+  if (!items.length) return null;
+  return (
+    <section className="hz-ny-shelf mb-6 rounded-2xl border border-[#ffd36e]/40 p-4 text-white">
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="font-display text-lg font-extrabold">🎆 New Year collection</h2>
+        {released ? (
+          <span className="rounded-full bg-[#ffd36e] px-2 py-0.5 text-[10px] font-extrabold tracking-widest text-[#15131c]">NEW</span>
+        ) : (
+          <span className="rounded-full border border-badge-owner/60 bg-[#15131c] px-2 py-0.5 text-[10px] font-extrabold tracking-widest text-badge-owner">
+            👑 ONLY YOU CAN SEE THIS
+          </span>
+        )}
+        <span className="text-sm text-white/70">
+          {released
+            ? "Ring in 2027 with fireworks, confetti and a stroke of midnight."
+            : "Not released yet. Nobody else can see or buy these. Release them from Admin when you're ready."}
+        </span>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+        {items.map((it) => {
+          const info = itemInfo(kind, it.id);
+          const has = isOwner || owned.data?.includes(itemKey(kind, it.id));
+          const equipped = me[KIND_COLUMN[kind]] === it.id;
+          return (
+            <div key={it.id} className="flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-black/30 p-4 text-center">
+              <span className={cn("text-[10px] font-extrabold tracking-widest", RARITY_CLASS[info.rarity])}>{info.rarity.toUpperCase()}</span>
+              <div className="flex min-h-[72px] w-full items-center justify-center">
+                <ItemPreview kind={kind} id={it.id} user={me} />
+              </div>
+              <b className="text-sm">{it.name}</b>
+              <span className="flex items-center gap-1 text-sm font-bold text-sun">
+                {isOwner ? (
+                  <>
+                    <s className="text-white/50">
+                      <GlomeIcon /> {info.price}
+                    </s>{" "}
+                    FREE
+                  </>
+                ) : (
+                  <>
+                    <GlomeIcon /> {info.price}
+                  </>
+                )}
+              </span>
+              <div className="flex gap-1.5">
+                {equipped ? (
+                  <Button size="sm" variant="panel" onClick={() => equip(kind, null)}>
+                    Unequip
+                  </Button>
+                ) : has ? (
+                  <Button size="sm" onClick={() => equip(kind, it.id)}>
+                    Equip
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="sun" disabled={info.hidden} onClick={() => onBuy(kind, it.id)}>
+                    {info.hidden ? "Off sale" : "Buy"}
+                  </Button>
+                )}
+                {released && !info.hidden && (
+                  <Button size="sm" variant="panel" title="Gift to a friend" onClick={() => onGift(itemKey(kind, it.id), it.name, info.price)}>
+                    <Gift />
+                  </Button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
