@@ -106,3 +106,8 @@ and makes `!glomes` show the owner's real balance instead of ∞. Safe to run mo
 
 `bot_tutorial_video.sql` turns on the "How to Make a Bot & Join a Server" Watch & earn video (id `v7`, 150 Glomes once per account).
 Until it runs, the Earn page shows that video as "Soon".
+
+`scheduled_messages.sql` adds scheduled messages (the clock button next to Send, in text channels, DMs and groups).
+It also asks Supabase's pg_cron to send due messages every minute. If pg_cron is off, it says so in a notice and
+messages still send while their author has Horizon open. Until it runs, the clock button says it's almost ready.
+Safe to run more than once.

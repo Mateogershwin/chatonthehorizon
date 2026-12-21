@@ -9,6 +9,7 @@ import { useThemeSync } from "./theme-picker";
 import { loadCommunityCosmetics } from "@/lib/community-cosmetics";
 import { loadShopRows, useShopVersion } from "@/lib/horizon/shop-rows";
 import { useMentionPings } from "./mention-pings";
+import { useScheduledSender } from "@/lib/horizon/scheduled";
 import type { RoleFlags } from "@/lib/roles";
 import { keepPushInSync } from "@/lib/pwa";
 import { livePresence } from "@/lib/horizon/presence";
@@ -54,6 +55,8 @@ export function HorizonProvider({ uid, email, children }: { uid: string; email: 
   const location = useLocation();
   useLiveLists(uid);
   useMentionPings(uid, profile.data?.username ?? "", profile.data?.presence === "dnd");
+  // Sends my scheduled messages when they are due, in case the database timer is off.
+  useScheduledSender(uid);
   // Keep this device's push notifications pointed at whoever is signed in, with muted
   // servers up to date (after the mention settings above have loaded).
   useEffect(() => keepPushInSync(), [uid]);

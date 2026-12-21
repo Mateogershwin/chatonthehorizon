@@ -16,6 +16,7 @@ import { GIF_TYPE, isGifNotAllowedYet, isGiphyLink, type GifResult } from "@/lib
 import { STICKER_TYPE, type Sticker } from "@/lib/horizon/stickers";
 import { attachmentLabel } from "@/lib/horizon/message-preview";
 import { GifStickerPicker } from "./gif-sticker-picker";
+import { ScheduleButton, ScheduledBar } from "./scheduled-messages";
 import { CustomEmoji, EmojiPicker, useMyEmojiList } from "./emoji-picker";
 import { activeEmojiQuery, emojiIdsIn, emojisAsText, encodeEmojis, isEmojiOnly, matchEmojis, splitEmojis, useEmojisById, type ServerEmoji } from "@/lib/horizon/emojis";
 import { groupReactions, toggleReaction, useReactions, type ReactionGroup, type ReactionPick } from "@/lib/horizon/reactions";
@@ -297,6 +298,10 @@ export function ChatView({
     setFile(null);
     qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
   }
+
+  // Scheduled messages work in text channels, DMs and groups (not forum posts).
+  const scheduleTarget = target.kind === "post" ? null : { kind: target.kind, id: target.id };
+  const encodeForSend = (t: string) => encodeEmojis(t, myEmojis.emojis, serverId);
 
   function targetRow() {
     return target.kind === "channel" ? { channel_id: target.id }
@@ -730,6 +735,9 @@ export function ChatView({
             <button onClick={() => setReplyingTo(null)} aria-label="Cancel reply" title="Cancel reply" className="text-muted-foreground hover:text-destructive"><X className="h-4 w-4" /></button>
           </div>
         )}
+        {scheduleTarget && (
+          <ScheduledBar uid={uid} target={scheduleTarget} encode={encodeForSend} />
+        )}
         {file && (
           <div className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-panel px-3 py-2 text-sm">
             <FileText className="h-4 w-4 text-primary" />
@@ -839,6 +847,21 @@ export function ChatView({
             placeholder={placeholder}
             className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none placeholder:text-muted-foreground"
           />
+          {scheduleTarget && (
+            <ScheduleButton
+              uid={uid}
+              target={scheduleTarget}
+              text={() => encodeForSend(text.trim())}
+              hasFile={!!file}
+              disabled={sending}
+              onScheduled={() => {
+                notifyStopped();
+                setText("");
+                setMention(null);
+                setEmojiQuery(null);
+              }}
+            />
+          )}
           <button
             onClick={send}
             disabled={(!text.trim() && !file) || sending}
