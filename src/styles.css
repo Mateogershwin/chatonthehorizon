@@ -413,18 +413,19 @@
   border: 2.5px solid var(--panel);
   z-index: 5;
 }
-/* Status shapes, so they read without colour: idle moon, DND bar, offline ring. */
+/* Status shapes, so they read without colour: idle moon (no ring), DND bar, offline ring. */
 .hz-dot::after {
   content: "";
   position: absolute;
 }
+/* Idle is a bare crescent moon: no ring around it, the bite is cut out with a mask. */
+.hz-dot.bg-idle {
+  border-color: transparent;
+  -webkit-mask: radial-gradient(circle at 22% 22%, transparent 36%, #000 37%);
+  mask: radial-gradient(circle at 22% 22%, transparent 36%, #000 37%);
+}
 .hz-dot.bg-idle::after {
-  width: 62%;
-  height: 62%;
-  top: -8%;
-  left: -8%;
-  border-radius: 9999px;
-  background: var(--panel);
+  display: none;
 }
 .hz-dot.bg-dnd::after {
   left: 20%;

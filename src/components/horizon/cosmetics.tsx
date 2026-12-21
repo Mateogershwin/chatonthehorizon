@@ -1289,6 +1289,20 @@ export function MaterialLayers({ material }: { material?: string | null | undefi
 }
 
 // ---------- Profile card ----------
+/** Custom status shown as a speech bubble beside the profile picture. */
+export function StatusBubble({ text }: { text: string }) {
+  return (
+    <div className="relative mt-6 min-w-0 max-w-[calc(100%-6rem)]" title={text}>
+      <div className="hz-status-bubble rounded-2xl border border-border/60 bg-card/95 px-3 py-2 text-sm shadow-lg backdrop-blur-sm">
+        <p className="line-clamp-3 break-words">{text}</p>
+      </div>
+      {/* Thought-bubble tail pointing back at the avatar */}
+      <i aria-hidden className="absolute -left-1.5 bottom-1 h-2.5 w-2.5 rounded-full border border-border/60 bg-card/95" />
+      <i aria-hidden className="absolute -left-3.5 bottom-0 h-1.5 w-1.5 rounded-full border border-border/60 bg-card/95" />
+    </div>
+  );
+}
+
 export function ProfileCard({
   user,
   status,
@@ -1312,8 +1326,11 @@ export function ProfileCard({
             style={user.banner_url ? { backgroundImage: `url(${user.banner_url})` } : undefined}
           />
           <div className="relative px-4 pb-4">
-            <div className="hz-pop -mt-11 inline-block rounded-full border-[5px] border-card bg-card">
-              <Avatar user={user} size={84} status={status} />
+            <div className="-mt-11 flex items-start gap-3">
+              <div className="hz-pop inline-block shrink-0 rounded-full border-[5px] border-card bg-card">
+                <Avatar user={user} size={84} status={status} />
+              </div>
+              {user.status && <StatusBubble text={user.status} />}
             </div>
             <h3 className="hz-card-name mt-2 flex flex-wrap items-center text-xl font-bold">
               <StyledName style={user.name_style}>{user.display_name}</StyledName>
@@ -1327,7 +1344,6 @@ export function ProfileCard({
             <div className="mt-3">
               <BadgeList user={user} />
             </div>
-            {user.status && <div className="mt-3 text-sm">{user.status}</div>}
             {user.bio && !compact && (
               <div className="mt-3 rounded-xl bg-sunk/80 p-3 text-sm whitespace-pre-wrap text-muted-foreground">{user.bio}</div>
             )}
