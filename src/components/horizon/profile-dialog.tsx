@@ -16,7 +16,8 @@ export function ProfileDialog() {
   const { profileId, openProfile } = useHorizon();
   return (
     <Dialog open={!!profileId} onOpenChange={(v) => !v && openProfile(null)}>
-      <DialogContent className="max-w-sm overflow-visible border-0 bg-transparent p-0 shadow-none [&>button]:right-3 [&>button]:top-3 [&>button]:z-20 [&>button]:rounded-full [&>button]:bg-background/70 [&>button]:p-1">
+      {/* Scrolls when the card is taller than the screen (phones). The padding leaves room for frame corners and glow. */}
+      <DialogContent className="max-h-[100dvh] max-w-[25.5rem] overflow-y-auto overscroll-contain border-0 bg-transparent px-3 py-4 shadow-none [&>button]:right-6 [&>button]:top-7 [&>button]:z-20 [&>button]:rounded-full [&>button]:bg-background/70 [&>button]:p-1">
         <DialogTitle className="sr-only">Profile</DialogTitle>
         {profileId && <ProfileBody id={profileId} />}
       </DialogContent>
