@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import { errMsg, PinsNotReadyError, requestJumpToMessage, setMessagePinned, usePinnedMessages, type MessageRow } from "@/lib/horizon/data";
 import { SERVER_BOTS } from "@/lib/server-settings";
+import { TRIVIA_BOT } from "@/lib/horizon/daily-trivia";
 import { customBotIdFromMessage, type CustomBot } from "@/lib/custom-bots";
 import { Avatar, StyledName } from "./cosmetics";
 import { attachmentLabel } from "@/lib/horizon/message-preview";
@@ -22,6 +23,7 @@ function botName(botId: string | null, customBots: CustomBot[]) {
     const b = customBots.find((x) => x.id === customId);
     return { name: b?.name ?? "Bot", emoji: b?.emoji ?? "🤖" };
   }
+  if (botId === TRIVIA_BOT.id) return { name: TRIVIA_BOT.name, emoji: TRIVIA_BOT.emoji };
   const b = SERVER_BOTS.find((x) => x.id === botId);
   return b ? { name: b.name, emoji: b.emoji } : { name: "Bot", emoji: "🤖" };
 }

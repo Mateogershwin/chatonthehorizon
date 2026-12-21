@@ -20,6 +20,8 @@ import { CustomEmoji, EmojiPicker, useMyEmojiList } from "./emoji-picker";
 import { activeEmojiQuery, emojiIdsIn, emojisAsText, encodeEmojis, isEmojiOnly, matchEmojis, splitEmojis, useEmojisById, type ServerEmoji } from "@/lib/horizon/emojis";
 import { groupReactions, toggleReaction, useReactions, type ReactionGroup, type ReactionPick } from "@/lib/horizon/reactions";
 import { PollCard, PollCreateDialog } from "./polls";
+import { TriviaCard } from "./daily-trivia";
+import { TRIVIA_BOT, TRIVIA_TYPE, useTriviaStates } from "@/lib/horizon/daily-trivia";
 import { createPoll, POLL_TYPE, usePolls, type PollDraft } from "@/lib/horizon/polls";
 import { onJumpRequest, peekJump, takeJump } from "@/lib/horizon/search";
 import { moderationErrorText } from "@/lib/horizon/moderation";
@@ -43,6 +45,7 @@ function botFor(botId: string | null, customBots: CustomBot[]): { name: string; 
     const custom = customBots.find((b) => b.id === customId);
     return custom ? { name: custom.name, emoji: custom.emoji } : { name: "Bot", emoji: "🤖" };
   }
+  if (botId === TRIVIA_BOT.id) return TRIVIA_BOT;
   return SERVER_BOTS.find((candidate) => candidate.id === botId);
 }
 
@@ -398,6 +401,8 @@ export function ChatView({
   for (const q of quoted.data ?? []) if (!byId.has(q.id)) byId.set(q.id, q);
   const polls = usePolls(list.filter((m) => m.attachment_type === POLL_TYPE).map((m) => m.id));
   const pollById = new Map((polls.data ?? []).map((p) => [p.message_id, p]));
+  const trivia = useTriviaStates(list.filter((m) => m.attachment_type === TRIVIA_TYPE && m.bot_id === TRIVIA_BOT.id).map((m) => m.id));
+  const triviaById = new Map((trivia.data ?? []).map((t) => [t.message_id, t]));
   const reactions = useReactions(list.map((m) => m.id));
   // Custom emojis used in messages or reactions here that aren't from your own servers.
   const knownEmojis = new Map(myEmojis.emojis.map((e) => [e.id, e]));
@@ -567,6 +572,8 @@ export function ChatView({
                   </div>
                 ) : isPoll ? (
                   <PollCard question={m.content} poll={pollById.get(m.id)} loading={polls.isLoading} uid={uid} />
+                ) : m.attachment_type === TRIVIA_TYPE && m.bot_id === TRIVIA_BOT.id ? (
+                  <TriviaCard question={m.content} state={triviaById.get(m.id)} loading={trivia.isLoading} />
                 ) : (
                   <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
                     <MessageText content={m.content} myUsername={me.username} lookup={byUsername} onOpen={openProfile} everyoneWorks={!m.bot_id && mayPingEveryone(m.author_id)} emojis={knownEmojis} />
@@ -970,6 +977,8 @@ function ReplyQuote({
     );
   const preview = parent.attachment_type === POLL_TYPE
     ? `📊 ${parent.content}`
+    : parent.attachment_type === TRIVIA_TYPE
+    ? `🧠 ${parent.content}`
     : emojisAsText(parent.content ?? "").trim() || (parent.attachment_url ? attachmentLabel(parent) : "");
   return (
     <button type="button" onClick={onJump} className={cn(shell, "w-full text-left hover:text-foreground")} title="Jump to message" aria-label={`Replying to ${name}: ${preview}`}>
