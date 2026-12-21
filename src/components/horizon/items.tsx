@@ -114,7 +114,7 @@ export function ItemTile({
         <ItemPreview kind={kind} id={id} user={user} />
       </div>
       <span className="font-semibold leading-tight">{name}</span>
-      {id && (info.price > 0 || info.rarity === "Admin") && (
+      {id && (info.price > 0 || info.rarity === "Admin" || info.rarity === "Mythic") && (
         <span className={cn("text-[10px] font-extrabold tracking-wider", RARITY_CLASS[info.rarity])}>
           {info.rarity.toUpperCase()}
         </span>

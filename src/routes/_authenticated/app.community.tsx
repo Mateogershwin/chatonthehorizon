@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Palette } from "lucide-react";
 import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
 import { CommunityPage } from "@/components/horizon/community";
 import { GlomeLeaderboard } from "@/components/horizon/glome-leaderboard";
 import { MinigamesPage } from "@/components/horizon/minigames";
+import { AuctionHouse } from "@/components/horizon/auctions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/app/community")({
@@ -24,6 +25,8 @@ export const Route = createFileRoute("/_authenticated/app/community")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>): { tab?: TabId } =>
+    TABS.some((t) => t.id === search["tab"]) ? { tab: search["tab"] as TabId } : {},
   component: CommunityRoute,
 });
 
@@ -31,10 +34,16 @@ const TABS = [
   { id: "creations", label: "Creations" },
   { id: "leaderboard", label: "Glome leaderboard" },
   { id: "minigames", label: "Minigames" },
+  { id: "auctions", label: "Auction House" },
 ] as const;
+type TabId = (typeof TABS)[number]["id"];
 
 function CommunityRoute() {
-  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("creations");
+  const search = Route.useSearch();
+  const [tab, setTab] = useState<TabId>(search.tab ?? "creations");
+  useEffect(() => {
+    if (search.tab) setTab(search.tab);
+  }, [search.tab]);
   return (
     <>
       <HomeSidebar />
@@ -63,6 +72,7 @@ function CommunityRoute() {
           {tab === "creations" && <CommunityPage />}
           {tab === "leaderboard" && <GlomeLeaderboard />}
           {tab === "minigames" && <MinigamesPage />}
+          {tab === "auctions" && <AuctionHouse />}
         </div>
       </MainPanel>
     </>
