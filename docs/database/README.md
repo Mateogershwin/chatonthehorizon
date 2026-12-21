@@ -103,3 +103,6 @@ Until it is run, the leaderboard says it's almost ready. Safe to run more than o
 
 `glomebot_owner.sql` makes GlomeBot's `!top` include the Horizon owner, ranked by their real Glomes (with a 👑),
 and makes `!glomes` show the owner's real balance instead of ∞. Safe to run more than once.
+
+`bot_tutorial_video.sql` turns on the "How to Make a Bot & Join a Server" Watch & earn video (id `v7`, 150 Glomes once per account).
+Until it runs, the Earn page shows that video as "Soon".
