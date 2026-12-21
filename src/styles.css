@@ -1453,3 +1453,106 @@
     animation: none;
   }
 }
+
+/* Gothic Depths theme: an original dark, ornate underground mood.
+   Ink-blue stone, pale lantern light, carved serif headings, thin silver frames
+   with a fine inner line on cards and dialogs, a soft vignette and slow drifting motes
+   of light. The motes ignore clicks and stop for people who ask for less motion. */
+[data-theme="gothic"] {
+  --font-display: "Cinzel", "Sora", Georgia, serif;
+  --hz-text: #dfe6f1;
+  --foreground: #dfe6f1;
+  --muted-foreground: #8d99ad;
+  --sunk: #080b12;
+  --panel: #0d121c;
+  --card: #111725;
+  --popover: #0e1320;
+  --secondary: #171f30;
+  --muted: #141b2a;
+  --accent: #1c2538;
+  --border: #2c3850;
+  --input: #2c3850;
+  --ring: #c8d4e6;
+
+  --gradient-primary: linear-gradient(180deg, #eef3fa, #b4c3d9);
+  --gradient-sun: linear-gradient(135deg, #f4f8ff, #9fc3e8);
+  --gradient-banner: linear-gradient(120deg, #0c1220, #1d2a42 55%, #0c1220);
+  --gradient-active: linear-gradient(90deg, rgb(200 212 230 / 0.16), transparent);
+  --gradient-app:
+    radial-gradient(900px 520px at 50% -18%, rgb(159 195 232 / 0.13), transparent),
+    radial-gradient(700px 400px at 100% 110%, rgb(159 195 232 / 0.06), transparent),
+    #0a0e16;
+  --gradient-dusk: radial-gradient(circle at 50% 35%, #1a2438, #070a10);
+  --shadow-sun: 0 0 14px rgb(200 220 245 / 0.35);
+}
+
+/* Carved, spaced-out headings. */
+[data-theme="gothic"] :where(h1, h2, h3, .font-display) {
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 12px rgb(200 220 245 / 0.18);
+}
+
+/* Ornate frames: a thin silver line with a fine second line just inside it. */
+[data-theme="gothic"] :where([role="dialog"], [role="menu"], [role="listbox"], [data-slot="card"], .bg-card, .bg-popover) {
+  border-color: #3a4864;
+  box-shadow:
+    inset 0 0 0 3px color-mix(in oklch, var(--card) 100%, transparent),
+    inset 0 0 0 4px rgb(200 212 230 / 0.12),
+    0 10px 40px rgb(0 0 0 / 0.55);
+}
+
+[data-theme="gothic"] ::selection {
+  background: #c8d4e6;
+  color: #0a0e16;
+}
+
+[data-theme="gothic"] input,
+[data-theme="gothic"] textarea {
+  caret-color: #c8d4e6;
+}
+[data-theme="gothic"] * {
+  scrollbar-color: #2c3850 #080b12;
+}
+
+/* Vignette plus slow-rising motes of pale light over everything; clicks pass through. */
+[data-theme="gothic"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgb(0 0 0 / 0.45) 100%);
+}
+[data-theme="gothic"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 -340px;
+  z-index: 2147483647;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image:
+    radial-gradient(2.5px 2.5px at 40px 60px, #cfe2ff, transparent),
+    radial-gradient(2px 2px at 150px 210px, #cfe2ff, transparent),
+    radial-gradient(3px 3px at 260px 120px, rgb(207 226 255 / 0.8), transparent),
+    radial-gradient(1.5px 1.5px at 90px 300px, #cfe2ff, transparent),
+    radial-gradient(2px 2px at 310px 20px, rgb(207 226 255 / 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 200px 330px, #cfe2ff, transparent);
+  background-size: 340px 340px;
+  filter: drop-shadow(0 0 3px #9fc3e8);
+  animation: hz-motes 40s linear infinite;
+}
+
+@keyframes hz-motes {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, -340px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="gothic"] body::after {
+    animation: none;
+  }
+}
