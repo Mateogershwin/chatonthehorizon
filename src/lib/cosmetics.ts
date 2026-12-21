@@ -22,9 +22,10 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   name: "Name style",
 };
 
-export type Collection = "xmas" | "hk" | "mn" | "mk" | "owner" | "admin" | "classic";
+export type Collection = "ny" | "xmas" | "hk" | "mn" | "mk" | "owner" | "admin" | "classic";
 export const COLLECTIONS: { id: Collection | "all"; name: string }[] = [
   { id: "all", name: "Everything" },
+  { id: "ny", name: "New Year" },
   { id: "xmas", name: "Christmas" },
   { id: "hk", name: "Hollow Knight" },
   { id: "mn", name: "Minions" },
@@ -128,6 +129,13 @@ export const DECORATIONS: Decoration[] = [
   { id: "xm_wreath", name: "Holly Wreath", ring: "repeating-conic-gradient(#0b5d1e 0 12deg,#2e9e4f 12deg 24deg)", anim: "" },
   { id: "xm_antlers", name: "Reindeer Antlers", ring: "conic-gradient(#6b3e1e,#c08a4a,#6b3e1e)", anim: "" },
   { id: "xm_star", name: "Tree-Top Star", ring: "conic-gradient(#0b5d1e,#ffd700,#0b5d1e,#ffd700,#0b5d1e)", anim: spin(6) },
+  // New Year (ids start with "ny_"): hidden from everyone but the owner until the owner releases them in Admin
+  { id: "ny_fireworks", name: "Midnight Fireworks", ring: "conic-gradient(#15131c,#ff5fa2,#15131c,#5fd4ff,#15131c,#ffd36e,#15131c)", anim: spin(4) },
+  { id: "ny_partyhat", name: "Countdown Party Hat", ring: "repeating-conic-gradient(#15131c 0 15deg,#ffd36e 15deg 30deg)", anim: spin(12) },
+  { id: "ny_clock", name: "Stroke of Midnight", ring: "conic-gradient(#2a2240,#ffd36e,#2a2240,#fff6c8,#2a2240)", anim: spin(8) },
+  { id: "ny_tiara", name: "2027 Tiara", ring: "conic-gradient(#c9d2e3,#ffd36e,#fff,#ffd36e,#c9d2e3)", anim: spin(6) },
+  { id: "ny_confetti", name: "Confetti Shower", ring: "conic-gradient(#ffd36e,#ff5fa2,#5fd4ff,#b48cff,#7dff9a,#ffd36e)", anim: spin(5) },
+  { id: "ny_sparkler", name: "Sparkler", ring: "conic-gradient(#15131c,#fff3a0,#ffb300,#15131c)", anim: pulse(1.2) },
   // Admin only (ids start with "ad_"): only Horizon admins can wear these
   { id: "ad_aegis", name: "Aegis Shield", ring: "conic-gradient(#b3122e,#c9d2e3,#ff4d4d,#c9d2e3,#b3122e)", anim: spin(5) },
   { id: "ad_radar", name: "Overwatch Radar", ring: "conic-gradient(#0f2a1e,#3dff9a,#0f2a1e,#9dffcb,#0f2a1e)", anim: spin(3.2) },
@@ -342,6 +350,11 @@ set("mat", ["xm_giftwrap"], "Legendary", 2500);
 set("name", ["xm_candycane"], "Rare", 400);
 set("name", ["xm_frosty"], "Epic", 800);
 set("name", ["xm_tinsel"], "Legendary", 1400);
+// New Year collection: must have matching shop_items rows (docs/database/new_year_decorations.sql).
+// Nobody but the owner sees or buys these until the owner presses Release in Admin.
+set("deco", ["ny_confetti", "ny_sparkler"], "Rare", 500);
+set("deco", ["ny_partyhat", "ny_tiara"], "Epic", 900);
+set("deco", ["ny_fireworks", "ny_clock"], "Legendary", 1500);
 set("mat", ["glass"], "Rare", 800);
 set("mat", ["obsidian"], "Epic", 1500);
 set("mat", ["holo"], "Legendary", 2500);
@@ -358,6 +371,7 @@ export const isLimited = (kind: ItemKind, id: string) => id.startsWith("xm_") &&
 export const limitedOnSale = (now: number = Date.now()) => now < XMAS_ENDS.getTime();
 
 export const itemKey = (kind: ItemKind, id: string) => `${kind}:${id}`;
+
 
 /** A shop_items row as admins set it. Loaded at startup and used over the built-in prices above. */
 export interface ShopRow {
@@ -386,6 +400,28 @@ export const getShopVersion = () => shopVersion;
 /** The live row for an item, if the database has one. */
 export const shopRow = (kind: ItemKind, id: string) => shopRows.get(itemKey(kind, id));
 
+/** Item collections the owner releases by hand from Admin. Until then only the owner sees them. */
+export const DROPS = [{ id: "newyear", prefix: "ny_", name: "New Year" }] as const;
+export type DropId = (typeof DROPS)[number]["id"];
+let released = new Set<string>();
+/** Replaces the list of released drops (from the shop_releases table). */
+export function setReleasedDrops(ids: string[]) {
+  released = new Set(ids);
+  shopVersion++;
+  shopListeners.forEach((l) => l());
+}
+export const isDropReleased = (drop: DropId) => released.has(drop);
+/** The drop an item belongs to, if it's part of one. */
+export const dropOf = (id: string) => DROPS.find((d) => id.startsWith(d.prefix));
+/** True while an item is waiting for the owner to release it. */
+export const isUnreleased = (_kind: ItemKind, id: string) => {
+  const d = dropOf(id);
+  return !!d && !released.has(d.id);
+};
+/** Whether this person should see the item at all. Unreleased drops are for the true owner only (not co-owners or dev mode). */
+export const canSeeItem = (kind: ItemKind, id: string, opts: { isTrueOwner?: boolean }) =>
+  !!opts.isTrueOwner || !isUnreleased(kind, id);
+
 /** Admin-only avatar decorations: never sold, only admins (and owner-powered users) can wear them. */
 export const isAdminOnly = (kind: ItemKind, id: string) => kind === "deco" && id.startsWith("ad_");
 
@@ -412,6 +448,7 @@ export const isPremium = (kind: ItemKind, id: string) => {
 export function collectionOf(kind: ItemKind, id: string): Collection {
   if (isAdminOnly(kind, id)) return "admin";
   if (itemInfo(kind, id).exclusive) return "owner";
+  if (id.startsWith("ny_")) return "ny";
   if (id.startsWith("xm_")) return "xmas";
   if (id.startsWith("hk_")) return "hk";
   if (id.startsWith("mn_")) return "mn";
@@ -423,8 +460,9 @@ export function collectionOf(kind: ItemKind, id: string): Collection {
 export function canUseItem(
   kind: ItemKind,
   id: string,
-  opts: { isOwner: boolean; isAdmin?: boolean; owned: Iterable<string> },
+  opts: { isOwner: boolean; isAdmin?: boolean; isTrueOwner?: boolean; owned: Iterable<string> },
 ): boolean {
+  if (isUnreleased(kind, id)) return !!opts.isTrueOwner;
   if (opts.isOwner) return true;
   if (isAdminOnly(kind, id)) return !!opts.isAdmin;
   const info = itemInfo(kind, id);

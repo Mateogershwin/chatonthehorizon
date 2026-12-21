@@ -19,6 +19,7 @@ import {
   catalog,
   isAdminOnly,
   ITEM_KINDS,
+  canSeeItem,
   itemInfo,
   itemKey,
   KIND_LABEL,
@@ -52,9 +53,10 @@ function rpcError(e: { code?: string; message?: string }) {
 const cleanName = (s: string) => s.trim().replace(/^@/, "").toLowerCase();
 
 /** Items worth managing: anything sold, exclusive, or already in the shop table. */
-function premiumItems(kind: ItemKind) {
+/** Unreleased drops stay out of these tools for everyone but the true owner. */
+function premiumItems(kind: ItemKind, isTrueOwner: boolean) {
   return catalog(kind).filter((it) => {
-    if (isAdminOnly(kind, it.id)) return false;
+    if (isAdminOnly(kind, it.id) || !canSeeItem(kind, it.id, { isTrueOwner })) return false;
     const i = itemInfo(kind, it.id);
     return i.price > 0 || i.exclusive || !!shopRow(kind, it.id);
   });
@@ -81,7 +83,7 @@ function KindTabs({ kind, onChange }: { kind: ItemKind; onChange: (k: ItemKind) 
 
 // ---------- Give / take away / reset ----------
 function MemberItems() {
-  const { me } = useHorizon();
+  const { me, roles } = useHorizon();
   const qc = useQueryClient();
   useShopVersion();
   const [name, setName] = useState("");
@@ -116,7 +118,7 @@ function MemberItems() {
 
   const u = target.data;
   const ownedSet = new Set(owned.data ?? []);
-  const items = premiumItems(kind);
+  const items = premiumItems(kind, roles.isTrueOwner);
 
   function refresh() {
     qc.invalidateQueries({ queryKey: ["admin-deco-owned", lookup] });
@@ -286,7 +288,7 @@ function draftFor(kind: ItemKind, id: string): Draft {
 }
 
 function ShopEditor() {
-  const { me, isOwner } = useHorizon();
+  const { me, isOwner, roles } = useHorizon();
   const version = useShopVersion();
   const [kind, setKind] = useState<ItemKind>("deco");
   const [show, setShow] = useState<"shop" | "free" | "all">("shop");
@@ -298,14 +300,14 @@ function ShopEditor() {
     void version;
     const term = q.trim().toLowerCase();
     return catalog(kind).filter((it) => {
-      if (isAdminOnly(kind, it.id)) return false;
+      if (isAdminOnly(kind, it.id) || !canSeeItem(kind, it.id, roles)) return false;
       const i = itemInfo(kind, it.id);
       const inShop = i.price > 0 || i.exclusive;
       if (show === "shop" && !inShop) return false;
       if (show === "free" && inShop) return false;
       return !term || it.name.toLowerCase().includes(term) || it.id.includes(term);
     });
-  }, [kind, show, q, version]);
+  }, [kind, show, q, version, roles]);
 
   async function save(id: string, d: Draft) {
     const key = itemKey(kind, id);

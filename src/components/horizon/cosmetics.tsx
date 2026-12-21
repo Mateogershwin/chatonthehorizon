@@ -342,6 +342,180 @@ function TreeTopStar() {
   );
 }
 
+// ---------- New Year collection (original designs, owner releases it from Admin) ----------
+const NY_GOLD = "#ffd36e";
+const NY_COLOURS = ["#ffd36e", "#ff5fa2", "#5fd4ff", "#b48cff", "#7dff9a", "#ff8a3d"];
+
+/** One firework: a ring of rays that bursts out and fades, then pops again. */
+function burst(x: number, y: number, r: number, col: string, delay: number, k: string) {
+  const rays = Array.from({ length: 10 }, (_, i) => {
+    const a = (i / 10) * Math.PI * 2;
+    const p = (d: number) => `${(x + d * Math.cos(a)).toFixed(1)} ${(y + d * Math.sin(a)).toFixed(1)}`;
+    return `M${p(r * 0.35)} L${p(r)}`;
+  }).join(" ");
+  return (
+    <g key={k} className="hz-ny-burst" style={{ animationDelay: `${delay}s`, color: col }}>
+      <path d={rays} stroke={col} strokeWidth="1.8" strokeLinecap="round" />
+      {Array.from({ length: 10 }, (_, i) => {
+        const a = ((i + 0.5) / 10) * Math.PI * 2;
+        return <circle key={i} cx={x + r * 0.8 * Math.cos(a)} cy={y + r * 0.8 * Math.sin(a)} r="1.1" fill="#fff" />;
+      })}
+      <circle cx={x} cy={y} r="1.8" fill="#fff" />
+    </g>
+  );
+}
+
+/** Midnight Fireworks: bursts popping in turn around the top of the avatar (kept off the status dot). */
+function MidnightFireworks() {
+  return (
+    <Art k="ny-fireworks" z={0}>
+      {burst(-6, 10, 15, "#ff5fa2", 0, "a")}
+      {burst(50, -14, 17, NY_GOLD, 0.7, "b")}
+      {burst(106, 12, 15, "#5fd4ff", 1.4, "c")}
+      {burst(-10, 64, 12, "#b48cff", 2.1, "d")}
+      {burst(22, -12, 10, "#7dff9a", 1.05, "e")}
+      {burst(80, -10, 11, "#ff8a3d", 1.75, "f")}
+    </Art>
+  );
+}
+
+/** Countdown Party Hat: a black-and-gold striped cone with a tinsel pom-pom, tipped to one side. */
+function PartyHat() {
+  return (
+    <Art k="ny-hat" className="hz-art-bob">
+      <defs>
+        <pattern id="hzp-ny-hat" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+          <rect width="10" height="10" fill="#15131c" />
+          <rect width="4" height="10" fill={NY_GOLD} />
+        </pattern>
+      </defs>
+      <g transform="rotate(-14 50 10)">
+        <path d="M30 12 L50 -34 L70 12 Z" fill="url(#hzp-ny-hat)" stroke="#7a5200" strokeWidth="1.6" strokeLinejoin="round" />
+        <path d="M27 12 Q50 20 73 12" fill="none" stroke="#fff6c8" strokeWidth="4" strokeLinecap="round" />
+        <path d="M27 12 Q50 20 73 12" fill="none" stroke={NY_GOLD} strokeWidth="1.4" strokeDasharray="1.5 2.5" strokeLinecap="round" />
+        <g className="hz-art-glow">
+          {Array.from({ length: 9 }, (_, i) => {
+            const a = (i / 9) * Math.PI * 2;
+            return (
+              <path
+                key={i}
+                d={`M50 -34 L${(50 + 7 * Math.cos(a)).toFixed(1)} ${(-34 + 7 * Math.sin(a)).toFixed(1)}`}
+                stroke={i % 2 ? "#fff6c8" : NY_GOLD}
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            );
+          })}
+        </g>
+      </g>
+    </Art>
+  );
+}
+
+/** Stroke of Midnight: a gold clock-face ring with both hands meeting at twelve. */
+function MidnightClock() {
+  return (
+    <Art k="ny-clock" z={0}>
+      <circle cx="50" cy="50" r="58" fill="none" stroke="#2a2240" strokeWidth="9" />
+      <circle cx="50" cy="50" r="62.5" fill="none" stroke={NY_GOLD} strokeWidth="1.6" />
+      <circle cx="50" cy="50" r="53.5" fill="none" stroke={NY_GOLD} strokeWidth="1" strokeOpacity=".6" />
+      {Array.from({ length: 60 }, (_, i) => {
+        const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+        const big = i % 5 === 0;
+        const p = (d: number) => `${(50 + d * Math.cos(a)).toFixed(1)} ${(50 + d * Math.sin(a)).toFixed(1)}`;
+        return <path key={i} d={`M${p(big ? 54.5 : 56.5)} L${p(61)}`} stroke={big ? "#fff6c8" : NY_GOLD} strokeWidth={big ? 1.8 : 0.7} strokeOpacity={big ? 1 : 0.7} />;
+      })}
+      <g className="hz-ny-tick">
+        <circle cx="50" cy="-8" r="3.4" fill="#fff6c8" className="hz-art-glow" />
+      </g>
+      <g className="hz-art-bob">
+        <rect x="35" y="-27" width="30" height="13" rx="6.5" fill="#15131c" stroke={NY_GOLD} strokeWidth="1.4" />
+        <text x="50" y="-17.4" textAnchor="middle" fontSize="9" fontWeight="800" fill={NY_GOLD} fontFamily="ui-monospace, monospace">
+          00:00
+        </text>
+      </g>
+    </Art>
+  );
+}
+
+/** 2027 Tiara: a glittering band with big gold numbers standing up above the head. */
+function YearTiara() {
+  const digits = ["2", "0", "2", "7"];
+  return (
+    <Art k="ny-tiara" className="hz-art-bob">
+      <path d="M16 12 Q50 -6 84 12" fill="none" stroke="#c9d2e3" strokeWidth="3.4" strokeLinecap="round" />
+      <path d="M16 12 Q50 -6 84 12" fill="none" stroke="#fff" strokeWidth="1" strokeDasharray="1 3" strokeLinecap="round" />
+      {digits.map((d, i) => {
+        const x = 23 + i * 18;
+        const y = i === 0 || i === 3 ? 6 : 1;
+        return (
+          <g key={i} transform={`rotate(${(i - 1.5) * 7} ${x} ${y - 7})`}>
+            <text
+              x={x}
+              y={y}
+              textAnchor="middle"
+              fontSize="19"
+              fontWeight="900"
+              fill={NY_GOLD}
+              stroke="#7a5200"
+              strokeWidth="1.1"
+              paintOrder="stroke"
+              className="hz-art-glow"
+              fontFamily="system-ui, sans-serif"
+            >
+              {d}
+            </text>
+          </g>
+        );
+      })}
+      {[18, 50, 82].map((x, i) => (
+        <path key={x} d={`M${x} ${i === 1 ? -28 : -12} l1.6 3.4 3.4 1.6 -3.4 1.6 -1.6 3.4 -1.6 -3.4 -3.4 -1.6 3.4 -1.6 Z`} fill="#fff" className="hz-ny-twinkle" style={{ animationDelay: `${i * 0.5}s` }} />
+      ))}
+    </Art>
+  );
+}
+
+/** Confetti Shower: little paper squares and ribbons tumbling down in front of the avatar's edge. */
+function ConfettiShower() {
+  return (
+    <Art k="ny-confetti">
+      {Array.from({ length: 18 }, (_, i) => {
+        const x = -14 + seeded(i * 13 + 5) * 128;
+        const col = NY_COLOURS[i % NY_COLOURS.length];
+        const ribbon = i % 3 === 0;
+        return (
+          <g key={i} className="hz-ny-fall" style={{ animationDelay: `${(-seeded(i * 7 + 1) * 3.2).toFixed(2)}s`, animationDuration: `${(2.4 + seeded(i * 3 + 2) * 1.6).toFixed(2)}s` }}>
+            {ribbon ? (
+              <path d={`M${x.toFixed(1)} -20 q2 3 0 6 q-2 3 0 6`} fill="none" stroke={col} strokeWidth="1.6" strokeLinecap="round" className="hz-ny-spin" />
+            ) : (
+              <rect x={x} y={-20} width="4" height="2.6" fill={col} className="hz-ny-spin" />
+            )}
+          </g>
+        );
+      })}
+    </Art>
+  );
+}
+
+/** Sparkler: a lit sparkler held up at the top left, throwing off flickering sparks. */
+function Sparkler() {
+  const sparks = Array.from({ length: 14 }, (_, i) => {
+    const a = (i / 14) * Math.PI * 2;
+    const d = 8 + seeded(i + 40) * 10;
+    return `M${(4 + 2 * Math.cos(a)).toFixed(1)} ${(-6 + 2 * Math.sin(a)).toFixed(1)} L${(4 + d * Math.cos(a)).toFixed(1)} ${(-6 + d * Math.sin(a)).toFixed(1)}`;
+  }).join(" ");
+  return (
+    <Art k="ny-sparkler">
+      <path d="M4 -6 L22 26" stroke="#8a8f99" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M16 15 L24 30" stroke="#5a4636" strokeWidth="3" strokeLinecap="round" />
+      <g className="hz-ny-sparks">
+        <path d={sparks} stroke="#fff3a0" strokeWidth="1.1" strokeLinecap="round" />
+        <circle cx="4" cy="-6" r="4.2" fill="#fff" className="hz-art-glow" />
+      </g>
+    </Art>
+  );
+}
+
 // ---------- Gothic bug-kingdom art (original designs) ----------
 const INK = "#15131c";
 const PALE = "#ece8dc";
@@ -917,6 +1091,12 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   xm_wreath: () => <HollyWreath key="xw" />,
   xm_antlers: (s) => [<ReindeerAntlers key="xa" />, orb(5, ["#ffd700", "#fff"], 7, s * 0.12, false, 58)],
   xm_star: (s) => [<TreeTopStar key="xt" />, orb(8, ["#ffd700", "#fff6c8", "#ff3b3b", "#3bff6b"], 6, s * 0.13, false, 56)],
+  ny_fireworks: () => <MidnightFireworks key="nf" />,
+  ny_partyhat: (s) => [<PartyHat key="nh" />, orb(6, ["#ffd36e", "#ff5fa2", "#5fd4ff"], 7, s * 0.12, false, 56)],
+  ny_clock: () => <MidnightClock key="nc" />,
+  ny_tiara: (s) => [<YearTiara key="nt" />, orb(6, ["#ffd36e", "#fff6c8"], 8, s * 0.12, true, 56)],
+  ny_confetti: () => <ConfettiShower key="ncf" />,
+  ny_sparkler: () => <Sparkler key="ns" />,
   crown: (s) => [<Crown key="oc" owner />, orb(8, ["#ffd700", "#fff6c8", "#ff8a00"], 6, s * 0.13, false, 56)],
   halo: (s) => [
     <Art key="halo" k="halo" className="hz-art-bob">
