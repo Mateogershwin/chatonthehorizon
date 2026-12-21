@@ -1,11 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SunLogo } from "@/components/horizon/cosmetics";
+import { RecoveryCodeCard } from "@/components/horizon/recovery-code-card";
+import { createRecoveryCode, resetPasswordWithRecoveryCode } from "@/lib/recovery-code";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -32,6 +34,8 @@ export const Route = createFileRoute("/auth")({
 type Mode = "signin" | "signup" | "forgot";
 // How a new account signs up: a username alone, or a real email plus a username.
 type SignupWith = "username" | "email";
+// How a forgotten password gets reset: the recovery code from sign-up, or an email link.
+type ForgotWith = "code" | "email";
 
 // Accounts are username + password. Supabase auth still needs an email-shaped
 // login id, so usernames map to a private placeholder address that is never mailed.
@@ -82,20 +86,39 @@ function AuthPage() {
   const [signupWith, setSignupWith] = useState<SignupWith>("username");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [forgotWith, setForgotWith] = useState<ForgotWith>("code");
+  const [codeInput, setCodeInput] = useState("");
+  // A recovery code to show once before going into the app.
+  const [newCode, setNewCode] = useState<string | null>(null);
+  // While true, signing in doesn't jump straight into the app (the code is shown first).
+  const holdRedirect = useRef(false);
+
+  const goNext = () =>
+    invite
+      ? navigate({ to: "/$invite", params: { invite }, replace: true })
+      : navigate({ to: "/app", replace: true });
 
   useEffect(() => {
-    const goNext = () =>
-      invite
-        ? navigate({ to: "/$invite", params: { invite }, replace: true })
-        : navigate({ to: "/app", replace: true });
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) goNext();
+      if (data.session && !holdRedirect.current) goNext();
     });
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN" && session) goNext();
+      if (event === "SIGNED_IN" && session && !holdRedirect.current) goNext();
     });
     return () => data.subscription.unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate, invite]);
+
+  // Signed in to a username account: make its recovery code and show it, or carry on
+  // into the app if recovery codes aren't set up in the database yet.
+  async function showNewRecoveryCode() {
+    const code = await createRecoveryCode();
+    if (code) setNewCode(code);
+    else {
+      holdRedirect.current = false;
+      goNext();
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -134,6 +157,8 @@ function AuthPage() {
         }
         usedPlaceholder = signupWith === "username";
         const loginEmail = usedPlaceholder ? usernameToEmail(clean) : realEmail;
+        // Username accounts get a recovery code, shown before going into the app.
+        holdRedirect.current = usedPlaceholder;
         // First choice: the server makes the account, so Supabase never has to send an
         // email (no "Confirm email" problems, no email rate limit).
         const res = await fetch("/api/signup", {
@@ -154,6 +179,7 @@ function AuthPage() {
         if (res?.ok && result?.ok) {
           const { error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
           if (error) throw error;
+          if (usedPlaceholder) await showNewRecoveryCode();
           return;
         }
         if (result?.error) throw new Error(result.error);
@@ -167,6 +193,7 @@ function AuthPage() {
           },
         });
         if (error) throw error;
+        if (data.session && usedPlaceholder) await showNewRecoveryCode();
         if (!data.session) {
           if (usedPlaceholder) {
             throw new Error(
@@ -177,6 +204,22 @@ function AuthPage() {
             `Almost done! We sent a link to ${realEmail}. Open it to finish making your account.`,
           );
         }
+      } else if (forgotWith === "code") {
+        await resetPasswordWithRecoveryCode(username, codeInput, password);
+        // The old code is used up: sign in and hand out a fresh one.
+        holdRedirect.current = true;
+        const { error } = await supabase.auth.signInWithPassword({
+          email: loginToEmail(username),
+          password,
+        });
+        if (error) {
+          holdRedirect.current = false;
+          setMode("signin");
+          setNotice("Password changed. Sign in with your new password.");
+          return;
+        }
+        toast.success("Password changed");
+        await showNewRecoveryCode();
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/reset-password`,
@@ -185,6 +228,7 @@ function AuthPage() {
         setNotice("If that email has an account, a reset link is on its way.");
       }
     } catch (err) {
+      holdRedirect.current = false;
       toast.error(friendlyAuthError(err, usedPlaceholder));
     } finally {
       setBusy(false);
@@ -198,154 +242,224 @@ function AuthPage() {
           <SunLogo className="h-9 w-9" />
           <span className="font-display text-2xl font-extrabold text-sun-glow">Horizon</span>
         </Link>
-        <h1 className="text-2xl font-bold">
-          {mode === "signin"
-            ? "Welcome back"
-            : mode === "signup"
-              ? "Create your account"
-              : "Reset your password"}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {mode === "signin"
-            ? "Your friends are waiting."
-            : mode === "signup"
-              ? "Grab your username before someone else does."
-              : "Only for accounts that signed up with an email."}
-        </p>
+        {newCode ? (
+          <RecoveryCodeCard
+            code={newCode}
+            username={username.trim().toLowerCase().replace(/^@/, "")}
+            doneLabel="Go to Horizon"
+            onDone={() => {
+              holdRedirect.current = false;
+              setNewCode(null);
+              goNext();
+            }}
+          />
+        ) : (
+          <>
+            <h1 className="text-2xl font-bold">
+              {mode === "signin"
+                ? "Welcome back"
+                : mode === "signup"
+                  ? "Create your account"
+                  : "Reset your password"}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {mode === "signin"
+                ? "Your friends are waiting."
+                : mode === "signup"
+                  ? "Grab your username before someone else does."
+                  : forgotWith === "code"
+                    ? "Use the recovery code you saved when you made your account."
+                    : "For accounts that signed up with an email."}
+            </p>
 
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          {mode === "forgot" ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-              />
-            </div>
-          ) : (
-            <>
-              {mode === "signup" && (
+            <form onSubmit={submit} className="mt-6 space-y-4">
+              {mode === "forgot" && (
                 <div
                   className="grid grid-cols-2 gap-1 rounded-xl bg-sunk p-1 text-sm"
                   role="tablist"
-                  aria-label="Sign up with"
+                  aria-label="Reset with"
                 >
-                  {(["username", "email"] as const).map((w) => (
+                  {(["code", "email"] as const).map((w) => (
                     <button
                       key={w}
                       type="button"
                       role="tab"
-                      aria-selected={signupWith === w}
-                      onClick={() => setSignupWith(w)}
-                      className={`rounded-lg px-3 py-1.5 font-semibold transition ${signupWith === w ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                      aria-selected={forgotWith === w}
+                      onClick={() => setForgotWith(w)}
+                      className={`rounded-lg px-3 py-1.5 font-semibold transition ${forgotWith === w ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
                     >
-                      {w === "username" ? "Username" : "Email"}
+                      {w === "code" ? "Recovery code" : "Email"}
                     </button>
                   ))}
                 </div>
               )}
-              {mode === "signup" && signupWith === "email" && (
+              {mode === "forgot" && forgotWith === "code" ? (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="recover-username">Username</Label>
+                    <Input
+                      id="recover-username"
+                      required
+                      autoComplete="username"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="sunrise_chaser"
+                      maxLength={33}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="recovery-code">Recovery code</Label>
+                    <Input
+                      id="recovery-code"
+                      required
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={codeInput}
+                      onChange={(e) => setCodeInput(e.target.value)}
+                      placeholder="ABCD-EFGH-JKMN-PQRS"
+                      className="font-mono uppercase"
+                      maxLength={40}
+                    />
+                  </div>
+                </>
+              ) : mode === "forgot" ? (
                 <div className="space-y-1.5">
-                  <Label htmlFor="signup-email">Email</Label>
+                  <Label htmlFor="email">Email</Label>
                   <Input
-                    id="signup-email"
+                    id="email"
                     type="email"
                     required
-                    autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
                   />
                 </div>
+              ) : (
+                <>
+                  {mode === "signup" && (
+                    <div
+                      className="grid grid-cols-2 gap-1 rounded-xl bg-sunk p-1 text-sm"
+                      role="tablist"
+                      aria-label="Sign up with"
+                    >
+                      {(["username", "email"] as const).map((w) => (
+                        <button
+                          key={w}
+                          type="button"
+                          role="tab"
+                          aria-selected={signupWith === w}
+                          onClick={() => setSignupWith(w)}
+                          className={`rounded-lg px-3 py-1.5 font-semibold transition ${signupWith === w ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                        >
+                          {w === "username" ? "Username" : "Email"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {mode === "signup" && signupWith === "email" && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="signup-email">Email</Label>
+                      <Input
+                        id="signup-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@example.com"
+                      />
+                    </div>
+                  )}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="username">
+                      {mode === "signin" ? "Username or email" : "Choose a username"}
+                    </Label>
+                    <Input
+                      id="username"
+                      required
+                      autoComplete="username"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="sunrise_chaser"
+                      maxLength={mode === "signin" ? 254 : 32}
+                    />
+                    {mode === "signup" && (
+                      <p className="text-xs text-muted-foreground">
+                        {signupWith === "username"
+                          ? "No email needed. You'll sign in with this username and get a recovery code to keep safe."
+                          : "You can sign in with your email or this username, and reset your password by email."}
+                      </p>
+                    )}
+                  </div>
+                </>
               )}
-              <div className="space-y-1.5">
-                <Label htmlFor="username">
-                  {mode === "signin" ? "Username or email" : "Choose a username"}
-                </Label>
-                <Input
-                  id="username"
-                  required
-                  autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="sunrise_chaser"
-                  maxLength={mode === "signin" ? 254 : 32}
-                />
-                {mode === "signup" && (
-                  <p className="text-xs text-muted-foreground">
-                    {signupWith === "username"
-                      ? "No email needed. You'll sign in with this username."
-                      : "You can sign in with your email or this username, and reset your password by email."}
-                  </p>
-                )}
-              </div>
-            </>
-          )}
-          {mode !== "forgot" && (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
-                {mode === "signin" && (
-                  <button
-                    type="button"
-                    className="text-xs text-primary hover:underline"
-                    onClick={() => setMode("forgot")}
-                  >
-                    Forgot password?
-                  </button>
-                )}
-              </div>
-              <Input
-                id="password"
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-          )}
-          {notice && (
-            <div className="rounded-xl border border-sun/40 bg-sunk p-3 text-sm">{notice}</div>
-          )}
-          <Button type="submit" className="w-full" size="lg" disabled={busy}>
-            {busy
-              ? "Please wait…"
-              : mode === "signin"
-                ? "Sign in"
-                : mode === "signup"
-                  ? "Create account"
-                  : "Send reset link"}
-          </Button>
-        </form>
+              {(mode !== "forgot" || forgotWith === "code") && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="password">
+                      {mode === "forgot" ? "New password" : "Password"}
+                    </Label>
+                    {mode === "signin" && (
+                      <button
+                        type="button"
+                        className="text-xs text-primary hover:underline"
+                        onClick={() => setMode("forgot")}
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <Input
+                    id="password"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+              )}
+              {notice && (
+                <div className="rounded-xl border border-sun/40 bg-sunk p-3 text-sm">{notice}</div>
+              )}
+              <Button type="submit" className="w-full" size="lg" disabled={busy}>
+                {busy
+                  ? "Please wait…"
+                  : mode === "signin"
+                    ? "Sign in"
+                    : mode === "signup"
+                      ? "Create account"
+                      : forgotWith === "code"
+                        ? "Set new password"
+                        : "Send reset link"}
+              </Button>
+            </form>
 
-        <div className="mt-5 text-center text-sm text-muted-foreground">
-          {mode === "signin" ? (
-            <>
-              New to Horizon?{" "}
-              <button
-                className="font-semibold text-primary hover:underline"
-                onClick={() => setMode("signup")}
-              >
-                Create an account
-              </button>
-            </>
-          ) : (
-            <>
-              Already have an account?{" "}
-              <button
-                className="font-semibold text-primary hover:underline"
-                onClick={() => setMode("signin")}
-              >
-                Sign in
-              </button>
-            </>
-          )}
-        </div>
+            <div className="mt-5 text-center text-sm text-muted-foreground">
+              {mode === "signin" ? (
+                <>
+                  New to Horizon?{" "}
+                  <button
+                    className="font-semibold text-primary hover:underline"
+                    onClick={() => setMode("signup")}
+                  >
+                    Create an account
+                  </button>
+                </>
+              ) : (
+                <>
+                  Already have an account?{" "}
+                  <button
+                    className="font-semibold text-primary hover:underline"
+                    onClick={() => setMode("signin")}
+                  >
+                    Sign in
+                  </button>
+                </>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

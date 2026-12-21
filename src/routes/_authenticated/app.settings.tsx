@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bell, BellOff, Download, ImagePlus, LogOut, Settings } from "lucide-react";
+import { Bell, BellOff, Download, ImagePlus, KeyRound, LogOut, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,8 @@ import { BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { ThemePicker } from "@/components/horizon/theme-picker";
 import { AvatarCropDialog } from "@/components/horizon/avatar-crop-dialog";
+import { RecoveryCodeCard } from "@/components/horizon/recovery-code-card";
+import { createRecoveryCode, myRecoveryCodeDate } from "@/lib/recovery-code";
 import { enableDesktopMentionNotifications } from "@/components/horizon/mention-pings";
 import {
   disablePush,
@@ -354,12 +356,70 @@ function AccountTab() {
         <div className="text-xs font-bold tracking-wider text-muted-foreground">ACCOUNT</div>
         <div className="mt-1 font-medium">{email ? (email.endsWith("@users.horizon.app") ? "Username account" : "Signed in") : "Guest — no account needed"}</div>
       </div>
+      {email?.endsWith("@users.horizon.app") && <RecoveryCodeSection />}
       <InstallApp />
       <PushNotifications />
       <MentionNotifications />
       <Button variant="destructive" onClick={signOut}>
         <LogOut /> Sign out
       </Button>
+    </div>
+  );
+}
+
+// Username accounts have no email, so their recovery code is the way back in.
+// Older accounts made before recovery codes can make one here, and anyone can
+// replace a code they've lost (the old one stops working).
+function RecoveryCodeSection() {
+  const { me } = useHorizon();
+  const [made, setMade] = useState<string | null | "missing" | undefined>(undefined);
+  const [code, setCode] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    myRecoveryCodeDate().then((d) => live && setMade(d));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  if (made === "missing") return null;
+
+  async function makeNew() {
+    if (made && !window.confirm("Make a new recovery code? Your old code will stop working.")) return;
+    setBusy(true);
+    const c = await createRecoveryCode();
+    setBusy(false);
+    if (!c) {
+      toast.error("Couldn't make a recovery code. Please try again.");
+      return;
+    }
+    setCode(c);
+    setMade(new Date().toISOString());
+  }
+
+  return (
+    <div className="rounded-2xl bg-sunk p-4">
+      <div className="text-xs font-bold tracking-wider text-muted-foreground">RECOVERY CODE</div>
+      {code ? (
+        <div className="mt-3">
+          <RecoveryCodeCard code={code} username={me.username} doneLabel="Done" onDone={() => setCode(null)} />
+        </div>
+      ) : (
+        <>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {made === undefined
+              ? "Checking…"
+              : made
+                ? `You have a recovery code (made ${new Date(made).toLocaleDateString()}). If you've lost it, make a new one.`
+                : "You don't have a recovery code yet. Without one, a forgotten password means a lost account."}
+          </p>
+          <Button className="mt-3" variant={made ? "secondary" : "default"} disabled={busy || made === undefined} onClick={makeNew}>
+            <KeyRound /> {made ? "Make a new code" : "Get a recovery code"}
+          </Button>
+        </>
+      )}
     </div>
   );
 }
