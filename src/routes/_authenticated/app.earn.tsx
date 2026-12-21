@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Coins, Flame, Play } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,12 +9,12 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
-import { GlomeIcon, ProfileCard, SunLogo } from "@/components/horizon/cosmetics";
+import { GlomeIcon, SunLogo } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
 import { EarnBadges } from "@/components/horizon/badge-submissions";
 import { errMsg, useClaims, useWallet } from "@/lib/horizon/data";
 import { DAILY_REWARD } from "@/lib/cosmetics";
-import { makeDemoProfiles, todayUtc } from "@/lib/horizon/spotlight";
+import { VideoSceneView } from "@/components/horizon/video-scenes";
 import {
   Achievements,
   DailyExtras,
@@ -133,8 +133,9 @@ const VIDEOS = [
       "Welcome to Horizon: chat your way.",
       "Servers, friends and group chats.",
       "Make your profile yours.",
-      "Join the community today!",
+      "Pick a theme and make it home.",
     ],
+    sc: ["logo", "chat", "profile", "themes"],
   },
   {
     id: "v2",
@@ -147,6 +148,7 @@ const VIDEOS = [
       "Premium decorations, effects and nameplates.",
       "Upgrade and stand out!",
     ],
+    sc: ["plus", "plates", "decos", "profile"],
   },
   {
     id: "v3",
@@ -159,6 +161,7 @@ const VIDEOS = [
       "Wear a server tag.",
       "Show off your style!",
     ],
+    sc: ["profile", "decos", "tags", "profile"],
   },
   {
     id: "v4",
@@ -166,11 +169,12 @@ const VIDEOS = [
     r: 60,
     s: 8,
     c: [
-      "Check in every day.",
-      "Keep your streak going for bigger bonuses.",
-      "Spin, quest and unlock achievements.",
+      "Check in every day for a growing streak bonus.",
+      "Spin the wheel every day.",
+      "Play minigames for even more.",
       "Spend them in the Glome Shop!",
     ],
+    sc: ["checkin", "spin", "games", "shop"],
   },
   {
     id: "v5",
@@ -183,18 +187,20 @@ const VIDEOS = [
       "Invite GlomeBot: try !glomes and !tip.",
       "Grow your community!",
     ],
+    sc: ["servers", "channels", "bot", "invite"],
   },
   {
     id: "v6",
     t: "Staying Safe on Horizon",
     r: 100,
-    s: 14,
+    s: 18,
     c: [
-      "Never share your password.",
-      "Only add friends you trust.",
-      "Report anything that feels wrong.",
-      "Be kind, and have fun!",
+      "Uh oh, someone is being mean in chat.",
+      "Don't argue back. Report it to a trusted mod.",
+      "Trusted mods like James and Cookieknight check every report.",
+      "Rule breakers get banned. Be kind, and have fun!",
     ],
+    sc: ["mean", "reporting", "review", "ban"],
   },
 ] as const;
 
@@ -376,12 +382,7 @@ function EarnPage() {
           <section className="max-w-3xl space-y-2">
             <h3 className="font-bold">Watch & earn</h3>
             {VIDEOS.map((v) => (
-              <Row
-                key={v.id}
-                title={v.t}
-                sub={`Video · ${v.s} seconds · new profiles every day`}
-                reward={v.r}
-              >
+              <Row key={v.id} title={v.t} sub={`Video · ${v.s} seconds`} reward={v.r}>
                 <Button
                   onClick={() => setVideo(v)}
                   disabled={done(v.id) || !live(v.id)}
@@ -521,48 +522,30 @@ function VideoDialog({
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video?.id]);
-  // Each video shows off made-up example profiles (never real members), one per caption, with a new line-up every day.
-  const featured = useMemo(
-    () => (video ? makeDemoProfiles(`${todayUtc()}:${video.id}`, video.c.length) : []),
-    [video],
-  );
   if (!video) return null;
   const step = Math.min(video.c.length - 1, Math.floor((t / video.s) * video.c.length));
   const caption = video.c[step];
   const finished = t >= video.s;
-  const person = featured.length ? featured[step % featured.length] : null;
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[100dvh] overflow-y-auto rounded-3xl border-border bg-panel [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <DialogHeader>
           <DialogTitle>{video.t}</DialogTitle>
         </DialogHeader>
-        {person ? (
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-dusk p-4">
-            <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white/80">
-              <SunLogo className="h-5 w-5" /> Profile spotlight · {step + 1}/{video.c.length}
-            </div>
-            <div
-              key={person.id}
-              className="pointer-events-none mx-auto max-w-[22rem] animate-in fade-in zoom-in-95 duration-500"
-            >
-              <ProfileCard user={person} compact />
-            </div>
-            <div
-              key={caption}
-              className="mt-4 text-center text-lg font-bold text-white drop-shadow animate-in fade-in slide-in-from-bottom-2 duration-500"
-            >
-              {caption}
-            </div>
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-dusk p-4 text-white">
+          <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white/70">
+            <SunLogo className="h-5 w-5" /> {video.t} · {step + 1}/{video.c.length}
           </div>
-        ) : (
-          <div className="grid h-52 place-items-center rounded-2xl bg-gradient-dusk p-5 text-center">
-            <div>
-              <SunLogo className="mx-auto h-16 w-16" />
-              <div className="mt-3 text-lg font-bold">{caption}</div>
-            </div>
+          <div key={step} className="min-h-44">
+            <VideoSceneView scene={video.sc[step]!} seed={video.id} step={step} />
           </div>
-        )}
+          <div
+            key={caption}
+            className="mt-4 text-center text-lg font-bold drop-shadow animate-in fade-in slide-in-from-bottom-2 duration-500"
+          >
+            {caption}
+          </div>
+        </div>
         <Progress value={Math.min(100, (t / video.s) * 100)} />
         <p className="text-sm text-muted-foreground">
           {finished
