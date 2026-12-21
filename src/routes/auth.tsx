@@ -55,6 +55,9 @@ function friendlyAuthError(err: unknown, usedPlaceholder: boolean): string {
     code === "email_address_invalid" ||
     code === "email_address_not_authorized" ||
     /is invalid|not authorized|sending confirmation/i.test(msg);
+  if (code === "over_email_send_rate_limit" || /rate limit/i.test(msg)) {
+    return "Sign-ups are busy right now. Please try again in a little while.";
+  }
   if (mailProblem && usedPlaceholder) {
     return 'Username sign-ups are switched off right now. The site owner needs to turn off "Confirm email" in Supabase.';
   }
@@ -130,8 +133,33 @@ function AuthPage() {
           throw new Error("That doesn't look like an email address");
         }
         usedPlaceholder = signupWith === "username";
+        const loginEmail = usedPlaceholder ? usernameToEmail(clean) : realEmail;
+        // First choice: the server makes the account, so Supabase never has to send an
+        // email (no "Confirm email" problems, no email rate limit).
+        const res = await fetch("/api/signup", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            username: clean,
+            password,
+            email: usedPlaceholder ? "" : realEmail,
+            display_name: username.trim(),
+          }),
+        }).catch(() => null);
+        const result = (await res?.json().catch(() => null)) as {
+          ok?: boolean;
+          ready?: boolean;
+          error?: string;
+        } | null;
+        if (res?.ok && result?.ok) {
+          const { error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
+          if (error) throw error;
+          return;
+        }
+        if (result?.error) throw new Error(result.error);
+        // Server sign-up isn't set up (no service key): use the normal Supabase sign-up.
         const { data, error } = await supabase.auth.signUp({
-          email: usedPlaceholder ? usernameToEmail(clean) : realEmail,
+          email: loginEmail,
           password,
           options: {
             emailRedirectTo: `${window.location.origin}/app`,

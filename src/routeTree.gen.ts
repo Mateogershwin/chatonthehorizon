@@ -16,6 +16,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/app'
 import { Route as ApiPushRouteImport } from './routes/api.push'
+import { Route as ApiSignupRouteImport } from './routes/api.signup'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
 import { Route as AuthenticatedAppAdminRouteImport } from './routes/_authenticated/app.admin'
 import { Route as AuthenticatedAppCommunityRouteImport } from './routes/_authenticated/app.community'
@@ -60,6 +61,11 @@ const AuthenticatedAppRoute = AuthenticatedAppRouteImport.update({
 const ApiPushRoute = ApiPushRouteImport.update({
   id: '/api/push',
   path: '/api/push',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSignupRoute = ApiSignupRouteImport.update({
+  id: '/api/signup',
+  path: '/api/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAppIndexRoute = AuthenticatedAppIndexRouteImport.update({
@@ -132,6 +138,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/app': typeof AuthenticatedAppRouteWithChildren
   '/api/push': typeof ApiPushRoute
+  '/api/signup': typeof ApiSignupRoute
   '/app/admin': typeof AuthenticatedAppAdminRoute
   '/app/community': typeof AuthenticatedAppCommunityRoute
   '/app/discover': typeof AuthenticatedAppDiscoverRoute
@@ -150,6 +157,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/push': typeof ApiPushRoute
+  '/api/signup': typeof ApiSignupRoute
   '/app/admin': typeof AuthenticatedAppAdminRoute
   '/app/community': typeof AuthenticatedAppCommunityRoute
   '/app/discover': typeof AuthenticatedAppDiscoverRoute
@@ -170,6 +178,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/app': typeof AuthenticatedAppRouteWithChildren
   '/api/push': typeof ApiPushRoute
+  '/api/signup': typeof ApiSignupRoute
   '/_authenticated/app/admin': typeof AuthenticatedAppAdminRoute
   '/_authenticated/app/community': typeof AuthenticatedAppCommunityRoute
   '/_authenticated/app/discover': typeof AuthenticatedAppDiscoverRoute
@@ -191,6 +200,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/app'
     | '/api/push'
+    | '/api/signup'
     | '/app/admin'
     | '/app/community'
     | '/app/discover'
@@ -209,6 +219,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/api/push'
+    | '/api/signup'
     | '/app/admin'
     | '/app/community'
     | '/app/discover'
@@ -228,6 +239,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_authenticated/app'
     | '/api/push'
+    | '/api/signup'
     | '/_authenticated/app/admin'
     | '/_authenticated/app/community'
     | '/_authenticated/app/discover'
@@ -248,6 +260,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ApiPushRoute: typeof ApiPushRoute
+  ApiSignupRoute: typeof ApiSignupRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -299,6 +312,13 @@ declare module '@tanstack/react-router' {
       path: '/api/push'
       fullPath: '/api/push'
       preLoaderRoute: typeof ApiPushRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/signup': {
+      id: '/api/signup'
+      path: '/api/signup'
+      fullPath: '/api/signup'
+      preLoaderRoute: typeof ApiSignupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/app/': {
@@ -445,6 +465,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ApiPushRoute: ApiPushRoute,
+  ApiSignupRoute: ApiSignupRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
