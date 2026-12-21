@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BarChart3, CornerUpLeft, FileText, Flag, Paperclip, Pencil, Pin, PinOff, Reply, SendHorizonal, SmilePlus, Trash2, X } from "lucide-react";
+import { BarChart3, CornerUpLeft, Gift, FileText, Flag, Paperclip, Pencil, Pin, PinOff, Reply, SendHorizonal, SmilePlus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,8 @@ import { CustomEmoji, EmojiPicker, useMyEmojiList } from "./emoji-picker";
 import { activeEmojiQuery, emojiIdsIn, emojisAsText, encodeEmojis, isEmojiOnly, matchEmojis, splitEmojis, useEmojisById, type ServerEmoji } from "@/lib/horizon/emojis";
 import { groupReactions, toggleReaction, useReactions, type ReactionGroup, type ReactionPick } from "@/lib/horizon/reactions";
 import { PollCard, PollCreateDialog } from "./polls";
+import { GiveawayCard, GiveawayCreateDialog } from "./giveaways";
+import { GIVEAWAY_BOT, GIVEAWAY_TYPE, startGiveaway, useGiveawayStates, type GiveawayDraft } from "@/lib/horizon/giveaways";
 import { TriviaCard } from "./daily-trivia";
 import { TRIVIA_BOT, TRIVIA_TYPE, useTriviaStates } from "@/lib/horizon/daily-trivia";
 import { createPoll, POLL_TYPE, usePolls, type PollDraft } from "@/lib/horizon/polls";
@@ -48,6 +50,7 @@ function botFor(botId: string | null, customBots: CustomBot[]): { name: string; 
     return custom ? { name: custom.name, emoji: custom.emoji } : { name: "Bot", emoji: "🤖" };
   }
   if (botId === TRIVIA_BOT.id) return TRIVIA_BOT;
+  if (botId === GIVEAWAY_BOT.id) return GIVEAWAY_BOT;
   return SERVER_BOTS.find((candidate) => candidate.id === botId);
 }
 
@@ -99,6 +102,7 @@ export function ChatView({
   const [actionsFor, setActionsFor] = useState<MessageActions | null>(null);
   const longPress = useLongPress();
   const [pollOpen, setPollOpen] = useState(false);
+  const [giveawayOpen, setGiveawayOpen] = useState(false);
   const [emojiQuery, setEmojiQuery] = useState<{ query: string; start: number } | null>(null);
   const [emojiIndex, setEmojiIndex] = useState(0);
   const myEmojis = useMyEmojiList();
@@ -377,6 +381,21 @@ export function ChatView({
     qc.invalidateQueries({ queryKey: ["polls"] });
   }
 
+  /** Starts a Glome code giveaway in this server channel. Throws (after telling the person) if it couldn't start. */
+  async function postGiveaway(draft: GiveawayDraft) {
+    if (target.kind !== "channel") return;
+    stickToBottom.current = true;
+    try {
+      await startGiveaway(target.id, draft);
+    } catch (e) {
+      toast.error(moderationErrorText(e) ?? errMsg(e));
+      throw e;
+    }
+    toast.success("Giveaway started! 🎁");
+    qc.invalidateQueries({ queryKey: ["messages", target.kind, target.id] });
+    qc.invalidateQueries({ queryKey: ["giveaways"] });
+  }
+
   async function remove(m: MessageRow) {
     const { error } = await supabase.from("messages").delete().eq("id", m.id);
     if (error) { toast.error(errMsg(error)); return; }
@@ -420,6 +439,8 @@ export function ChatView({
   const pollById = new Map((polls.data ?? []).map((p) => [p.message_id, p]));
   const trivia = useTriviaStates(list.filter((m) => m.attachment_type === TRIVIA_TYPE && m.bot_id === TRIVIA_BOT.id).map((m) => m.id));
   const triviaById = new Map((trivia.data ?? []).map((t) => [t.message_id, t]));
+  const giveaways = useGiveawayStates(list.filter((m) => m.attachment_type === GIVEAWAY_TYPE && m.bot_id === GIVEAWAY_BOT.id).map((m) => m.id));
+  const giveawayById = new Map((giveaways.data ?? []).map((g) => [g.message_id, g]));
   const reactions = useReactions(list.map((m) => m.id));
   // Custom emojis used in messages or reactions here that aren't from your own servers.
   const knownEmojis = new Map(myEmojis.emojis.map((e) => [e.id, e]));
@@ -591,6 +612,8 @@ export function ChatView({
                   <PollCard question={m.content} poll={pollById.get(m.id)} loading={polls.isLoading} uid={uid} />
                 ) : m.attachment_type === TRIVIA_TYPE && m.bot_id === TRIVIA_BOT.id ? (
                   <TriviaCard question={m.content} state={triviaById.get(m.id)} loading={trivia.isLoading} />
+                ) : m.attachment_type === GIVEAWAY_TYPE && m.bot_id === GIVEAWAY_BOT.id ? (
+                  <GiveawayCard title={m.content} state={giveawayById.get(m.id)} loading={giveaways.isLoading} uid={uid} />
                 ) : (
                   <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
                     <MessageText content={m.content} myUsername={me.username} lookup={byUsername} onOpen={openProfile} everyoneWorks={!m.bot_id && mayPingEveryone(m.author_id)} emojis={knownEmojis} />
@@ -794,6 +817,16 @@ export function ChatView({
           >
             <BarChart3 className="h-4 w-4" />
           </button>
+          {target.kind === "channel" && (
+            <button
+              onClick={() => setGiveawayOpen(true)}
+              className="grid h-10 w-10 flex-none place-items-center rounded-xl text-muted-foreground transition hover:bg-accent hover:text-foreground"
+              aria-label="Start a Glome giveaway"
+              title="Start a Glome giveaway"
+            >
+              <Gift className="h-4 w-4" />
+            </button>
+          )}
           <GifStickerPicker onPickGif={sendGif} onPickSticker={sendSticker} serverId={serverId} disabled={sending} />
           <EmojiPicker onPick={insertEmoji} serverId={serverId} label="Emoji" />
           <textarea
@@ -892,6 +925,7 @@ export function ChatView({
         </div>
       </div>
       <PollCreateDialog open={pollOpen} onOpenChange={setPollOpen} onPost={postPoll} />
+      <GiveawayCreateDialog open={giveawayOpen} onOpenChange={setGiveawayOpen} onStart={postGiveaway} />
       <MessageActionsSheet actions={actionsFor} onClose={() => setActionsFor(null)} />
       <ReportDialog
         messageId={reporting?.id ?? null}
@@ -1014,6 +1048,8 @@ function ReplyQuote({
     ? `📊 ${parent.content}`
     : parent.attachment_type === TRIVIA_TYPE
     ? `🧠 ${parent.content}`
+    : parent.attachment_type === GIVEAWAY_TYPE
+    ? `🎁 ${parent.content}`
     : emojisAsText(parent.content ?? "").trim() || (parent.attachment_url ? attachmentLabel(parent) : "");
   return (
     <button type="button" onClick={onJump} className={cn(shell, "w-full text-left hover:text-foreground")} title="Jump to message" aria-label={`Replying to ${name}: ${preview}`}>
