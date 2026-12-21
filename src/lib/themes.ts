@@ -97,6 +97,12 @@ export const THEMES: ClientTheme[] = [
     colors: { bg: "#020a02", accent: "#33ff33", glow: "#33ff33" },
   },
   {
+    id: "gothic",
+    name: "Gothic Depths",
+    blurb: "Ink-blue caverns, pale lantern light and thin silver filigree.",
+    colors: { bg: "#0a0e16", accent: "#c8d4e6", glow: "#9fc3e8" },
+  },
+  {
     id: "christmas",
     name: "Christmas",
     blurb: "Pine green, berry red and gold, with falling snow.",

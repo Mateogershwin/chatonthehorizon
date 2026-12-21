@@ -106,6 +106,7 @@ export function ThemePicker({ uid }: { uid: string }) {
             key={t.id}
             retro={t.id === "retro"}
             christmas={t.id === "christmas"}
+            gothic={t.id === "gothic"}
             name={t.name}
             blurb={t.blurb}
             colors={t.colors}
@@ -181,6 +182,7 @@ export function ThemePicker({ uid }: { uid: string }) {
 function ThemeTile({
   retro = false,
   christmas = false,
+  gothic = false,
   name,
   blurb,
   colors,
@@ -191,6 +193,8 @@ function ThemeTile({
   retro?: boolean;
   /** Snowy preview with a candy-cane stripe for the Christmas theme. */
   christmas?: boolean;
+  /** Ink cavern preview with a thin silver frame for the Gothic Depths theme. */
+  gothic?: boolean;
   name: string;
   blurb: string;
   colors: ThemeColors;
@@ -213,11 +217,22 @@ function ThemeTile({
         style={{
           background: retro
             ? `repeating-linear-gradient(to bottom, #0000004d 0 1px, transparent 1px 3px), ${colors.bg}`
-            : christmas
-              ? `radial-gradient(2px 2px at 18% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 42% 62%, #fff, transparent), radial-gradient(2px 2px at 66% 22%, #fff, transparent), radial-gradient(1.5px 1.5px at 84% 70%, #fff, transparent), radial-gradient(1.5px 1.5px at 30% 82%, #fffc, transparent), radial-gradient(120px 70px at 100% 100%, ${colors.glow}40, transparent), ${colors.bg}`
-              : `radial-gradient(120px 70px at 20% 0%, ${colors.accent}55, transparent), radial-gradient(120px 70px at 100% 100%, ${colors.glow}40, transparent), ${colors.bg}`,
+            : gothic
+              ? `radial-gradient(1.5px 1.5px at 30% 40%, ${colors.glow}, transparent), radial-gradient(1.5px 1.5px at 62% 68%, ${colors.glow}cc, transparent), radial-gradient(1px 1px at 78% 30%, ${colors.glow}, transparent), radial-gradient(90px 60px at 50% 0%, ${colors.glow}30, transparent), radial-gradient(circle at 50% 50%, transparent 40%, #000a 100%), ${colors.bg}`
+              : christmas
+                ? `radial-gradient(2px 2px at 18% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 42% 62%, #fff, transparent), radial-gradient(2px 2px at 66% 22%, #fff, transparent), radial-gradient(1.5px 1.5px at 84% 70%, #fff, transparent), radial-gradient(1.5px 1.5px at 30% 82%, #fffc, transparent), radial-gradient(120px 70px at 100% 100%, ${colors.glow}40, transparent), ${colors.bg}`
+                : `radial-gradient(120px 70px at 20% 0%, ${colors.accent}55, transparent), radial-gradient(120px 70px at 100% 100%, ${colors.glow}40, transparent), ${colors.bg}`,
         }}
       >
+        {gothic && (
+          <span
+            className="pointer-events-none absolute inset-1.5 rounded-xl"
+            style={{
+              border: `1px solid ${colors.accent}55`,
+              boxShadow: `inset 0 0 0 3px ${colors.bg}, inset 0 0 0 4px ${colors.accent}26`,
+            }}
+          />
+        )}
         <span
           className="absolute bottom-2 left-2 h-3 w-14 rounded-full"
           style={{
@@ -232,9 +247,12 @@ function ThemeTile({
         />
         <span
           className="absolute left-2 top-2 text-[11px] font-bold"
-          style={{ color: retro ? colors.accent : textOn(colors.bg) }}
+          style={{
+            color: retro || gothic ? colors.accent : textOn(colors.bg),
+            fontFamily: gothic ? "'Cinzel', serif" : undefined,
+          }}
         >
-          {retro ? "C:\\>_" : christmas ? "🎄" : "Aa"}
+          {retro ? "C:\\>_" : christmas ? "🎄" : gothic ? "❦ Aa" : "Aa"}
         </span>
         {selected && (
           <span
