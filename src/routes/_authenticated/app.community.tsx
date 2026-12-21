@@ -4,6 +4,7 @@ import { Palette } from "lucide-react";
 import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
 import { CommunityPage } from "@/components/horizon/community";
 import { GlomeLeaderboard } from "@/components/horizon/glome-leaderboard";
+import { MinigamesPage } from "@/components/horizon/minigames";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/app/community")({
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/_authenticated/app/community")({
 const TABS = [
   { id: "creations", label: "Creations" },
   { id: "leaderboard", label: "Glome leaderboard" },
+  { id: "minigames", label: "Minigames" },
 ] as const;
 
 function CommunityRoute() {
@@ -40,7 +42,7 @@ function CommunityRoute() {
         <TopBar>
           <Palette className="h-5 w-5 text-sun" />
           <span className="font-display font-bold">Community</span>
-          <div className="ml-4 flex gap-1">
+          <div className="ml-4 flex gap-1 overflow-x-auto">
             {TABS.map((t) => (
               <button
                 key={t.id}
@@ -58,7 +60,9 @@ function CommunityRoute() {
           </div>
         </TopBar>
         <div className="flex-1 overflow-y-auto">
-          {tab === "creations" ? <CommunityPage /> : <GlomeLeaderboard />}
+          {tab === "creations" && <CommunityPage />}
+          {tab === "leaderboard" && <GlomeLeaderboard />}
+          {tab === "minigames" && <MinigamesPage />}
         </div>
       </MainPanel>
     </>
