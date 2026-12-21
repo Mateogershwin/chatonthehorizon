@@ -14,7 +14,7 @@ import { useHorizon } from "@/components/horizon/app-context";
 import { EarnBadges } from "@/components/horizon/badge-submissions";
 import { errMsg, useClaims, useWallet } from "@/lib/horizon/data";
 import { DAILY_REWARD } from "@/lib/cosmetics";
-import { pickSpotlight, todayUtc, useSpotlightPool } from "@/lib/horizon/spotlight";
+import { makeDemoProfiles, todayUtc } from "@/lib/horizon/spotlight";
 import {
   Achievements,
   DailyExtras,
@@ -442,14 +442,10 @@ function VideoDialog({
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video?.id]);
-  // Each video shows off a different line-up of real Horizon profiles, one per caption, and the line-up changes every day.
-  const pool = useSpotlightPool(!!video);
+  // Each video shows off made-up example profiles (never real members), one per caption, with a new line-up every day.
   const featured = useMemo(
-    () =>
-      video && pool.data
-        ? pickSpotlight(pool.data, `${todayUtc()}:${video.id}`, video.c.length)
-        : [],
-    [video, pool.data],
+    () => (video ? makeDemoProfiles(`${todayUtc()}:${video.id}`, video.c.length) : []),
+    [video],
   );
   if (!video) return null;
   const step = Math.min(video.c.length - 1, Math.floor((t / video.s) * video.c.length));
