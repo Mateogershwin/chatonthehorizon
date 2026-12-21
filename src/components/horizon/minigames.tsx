@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "sonner";
@@ -13,6 +13,7 @@ import {
   RotateCw,
   Archive,
   ChevronsDown,
+  Building2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -33,6 +34,9 @@ import {
 // The minigame rpcs come from docs/database/minigames.sql, which isn't in the generated types yet.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as unknown as SupabaseClient<any>;
+
+// Horizon City pulls in three.js, so it only loads when someone opens it.
+const CityGame = lazy(() => import("@/components/horizon/city-game"));
 
 export const GAMES: {
   id: GameId;
@@ -87,6 +91,7 @@ export function isMissingMinigames(e: unknown) {
 export function MinigamesPage() {
   const { uid } = useHorizon();
   const [playing, setPlaying] = useState<GameId | null>(null);
+  const [city, setCity] = useState(false);
   const stats = useQuery({
     queryKey: ["minigame-stats", uid],
     staleTime: 15_000,
@@ -98,6 +103,20 @@ export function MinigamesPage() {
   });
   const rewardsReady = !isMissingMinigames(stats.error);
   const statFor = (id: GameId) => stats.data?.find((s) => s.game === id);
+
+  if (city) {
+    return (
+      <Suspense
+        fallback={
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black text-white">
+            Loading Horizon City…
+          </div>
+        }
+      >
+        <CityGame onBack={() => setCity(false)} />
+      </Suspense>
+    );
+  }
 
   if (playing) {
     const game = GAMES.find((g) => g.id === playing)!;
@@ -129,6 +148,25 @@ export function MinigamesPage() {
           been run.
         </p>
       )}
+      <button
+        onClick={() => setCity(true)}
+        className="flex w-full flex-col gap-3 rounded-3xl border border-border bg-gradient-to-br from-sky-400/25 via-violet-500/20 to-orange-400/30 p-5 text-left transition hover:scale-[1.01] hover:border-sun/60 md:flex-row md:items-center"
+      >
+        <Building2 className="h-12 w-12 shrink-0 text-sun" />
+        <span className="flex-1">
+          <span className="flex items-center gap-2 font-display text-xl font-extrabold">
+            Horizon City{" "}
+            <span className="rounded-full bg-sun/25 px-2 py-0.5 text-xs">NEW · 3D</span>
+          </span>
+          <span className="mt-1 block text-sm text-muted-foreground">
+            Build your own city with roads, homes, shops, skyscrapers and parks, then walk its
+            streets in 3D as day turns to a Horizon sunset. Your city saves on this device.
+          </span>
+        </span>
+        <span className="inline-flex items-center justify-center gap-1 rounded-full bg-gradient-active px-6 py-2 text-sm font-bold">
+          <Play className="h-4 w-4" /> Build
+        </span>
+      </button>
       <div className="grid gap-3 md:grid-cols-3">
         {GAMES.map((g) => {
           const s = statFor(g.id);

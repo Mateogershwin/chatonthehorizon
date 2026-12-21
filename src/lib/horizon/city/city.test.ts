@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import {
+  GRID,
+  PIECE,
+  START_MONEY,
+  bulldoze,
+  cityStats,
+  faceRoad,
+  newCity,
+  parseCity,
+  payday,
+  place,
+  starterTown,
+  tileAt,
+} from "./city";
+
+const seeded =
+  (seed = 1) =>
+  () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+describe("Horizon City rules", () => {
+  it("charges for building and refunds half when bulldozed", () => {
+    const c = newCity();
+    expect(place(c, 2, 2, "house", 0).ok).toBe(true);
+    expect(c.money).toBe(START_MONEY - PIECE.house.cost);
+    expect(bulldoze(c, 2, 2)).toBe(PIECE.house.cost / 2);
+    expect(tileAt(c, 2, 2)).toBeNull();
+  });
+
+  it("refuses busy tiles, outside tiles, a second spire and things you can't afford", () => {
+    const c = newCity();
+    c.money = 100000;
+    place(c, 1, 1, "road", 0);
+    expect(place(c, 1, 1, "house", 0).ok).toBe(false);
+    expect(place(c, -1, 0, "road", 0).ok).toBe(false);
+    expect(place(c, GRID, 0, "road", 0).ok).toBe(false);
+    expect(place(c, 5, 5, "spire", 0).ok).toBe(true);
+    expect(place(c, 8, 8, "spire", 0).ok).toBe(false);
+    c.money = 5;
+    expect(place(c, 9, 9, "house", 0)).toEqual({
+      ok: false,
+      reason: expect.stringMatching(/more coins/),
+    });
+  });
+
+  it("only counts homes and jobs that touch a road", () => {
+    const c = newCity();
+    place(c, 3, 3, "house", 0);
+    expect(cityStats(c)).toMatchObject({ pop: 0, unconnected: 1 });
+    place(c, 3, 4, "road", 0);
+    expect(cityStats(c)).toMatchObject({ pop: 4, unconnected: 0 });
+  });
+
+  it("turns new buildings to face the road", () => {
+    const c = newCity();
+    place(c, 4, 4, "road", 0);
+    expect(faceRoad(c, 5, 4, 0)).toBe(3); // road is at -x
+    place(c, 5, 4, "shop", 0);
+    expect(tileAt(c, 5, 4)?.rot).toBe(3);
+  });
+
+  it("pays more when people have jobs and parks to enjoy", () => {
+    const c = newCity();
+    c.money = 100000;
+    for (let x = 0; x < 6; x++) place(c, x, 1, "road", 0);
+    place(c, 0, 0, "apartment", 0);
+    const homesOnly = cityStats(c).income;
+    place(c, 1, 0, "office", 0);
+    const withJobs = cityStats(c).income;
+    place(c, 3, 3, "fountain", 0);
+    const withFun = cityStats(c).income;
+    expect(withJobs).toBeGreaterThan(homesOnly);
+    expect(withFun).toBeGreaterThan(withJobs);
+    const before = c.money;
+    expect(payday(c)).toBe(withFun);
+    expect(c.money).toBe(before + withFun);
+    expect(c.days).toBe(1);
+  });
+
+  it("saves and loads, and ignores broken saves", () => {
+    const c = starterTown(seeded(3));
+    const back = parseCity(JSON.stringify(c));
+    expect(back).toEqual(c);
+    expect(parseCity(null)).toBeNull();
+    expect(parseCity("{nope")).toBeNull();
+    expect(parseCity(JSON.stringify({ v: 1, tiles: [] }))).toBeNull();
+    const bad = {
+      ...c,
+      money: -50,
+      tiles: c.tiles.map((t, i) => (i === 0 ? { kind: "castle" } : t)),
+    };
+    const fixed = parseCity(JSON.stringify(bad))!;
+    expect(fixed.money).toBe(0);
+    expect(fixed.tiles[0]).toBeNull();
+  });
+
+  it("starter town is a working little town", () => {
+    const c = starterTown(seeded(9));
+    const s = cityStats(c);
+    expect(s.pop).toBeGreaterThan(0);
+    expect(s.jobs).toBeGreaterThan(0);
+    expect(s.unconnected).toBe(0);
+    expect(s.income).toBeGreaterThan(0);
+  });
+});
