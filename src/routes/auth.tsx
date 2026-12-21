@@ -11,7 +11,10 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Sign in — Horizon" },
-      { name: "description", content: "Sign in or create your Horizon account to chat with friends and servers." },
+      {
+        name: "description",
+        content: "Sign in or create your Horizon account to chat with friends and servers.",
+      },
       { property: "og:title", content: "Sign in — Horizon" },
       { property: "og:description", content: "Sign in or create your Horizon account." },
       { property: "og:type", content: "website" },
@@ -27,6 +30,8 @@ export const Route = createFileRoute("/auth")({
 });
 
 type Mode = "signin" | "signup" | "forgot";
+// How a new account signs up: a username alone, or a real email plus a username.
+type SignupWith = "username" | "email";
 
 // Accounts are username + password. Supabase auth still needs an email-shaped
 // login id, so usernames map to a private placeholder address that is never mailed.
@@ -37,6 +42,32 @@ const loginToEmail = (login: string) => {
   const clean = login.trim().toLowerCase().replace(/^@/, "");
   return clean.includes("@") ? clean : usernameToEmail(clean);
 };
+const looksLikeEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+
+// Supabase only rejects the sign-up address when it tries to send a confirmation
+// email, which happens when "Confirm email" is on. Placeholder addresses can't get
+// mail, so explain the real fix instead of showing the raw error.
+function friendlyAuthError(err: unknown, usedPlaceholder: boolean): string {
+  const e = err as { code?: string; message?: string } | null;
+  const code = e?.code ?? "";
+  const msg = e?.message ?? "";
+  const mailProblem =
+    code === "email_address_invalid" ||
+    code === "email_address_not_authorized" ||
+    /is invalid|not authorized|sending confirmation/i.test(msg);
+  if (mailProblem && usedPlaceholder) {
+    return 'Username sign-ups are switched off right now. The site owner needs to turn off "Confirm email" in Supabase.';
+  }
+  if (mailProblem) {
+    return "We couldn't send a confirmation email to that address. Try signing up with a username instead.";
+  }
+  if (code === "user_already_exists" || /already registered/i.test(msg)) {
+    return usedPlaceholder
+      ? "That username is taken. Try another one."
+      : "That email already has an account. Sign in instead.";
+  }
+  return msg || "Something went wrong";
+}
 
 function AuthPage() {
   const navigate = useNavigate();
@@ -45,12 +76,15 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
+  const [signupWith, setSignupWith] = useState<SignupWith>("username");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const goNext = () =>
-      invite ? navigate({ to: "/$invite", params: { invite }, replace: true }) : navigate({ to: "/app", replace: true });
+      invite
+        ? navigate({ to: "/$invite", params: { invite }, replace: true })
+        : navigate({ to: "/app", replace: true });
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) goNext();
     });
@@ -64,25 +98,56 @@ function AuthPage() {
     e.preventDefault();
     setBusy(true);
     setNotice(null);
+    let usedPlaceholder = false;
     try {
       if (mode === "signin") {
-        const { error } = await supabase.auth.signInWithPassword({ email: loginToEmail(username), password });
-        if (error) throw error;
+        const login = loginToEmail(username);
+        const { error } = await supabase.auth.signInWithPassword({ email: login, password });
+        if (error) {
+          if (!/invalid login credentials/i.test(error.message) || username.includes("@"))
+            throw error;
+          // Not a username-only account: it may be an email account signing in with its
+          // username. The database gives back the email only if the password is right.
+          const { data: realEmail, error: lookupError } = await (
+            supabase.rpc as unknown as (
+              fn: string,
+              args: Record<string, string>,
+            ) => Promise<{ data: string | null; error: { message: string } | null }>
+          )("login_email_for_username", { _username: username, _password: password });
+          if (lookupError && /too many tries/i.test(lookupError.message))
+            throw new Error(lookupError.message);
+          if (!realEmail) throw new Error("Wrong username or password");
+          const retry = await supabase.auth.signInWithPassword({ email: realEmail, password });
+          if (retry.error) throw retry.error;
+        }
       } else if (mode === "signup") {
         const clean = username.trim().toLowerCase();
         if (!/^[a-z0-9_.]{2,32}$/.test(clean)) {
           throw new Error("Usernames use 2–32 lowercase letters, numbers, dots or underscores");
         }
+        const realEmail = email.trim().toLowerCase();
+        if (signupWith === "email" && !looksLikeEmail(realEmail)) {
+          throw new Error("That doesn't look like an email address");
+        }
+        usedPlaceholder = signupWith === "username";
         const { data, error } = await supabase.auth.signUp({
-          email: usernameToEmail(clean),
+          email: usedPlaceholder ? usernameToEmail(clean) : realEmail,
           password,
           options: {
+            emailRedirectTo: `${window.location.origin}/app`,
             data: { username: clean, display_name: username.trim() },
           },
         });
         if (error) throw error;
         if (!data.session) {
-          throw new Error("Sign-up needs email confirmation turned off in the auth settings.");
+          if (usedPlaceholder) {
+            throw new Error(
+              'Username sign-ups are switched off right now. The site owner needs to turn off "Confirm email" in Supabase.',
+            );
+          }
+          setNotice(
+            `Almost done! We sent a link to ${realEmail}. Open it to finish making your account.`,
+          );
         }
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -92,7 +157,7 @@ function AuthPage() {
         setNotice("If that email has an account, a reset link is on its way.");
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Something went wrong");
+      toast.error(friendlyAuthError(err, usedPlaceholder));
     } finally {
       setBusy(false);
     }
@@ -106,48 +171,127 @@ function AuthPage() {
           <span className="font-display text-2xl font-extrabold text-sun-glow">Horizon</span>
         </Link>
         <h1 className="text-2xl font-bold">
-          {mode === "signin" ? "Welcome back" : mode === "signup" ? "Create your account" : "Reset your password"}
+          {mode === "signin"
+            ? "Welcome back"
+            : mode === "signup"
+              ? "Create your account"
+              : "Reset your password"}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {mode === "signin" ? "Your friends are waiting." : mode === "signup" ? "Grab your username before someone else does." : "Only for accounts that signed up with an email."}
+          {mode === "signin"
+            ? "Your friends are waiting."
+            : mode === "signup"
+              ? "Grab your username before someone else does."
+              : "Only for accounts that signed up with an email."}
         </p>
 
         <form onSubmit={submit} className="mt-6 space-y-4">
           {mode === "forgot" ? (
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              <Label htmlFor="username">{mode === "signin" ? "Username or email" : "Choose a username"}</Label>
               <Input
-                id="username"
+                id="email"
+                type="email"
                 required
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="sunrise_chaser"
-                maxLength={mode === "signin" ? 254 : 32}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
               />
             </div>
+          ) : (
+            <>
+              {mode === "signup" && (
+                <div
+                  className="grid grid-cols-2 gap-1 rounded-xl bg-sunk p-1 text-sm"
+                  role="tablist"
+                  aria-label="Sign up with"
+                >
+                  {(["username", "email"] as const).map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      role="tab"
+                      aria-selected={signupWith === w}
+                      onClick={() => setSignupWith(w)}
+                      className={`rounded-lg px-3 py-1.5 font-semibold transition ${signupWith === w ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                    >
+                      {w === "username" ? "Username" : "Email"}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {mode === "signup" && signupWith === "email" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="signup-email">Email</Label>
+                  <Input
+                    id="signup-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                  />
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="username">
+                  {mode === "signin" ? "Username or email" : "Choose a username"}
+                </Label>
+                <Input
+                  id="username"
+                  required
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="sunrise_chaser"
+                  maxLength={mode === "signin" ? 254 : 32}
+                />
+                {mode === "signup" && (
+                  <p className="text-xs text-muted-foreground">
+                    {signupWith === "username"
+                      ? "No email needed. You'll sign in with this username."
+                      : "You can sign in with your email or this username, and reset your password by email."}
+                  </p>
+                )}
+              </div>
+            </>
           )}
           {mode !== "forgot" && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password">Password</Label>
                 {mode === "signin" && (
-                  <button type="button" className="text-xs text-primary hover:underline" onClick={() => setMode("forgot")}>
+                  <button
+                    type="button"
+                    className="text-xs text-primary hover:underline"
+                    onClick={() => setMode("forgot")}
+                  >
                     Forgot password?
                   </button>
                 )}
               </div>
-              <Input id="password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Input
+                id="password"
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
             </div>
           )}
-          {notice && <div className="rounded-xl border border-sun/40 bg-sunk p-3 text-sm">{notice}</div>}
+          {notice && (
+            <div className="rounded-xl border border-sun/40 bg-sunk p-3 text-sm">{notice}</div>
+          )}
           <Button type="submit" className="w-full" size="lg" disabled={busy}>
-            {busy ? "Please wait…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}
+            {busy
+              ? "Please wait…"
+              : mode === "signin"
+                ? "Sign in"
+                : mode === "signup"
+                  ? "Create account"
+                  : "Send reset link"}
           </Button>
         </form>
 
@@ -155,14 +299,20 @@ function AuthPage() {
           {mode === "signin" ? (
             <>
               New to Horizon?{" "}
-              <button className="font-semibold text-primary hover:underline" onClick={() => setMode("signup")}>
+              <button
+                className="font-semibold text-primary hover:underline"
+                onClick={() => setMode("signup")}
+              >
                 Create an account
               </button>
             </>
           ) : (
             <>
               Already have an account?{" "}
-              <button className="font-semibold text-primary hover:underline" onClick={() => setMode("signin")}>
+              <button
+                className="font-semibold text-primary hover:underline"
+                onClick={() => setMode("signin")}
+              >
                 Sign in
               </button>
             </>
