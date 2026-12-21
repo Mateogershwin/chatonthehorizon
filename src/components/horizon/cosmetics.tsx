@@ -14,7 +14,7 @@ import {
 import { badgeForUser, findBadge } from "@/lib/badges";
 import { adjustTransform, useCommunityCosmetic } from "@/lib/community-cosmetics";
 import { activeBadges, type HUser, type Presence, type TagServer } from "@/lib/horizon/data";
-import { daysOnHorizon, showsDayStreak } from "@/lib/horizon/day-streak";
+import { daysOnHorizon } from "@/lib/horizon/day-streak";
 
 // ---------- Brand ----------
 export function SunLogo({ className }: { className?: string }) {
@@ -1199,7 +1199,7 @@ export function ProfileBadgeBox({ user, className }: { user: HUser; className?: 
   const badges = shownBadges(user)
     .map((id) => findBadge(id))
     .filter((b): b is NonNullable<typeof b> => !!b?.shop);
-  const streak = showsDayStreak(activeBadges(user)) ? daysOnHorizon(user.created_at) : 0;
+  const streak = daysOnHorizon(user.created_at);
   if (!badges.length && !streak) return null;
   return (
     <div className={cn("inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border/60 bg-sunk/85 p-0.5 backdrop-blur", className)}>

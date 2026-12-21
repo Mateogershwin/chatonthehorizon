@@ -9,8 +9,3 @@ export function daysOnHorizon(createdAt: string, now: number = Date.now()): numb
   const end = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.max(1, Math.floor((end - start) / DAY) + 1);
 }
-
-/** The day streak is only shown for the owner of Horizon. */
-export function showsDayStreak(badges: string[]): boolean {
-  return badges.includes("owner");
-}

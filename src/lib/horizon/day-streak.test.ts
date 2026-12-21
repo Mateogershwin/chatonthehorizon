@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysOnHorizon, showsDayStreak } from "./day-streak";
+import { daysOnHorizon } from "./day-streak";
 
 describe("daysOnHorizon", () => {
   const now = new Date(2026, 11, 21, 10, 0).getTime();
@@ -12,12 +12,5 @@ describe("daysOnHorizon", () => {
   });
   it("handles a bad date", () => {
     expect(daysOnHorizon("nope", now)).toBe(0);
-  });
-});
-
-describe("showsDayStreak", () => {
-  it("is only for the owner", () => {
-    expect(showsDayStreak(["owner", "plus"])).toBe(true);
-    expect(showsDayStreak(["coowner", "admin"])).toBe(false);
   });
 });
