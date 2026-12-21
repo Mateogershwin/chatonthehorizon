@@ -648,7 +648,7 @@ const AD_RED = "#ff4d4d";
 const AD_STEEL = "#c9d2e3";
 const AD_DARK = "#1b1f2b";
 
-/** A steel heater shield with a red cross-check emblem, resting at the bottom right. */
+/** A steel heater shield with a red cross-check emblem, resting at the bottom left so it never covers the status dot (bottom right). */
 function AegisShield() {
   return (
     <Art k="ad-aegis" className="hz-art-bob">
@@ -659,7 +659,7 @@ function AegisShield() {
           <stop offset="1" stopColor="#6c7891" />
         </linearGradient>
       </defs>
-      <g transform="translate(70 62)">
+      <g transform="translate(-6 62)">
         <path
           d="M0 4 Q 18 -2 36 4 L 36 26 Q 34 44 18 54 Q 2 44 0 26 Z"
           fill="url(#hzg-ad-shield)"
@@ -699,7 +699,7 @@ function OverwatchRadar() {
         [104, 18, 0],
         [-6, 86, 1.1],
         [20, -10, 2.2],
-        [112, 92, 3.1],
+        [106, 84, 3.1],
       ].map(([x, y, d]) => (
         <circle key={`${x}`} cx={x} cy={y} r="2.6" fill="#9dffcb" className="hz-ad-blip" style={{ animationDelay: `${d}s` }} />
       ))}

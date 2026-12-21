@@ -695,8 +695,10 @@
 }
 /* Admin-only decorations */
 .hz-ad-sweep {
+  /* With view-box, % origins count from the viewBox corner (-25,-25), so 50% would be (50,50)+25 off
+     centre and the sweep would swing out of the radar. Pin it to the avatar centre in user units. */
   transform-box: view-box;
-  transform-origin: 50% 50%;
+  transform-origin: 50px 50px;
   animation: hz-spin 3.2s linear infinite;
 }
 .hz-ad-blip {
