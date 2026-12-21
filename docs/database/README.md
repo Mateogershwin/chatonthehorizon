@@ -111,3 +111,8 @@ Until it runs, the Earn page shows that video as "Soon".
 It also asks Supabase's pg_cron to send due messages every minute. If pg_cron is off, it says so in a notice and
 messages still send while their author has Horizon open. Until it runs, the clock button says it's almost ready.
 Safe to run more than once.
+
+`glome_giveaways.sql` adds Glome code giveaways (the 🎁 button next to the message box in server text channels).
+Type a Glome code, how many winners and how long it runs; the Giveaway Bot posts a card, members press Enter, and
+the winners are each paid the code's Glomes. Run it after `even_more_glome_rewards.sql` and `daily_trivia.sql`.
+Until it runs, starting a giveaway says it's almost ready. Safe to run more than once.
