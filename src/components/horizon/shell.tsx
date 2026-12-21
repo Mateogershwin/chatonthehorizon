@@ -21,6 +21,7 @@ import { VoiceStatusBar } from "./voice-channels";
 import { StatusPicker } from "./status-picker";
 import { BotTutorialButton } from "./bot-tutorial";
 import { STATUS_LABEL } from "./cosmetics";
+import { SnowToggle } from "./christmas-snow";
 
 // ---------- Rail ----------
 export function ServerRail({ className }: { className?: string }) {
@@ -239,6 +240,7 @@ function UserBar() {
           <div className="truncate text-xs text-muted-foreground">{me.status || `@${me.username}`}</div>
         </div>
       </button>
+      <SnowToggle />
       <Link to="/app/settings" className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Settings">
         <Settings className="h-4 w-4" />
       </Link>

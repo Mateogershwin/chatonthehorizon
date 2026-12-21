@@ -129,6 +129,10 @@ export const DECORATIONS: Decoration[] = [
   { id: "xm_wreath", name: "Holly Wreath", ring: "repeating-conic-gradient(#0b5d1e 0 12deg,#2e9e4f 12deg 24deg)", anim: "" },
   { id: "xm_antlers", name: "Reindeer Antlers", ring: "conic-gradient(#6b3e1e,#c08a4a,#6b3e1e)", anim: "" },
   { id: "xm_star", name: "Tree-Top Star", ring: "conic-gradient(#0b5d1e,#ffd700,#0b5d1e,#ffd700,#0b5d1e)", anim: spin(6) },
+  { id: "xm_mistletoe", name: "Mistletoe Kiss", ring: "conic-gradient(#e8f5e9,#2e9e4f,#e8f5e9,#d0142c,#e8f5e9)", anim: "" },
+  { id: "xm_baubles", name: "Hanging Baubles", ring: "conic-gradient(#7a0018,#ffd700,#0b3d91,#ffd700,#7a0018)", anim: spin(9) },
+  { id: "xm_snowman", name: "Snowman Buddy", ring: "conic-gradient(#dff3ff,#9fd3ff,#ffffff,#9fd3ff,#dff3ff)", anim: "" },
+  { id: "xm_gingerbread", name: "Gingerbread Pal", ring: "repeating-conic-gradient(#8b4a1f 0 18deg,#c97a3d 18deg 36deg)", anim: spin(14) },
   // New Year (ids start with "ny_"): hidden from everyone but the owner until the owner releases them in Admin
   { id: "ny_fireworks", name: "Midnight Fireworks", ring: "conic-gradient(#15131c,#ff5fa2,#15131c,#5fd4ff,#15131c,#ffd36e,#15131c)", anim: spin(4) },
   { id: "ny_partyhat", name: "Countdown Party Hat", ring: "repeating-conic-gradient(#15131c 0 15deg,#ffd36e 15deg 30deg)", anim: spin(12) },
@@ -183,6 +187,8 @@ export const EFFECTS: ProfileEffect[] = [
   { id: "xm_presents", name: "Present Drop", chars: "🎁🎄❄", mode: "d" },
   { id: "xm_bells", name: "Jingle Bells", chars: "🔔✨", mode: "d" },
   { id: "xm_twinkle", name: "Fairy Lights", chars: "●", mode: "t", color: "#ffd56b" },
+  { id: "xm_cocoa", name: "Hot Cocoa Steam", chars: "☕🍫☁", mode: "u" },
+  { id: "xm_cookies", name: "Cookie Crumble", chars: "🍪⭐❄", mode: "d" },
   // Hollow Knight
   { id: "hk_shade", name: "Shade Cloak Dash", chars: "◐●◑", mode: "u", color: "#8b5cf6" },
   { id: "hk_soul", name: "Soul Focus Runes", chars: "ᚱᛟᚹᛉ◯", mode: "t", color: "#e8f4ff" },
@@ -231,6 +237,8 @@ export const NAMEPLATES: Nameplate[] = [
   { id: "xm_sweater", name: "Ugly Sweater", style: { background: "linear-gradient(45deg,#fff 25%,transparent 25%) 0 0/10px 5px repeat-x,linear-gradient(-45deg,#fff 25%,transparent 25%) 0 0/10px 5px repeat-x,linear-gradient(135deg,#fff 25%,transparent 25%) 0 100%/10px 5px repeat-x,linear-gradient(-135deg,#fff 25%,transparent 25%) 0 100%/10px 5px repeat-x,#b3122a", color: "#fff", border: "2px solid #1f8a3a", textShadow: "0 1px 0 #0008" } },
   { id: "xm_lights", name: "Fairy Light String", style: { background: "radial-gradient(circle at 6px 4px,#ff3b3b 0 2.5px,transparent 3.5px) 0 0/48px 100%,radial-gradient(circle at 18px 4px,#3bff6b 0 2.5px,transparent 3.5px) 0 0/48px 100%,radial-gradient(circle at 30px 4px,#ffd23b 0 2.5px,transparent 3.5px) 0 0/48px 100%,radial-gradient(circle at 42px 4px,#3bb4ff 0 2.5px,transparent 3.5px) 0 0/48px 100%,linear-gradient(#0d1b2a,#13314d)", color: "#fff6d6", textShadow: "0 0 6px #ffd23b", animation: "hz-xm-blink 1.6s steps(2) infinite" } },
   { id: "xm_northpole", name: "North Pole Night", style: { background: "radial-gradient(circle at 15% 30%,#fff 0 1px,transparent 2px),radial-gradient(circle at 55% 70%,#fff 0 1px,transparent 2px),radial-gradient(circle at 85% 25%,#fff 0 1px,transparent 2px),linear-gradient(90deg,#0b1d3a,#1c3f6e,#0b1d3a)", color: "#e6f4ff", border: "1px solid #bfe3ff66" } },
+  { id: "xm_fireplace", name: "Cosy Fireplace", style: { background: "radial-gradient(ellipse 30% 70% at 82% 100%,#ffb300cc,#ff5e0066 45%,transparent 70%),repeating-linear-gradient(0deg,transparent 0 9px,#3a1a10 9px 10px),repeating-linear-gradient(90deg,#8c2f1b 0 22px,#3a1a10 22px 23px),#7a2816", color: "#fff1d6", textShadow: "0 1px 2px #000a, 0 0 6px #ff9a3c", animation: "hz-xm-flicker 2.4s ease-in-out infinite" } },
+  { id: "xm_snowyroof", name: "Snowy Rooftop", style: { background: "radial-gradient(ellipse 10% 42% at 6% 0,#fff 60%,transparent 62%),radial-gradient(ellipse 12% 50% at 28% 0,#fff 60%,transparent 62%),radial-gradient(ellipse 10% 42% at 52% 0,#fff 60%,transparent 62%),radial-gradient(ellipse 12% 50% at 76% 0,#fff 60%,transparent 62%),radial-gradient(ellipse 10% 42% at 97% 0,#fff 60%,transparent 62%),linear-gradient(#1b3a5c,#0e2238)", color: "#eaf6ff", textShadow: "0 1px 2px #000c" } },
   { id: "sovereign", name: "Starlight Sovereign", style: { background: "radial-gradient(circle at 18% 40%,#fff 0 1px,transparent 2px),radial-gradient(circle at 72% 65%,#fff 0 1px,transparent 2px),radial-gradient(circle at 45% 20%,#fff 0 1px,transparent 2px),linear-gradient(110deg,#1a0b3d 20%,#3d1a7a 40%,#ffd700 50%,#3d1a7a 60%,#1a0b3d 80%)", backgroundSize: "100% 100%,100% 100%,100% 100%,200% 100%", color: "#fff3c4", border: "1px solid #ffd70088", boxShadow: "0 0 12px #ffd70066", textShadow: "0 0 6px #ffd700", animation: "hz-shimmer 3s linear infinite" } },
 ];
 
@@ -267,6 +275,7 @@ export const FRAMES: ProfileFrame[] = [
   // Christmas
   { id: "xm_lights", name: "String Lights", colors: "#ff3b3b 0 10deg,#3bff6b 10deg 20deg,#ffd23b 20deg 30deg,#3bb4ff 30deg 40deg", glow: "#ffd23b66", spin: true, corner: "🎄" },
   { id: "xm_holly", name: "Holly & Berries", colors: "#0b5d1e,#2e9e4f,#d0142c,#2e9e4f,#0b5d1e", glow: "#d0142c55", corner: "🎅" },
+  { id: "xm_peppermint", name: "Peppermint Swirl", colors: "#d0142c 0 15deg,#fff 15deg 30deg,#1f8a3a 30deg 45deg,#fff 45deg 60deg", glow: "#ff4d6d55", spin: true, corner: "⛄" },
   { id: "eclipse", name: "Obsidian Eclipse", colors: "#000,#1a0033,#ffb300,#fff3a0,#000,#000,#7b2ff7,#000", glow: "#ffb30077", spin: true, corner: "🌑" },
 ];
 
@@ -310,6 +319,7 @@ export const NAME_STYLES: NameStyle[] = [
   { id: "xm_candycane", name: "Candy Cane" },
   { id: "xm_frosty", name: "Frosty" },
   { id: "xm_tinsel", name: "Tinsel" },
+  { id: "xm_icing", name: "Gingerbread Icing" },
 ];
 
 /** Premium items (anything not listed is free). Mirrors the shop_items table. */
@@ -350,6 +360,16 @@ set("mat", ["xm_giftwrap"], "Legendary", 2500);
 set("name", ["xm_candycane"], "Rare", 400);
 set("name", ["xm_frosty"], "Epic", 800);
 set("name", ["xm_tinsel"], "Legendary", 1400);
+// Christmas, second wave (21 Dec 2026). Admins' browsers add the shop rows by themselves (see syncMissingShopRows).
+set("deco", ["xm_mistletoe"], "Rare", 500);
+set("deco", ["xm_snowman", "xm_gingerbread"], "Epic", 900);
+set("deco", ["xm_baubles"], "Legendary", 1500);
+set("fx", ["xm_cookies"], "Rare", 400);
+set("fx", ["xm_cocoa"], "Epic", 800);
+set("plate", ["xm_snowyroof"], "Rare", 400);
+set("plate", ["xm_fireplace"], "Legendary", 1400);
+set("frame", ["xm_peppermint"], "Epic", 800);
+set("name", ["xm_icing"], "Epic", 800);
 // New Year collection: must have matching shop_items rows (docs/database/new_year_decorations.sql).
 // Nobody but the owner sees or buys these until the owner presses Release in Admin.
 set("deco", ["ny_confetti", "ny_sparkler"], "Rare", 500);
@@ -397,6 +417,15 @@ export const subscribeShopRows = (l: () => void) => {
   return () => void shopListeners.delete(l);
 };
 export const getShopVersion = () => shopVersion;
+/**
+ * Items priced in this file that have no shop_items row yet, so they can't be bought.
+ * Owner exclusives and admin-only items are left out: they are never sold.
+ */
+export function missingShopRows(): { key: string; kind: ItemKind; price: number; rarity: Rarity }[] {
+  return Object.entries(PREMIUM)
+    .filter(([key]) => !shopRows.has(key) && !EXCLUSIVE.has(key))
+    .map(([key, [rarity, price]]) => ({ key, kind: key.split(":")[0] as ItemKind, price, rarity }));
+}
 /** The live row for an item, if the database has one. */
 export const shopRow = (kind: ItemKind, id: string) => shopRows.get(itemKey(kind, id));
 
