@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Coins, Flame, Play } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,11 +9,12 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
-import { GlomeIcon, SunLogo } from "@/components/horizon/cosmetics";
+import { GlomeIcon, ProfileCard, SunLogo } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
 import { EarnBadges } from "@/components/horizon/badge-submissions";
 import { errMsg, useClaims, useWallet } from "@/lib/horizon/data";
 import { DAILY_REWARD } from "@/lib/cosmetics";
+import { pickSpotlight, todayUtc, useSpotlightPool } from "@/lib/horizon/spotlight";
 import {
   Achievements,
   DailyExtras,
@@ -328,7 +329,12 @@ function EarnPage() {
           <section className="max-w-3xl space-y-2">
             <h3 className="font-bold">Watch & earn</h3>
             {VIDEOS.map((v) => (
-              <Row key={v.id} title={v.t} sub={`Video · ${v.s} seconds`} reward={v.r}>
+              <Row
+                key={v.id}
+                title={v.t}
+                sub={`Video · ${v.s} seconds · new profiles every day`}
+                reward={v.r}
+              >
                 <Button
                   onClick={() => setVideo(v)}
                   disabled={done(v.id) || !live(v.id)}
@@ -436,21 +442,52 @@ function VideoDialog({
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video?.id]);
+  // Each video shows off a different line-up of real Horizon profiles, one per caption, and the line-up changes every day.
+  const pool = useSpotlightPool(!!video);
+  const featured = useMemo(
+    () =>
+      video && pool.data
+        ? pickSpotlight(pool.data, `${todayUtc()}:${video.id}`, video.c.length)
+        : [],
+    [video, pool.data],
+  );
   if (!video) return null;
-  const caption = video.c[Math.min(video.c.length - 1, Math.floor((t / video.s) * video.c.length))];
+  const step = Math.min(video.c.length - 1, Math.floor((t / video.s) * video.c.length));
+  const caption = video.c[step];
   const finished = t >= video.s;
+  const person = featured.length ? featured[step % featured.length] : null;
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="rounded-3xl border-border bg-panel">
+      <DialogContent className="max-h-[100dvh] overflow-y-auto rounded-3xl border-border bg-panel [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <DialogHeader>
           <DialogTitle>{video.t}</DialogTitle>
         </DialogHeader>
-        <div className="grid h-52 place-items-center rounded-2xl bg-gradient-dusk p-5 text-center">
-          <div>
-            <SunLogo className="mx-auto h-16 w-16" />
-            <div className="mt-3 text-lg font-bold">{caption}</div>
+        {person ? (
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-dusk p-4">
+            <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white/80">
+              <SunLogo className="h-5 w-5" /> Profile spotlight · {step + 1}/{video.c.length}
+            </div>
+            <div
+              key={person.id}
+              className="pointer-events-none mx-auto max-w-[22rem] animate-in fade-in zoom-in-95 duration-500"
+            >
+              <ProfileCard user={person} compact />
+            </div>
+            <div
+              key={caption}
+              className="mt-4 text-center text-lg font-bold text-white drop-shadow animate-in fade-in slide-in-from-bottom-2 duration-500"
+            >
+              {caption}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="grid h-52 place-items-center rounded-2xl bg-gradient-dusk p-5 text-center">
+            <div>
+              <SunLogo className="mx-auto h-16 w-16" />
+              <div className="mt-3 text-lg font-bold">{caption}</div>
+            </div>
+          </div>
+        )}
         <Progress value={Math.min(100, (t / video.s) * 100)} />
         <p className="text-sm text-muted-foreground">
           {finished
