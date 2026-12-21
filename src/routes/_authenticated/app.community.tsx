@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Palette } from "lucide-react";
 import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
 import { CommunityPage } from "@/components/horizon/community";
+import { GlomeLeaderboard } from "@/components/horizon/glome-leaderboard";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/app/community")({
   head: () => ({
@@ -23,7 +26,13 @@ export const Route = createFileRoute("/_authenticated/app/community")({
   component: CommunityRoute,
 });
 
+const TABS = [
+  { id: "creations", label: "Creations" },
+  { id: "leaderboard", label: "Glome leaderboard" },
+] as const;
+
 function CommunityRoute() {
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("creations");
   return (
     <>
       <HomeSidebar />
@@ -31,9 +40,25 @@ function CommunityRoute() {
         <TopBar>
           <Palette className="h-5 w-5 text-sun" />
           <span className="font-display font-bold">Community</span>
+          <div className="ml-4 flex gap-1">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  "rounded-full px-3 py-1 text-sm font-bold transition",
+                  tab === t.id
+                    ? "bg-gradient-active text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </TopBar>
         <div className="flex-1 overflow-y-auto">
-          <CommunityPage />
+          {tab === "creations" ? <CommunityPage /> : <GlomeLeaderboard />}
         </div>
       </MainPanel>
     </>

@@ -89,3 +89,7 @@ Safe to run more than once.
 `admin_decorations.sql` locks the admin-only avatar decorations (Aegis Shield, Overwatch Radar, Master Keys,
 Sentinel Wings, Warden's Halo, Judge's Hammer) to admins in the database, and takes them off anyone who stops
 being an admin. The app already hides them from everyone else. Safe to run more than once.
+
+`glome_leaderboard.sql` switches on the Glome leaderboard on the Community page: the top 50 Glome holders,
+with the Horizon owner always shown first (∞ Glomes). Wallets stay private apart from these totals.
+Until it is run, the leaderboard says it's almost ready. Safe to run more than once.
