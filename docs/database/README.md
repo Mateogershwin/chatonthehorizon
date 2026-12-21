@@ -25,6 +25,13 @@ Safe to run more than once.
 Glome spin, daily quests, achievements, and three more surveys and videos. Every payout is checked in the
 database. Until it is run, those show as locked and the original rewards keep working. Safe to run more than once.
 
+`even_more_glome_rewards.sql` adds even more ways to earn on the Earn page: a free Glome drop every 4 hours,
+a daily trivia question, weekly quests (reset Monday UTC) with an all-done bonus, invite rewards (250 for the
+inviter and 100 for the new member once they are 3+ days old with 30+ messages, up to 10 paid invites), Glome
+codes that admins make and anyone can redeem once, and 16 more achievements. Run it after
+`more_glome_rewards.sql` (and again if that file is ever re-run). Until it is run, the Earn page says these are
+on the way. Safe to run more than once.
+
 `message_replies.sql` switches on replies: the Reply button on a message adds a quote of it above your message.
 Until it is run, replies are sent as normal messages with a short note. Safe to run more than once.
 
