@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   GRID,
+  GROUPS,
+  PIECES,
   PIECE,
   START_MONEY,
   bulldoze,
@@ -95,6 +97,12 @@ describe("Horizon City rules", () => {
     const fixed = parseCity(JSON.stringify(bad))!;
     expect(fixed.money).toBe(0);
     expect(fixed.tiles[0]).toBeNull();
+  });
+
+  it("puts every piece in a build bar group", () => {
+    const groups = new Set(GROUPS.map((g) => g.id));
+    for (const p of PIECES) expect(groups.has(p.group)).toBe(true);
+    expect(new Set(PIECES.map((p) => p.kind)).size).toBe(PIECES.length);
   });
 
   it("starter town is a working little town", () => {

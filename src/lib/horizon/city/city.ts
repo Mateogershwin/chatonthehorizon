@@ -24,10 +24,30 @@ export type Kind =
   | "park"
   | "tree"
   | "fountain"
-  | "spire";
+  | "spire"
+  | "school"
+  | "hospital"
+  | "fire"
+  | "police"
+  | "hotel"
+  | "stadium"
+  | "pond"
+  | "ferris"
+  | "carpark";
+
+/** Groups for the build bar. */
+export type Group = "roads" | "homes" | "work" | "services" | "fun";
+export const GROUPS: { id: Group; name: string }[] = [
+  { id: "roads", name: "Roads" },
+  { id: "homes", name: "Homes" },
+  { id: "work", name: "Work" },
+  { id: "services", name: "Services" },
+  { id: "fun", name: "Fun" },
+];
 
 export interface PieceDef {
   kind: Kind;
+  group: Group;
   name: string;
   blurb: string;
   cost: number;
@@ -48,6 +68,7 @@ export interface PieceDef {
 export const PIECES: PieceDef[] = [
   {
     kind: "road",
+    group: "roads",
     name: "Road",
     blurb: "Connects everything. Cars drive here.",
     cost: 10,
@@ -59,6 +80,7 @@ export const PIECES: PieceDef[] = [
   },
   {
     kind: "house",
+    group: "homes",
     name: "House",
     blurb: "A cosy home for 4 people.",
     cost: 60,
@@ -70,6 +92,7 @@ export const PIECES: PieceDef[] = [
   },
   {
     kind: "apartment",
+    group: "homes",
     name: "Apartments",
     blurb: "Homes for 24 people.",
     cost: 250,
@@ -81,6 +104,7 @@ export const PIECES: PieceDef[] = [
   },
   {
     kind: "shop",
+    group: "work",
     name: "Shop",
     blurb: "8 jobs and a bit of fun.",
     cost: 150,
@@ -92,6 +116,7 @@ export const PIECES: PieceDef[] = [
   },
   {
     kind: "office",
+    group: "work",
     name: "Office",
     blurb: "Glass offices with 40 jobs.",
     cost: 500,
@@ -103,6 +128,7 @@ export const PIECES: PieceDef[] = [
   },
   {
     kind: "tower",
+    group: "homes",
     name: "Skyscraper",
     blurb: "A huge tower: 80 homes and 60 jobs.",
     cost: 1500,
@@ -114,6 +140,7 @@ export const PIECES: PieceDef[] = [
   },
   {
     kind: "park",
+    group: "fun",
     name: "Park",
     blurb: "Grass, trees and a bench. People love it.",
     cost: 80,
@@ -125,6 +152,7 @@ export const PIECES: PieceDef[] = [
   },
   {
     kind: "tree",
+    group: "fun",
     name: "Trees",
     blurb: "Cheap and cheerful.",
     cost: 15,
@@ -136,6 +164,7 @@ export const PIECES: PieceDef[] = [
   },
   {
     kind: "fountain",
+    group: "fun",
     name: "Fountain",
     blurb: "A plaza with a sparkling fountain.",
     cost: 300,
@@ -147,6 +176,7 @@ export const PIECES: PieceDef[] = [
   },
   {
     kind: "spire",
+    group: "fun",
     name: "Glome Spire",
     blurb: "The city's glowing landmark. Only one per city.",
     cost: 5000,
@@ -156,6 +186,115 @@ export const PIECES: PieceDef[] = [
     needsRoad: false,
     solid: true,
     unique: true,
+  },
+
+  {
+    kind: "carpark",
+    group: "roads",
+    name: "Car Park",
+    blurb: "Parked cars you can hop in and drive.",
+    cost: 100,
+    pop: 0,
+    jobs: 2,
+    joy: 0,
+    needsRoad: false,
+    solid: false,
+  },
+  {
+    kind: "hotel",
+    group: "work",
+    name: "Hotel",
+    blurb: "Visitors stay here. 25 jobs.",
+    cost: 900,
+    pop: 0,
+    jobs: 25,
+    joy: 3,
+    needsRoad: true,
+    solid: true,
+  },
+  {
+    kind: "school",
+    group: "services",
+    name: "School",
+    blurb: "Kids learn here. Families love it.",
+    cost: 400,
+    pop: 0,
+    jobs: 15,
+    joy: 6,
+    needsRoad: true,
+    solid: true,
+  },
+  {
+    kind: "hospital",
+    group: "services",
+    name: "Hospital",
+    blurb: "Keeps everyone healthy. 30 jobs.",
+    cost: 800,
+    pop: 0,
+    jobs: 30,
+    joy: 8,
+    needsRoad: true,
+    solid: true,
+  },
+  {
+    kind: "fire",
+    group: "services",
+    name: "Fire Station",
+    blurb: "Brave firefighters with a red truck.",
+    cost: 450,
+    pop: 0,
+    jobs: 12,
+    joy: 5,
+    needsRoad: true,
+    solid: true,
+  },
+  {
+    kind: "police",
+    group: "services",
+    name: "Police Station",
+    blurb: "Keeps the streets safe.",
+    cost: 450,
+    pop: 0,
+    jobs: 12,
+    joy: 5,
+    needsRoad: true,
+    solid: true,
+  },
+  {
+    kind: "pond",
+    group: "fun",
+    name: "Pond",
+    blurb: "A calm pond with lily pads.",
+    cost: 120,
+    pop: 0,
+    jobs: 0,
+    joy: 4,
+    needsRoad: false,
+    solid: true,
+  },
+  {
+    kind: "ferris",
+    group: "fun",
+    name: "Ferris Wheel",
+    blurb: "A big glowing wheel that turns.",
+    cost: 1200,
+    pop: 0,
+    jobs: 6,
+    joy: 12,
+    needsRoad: false,
+    solid: true,
+  },
+  {
+    kind: "stadium",
+    group: "fun",
+    name: "Stadium",
+    blurb: "Match night! 40 jobs and lots of fun.",
+    cost: 2500,
+    pop: 0,
+    jobs: 40,
+    joy: 15,
+    needsRoad: true,
+    solid: true,
   },
 ];
 
@@ -372,6 +511,9 @@ export function starterTown(rng: () => number = Math.random): City {
   put(mid - 2, mid + 2, "park");
   put(mid - 2, mid + 3, "park");
   put(mid + 4, mid + 2, "fountain");
+  put(mid + 2, mid + 1, "carpark");
+  put(mid + 3, mid - 1, "fire", faceRoad(city, mid + 3, mid - 1, 0));
+  put(mid - 3, mid + 1, "police", faceRoad(city, mid - 3, mid + 1, 2));
   for (let i = 0; i < 18; i++) {
     const x = Math.floor(rng() * GRID);
     const y = Math.floor(rng() * GRID);

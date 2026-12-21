@@ -17,6 +17,11 @@ import {
   ZoomIn,
   ZoomOut,
   ChevronsUp,
+  Car,
+  LogOut,
+  Megaphone,
+  Siren,
+  Camera,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useHorizon } from "@/components/horizon/app-context";
@@ -24,6 +29,7 @@ import {
   PAYDAY_SECONDS,
   PIECE,
   PIECES,
+  GROUPS,
   bulldoze,
   cityStats,
   newCity,
@@ -33,9 +39,16 @@ import {
   starterTown,
   tileAt,
   type City,
+  type Group,
   type Rot,
 } from "@/lib/horizon/city/city";
-import { CityScene, type Mode, type TimeOfDay, type Tool } from "@/lib/horizon/city/scene";
+import {
+  CityScene,
+  type Mode,
+  type TimeOfDay,
+  type Tool,
+  type VehicleKind,
+} from "@/lib/horizon/city/scene";
 
 const ICONS: Record<string, string> = {
   road: "🛣️",
@@ -48,6 +61,21 @@ const ICONS: Record<string, string> = {
   tree: "🌲",
   fountain: "⛲",
   spire: "🔮",
+  school: "🏫",
+  hospital: "🏥",
+  fire: "🚒",
+  police: "🚓",
+  hotel: "🏨",
+  stadium: "🏟️",
+  pond: "🪷",
+  ferris: "🎡",
+  carpark: "🅿️",
+};
+
+const VEHICLE_NAMES: Record<VehicleKind, string> = {
+  car: "car",
+  fire: "fire truck",
+  police: "police car",
 };
 
 const TIMES: { id: TimeOfDay; label: string; icon: typeof Sun }[] = [
@@ -81,6 +109,10 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [touch, setTouch] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [group, setGroup] = useState<Group>("roads");
+  const [near, setNear] = useState<VehicleKind | null>(null);
+  const [speed, setSpeed] = useState(0);
+  const [siren, setSiren] = useState(false);
   const toolRef = useRef(tool);
   toolRef.current = tool;
 
@@ -137,6 +169,7 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
       scene = new CityScene(canvas, cityRef.current, {
         onTile: (x, y, d) => onTileRef.current(x, y, d),
         onModeChange: (m) => setMode(m),
+        onNearCar: (k) => setNear(k),
       });
     } catch (e) {
       console.error(e);
@@ -159,6 +192,16 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
   const onTileRef = useRef(onTile);
   onTileRef.current = onTile;
 
+  // speedometer
+  useEffect(() => {
+    if (mode !== "drive") return;
+    const id = window.setInterval(() => {
+      setSpeed(sceneRef.current?.speedKmh ?? 0);
+      setSiren(sceneRef.current?.siren ?? false);
+    }, 120);
+    return () => window.clearInterval(id);
+  }, [mode]);
+
   // paydays
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -170,7 +213,7 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
     return () => window.clearInterval(id);
   }, [save]);
 
-  // keyboard: number keys pick tools, B bulldozes, F walks, Escape leaves walk mode
+  // keyboard: B bulldozes, F walks, Escape leaves walk mode (E, H, C and L are handled by the scene)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -185,8 +228,7 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
         s.setMode("build");
       } else if (s.mode === "build") {
         const n = Number(e.key);
-        if (n >= 1 && n <= PIECES.length) pickTool(PIECES[n - 1]!.kind);
-        if (e.key === "0" && PIECES.length >= 10) pickTool(PIECES[9]!.kind);
+        if (n >= 1 && n <= GROUPS.length) setGroup(GROUPS[n - 1]!.id);
         if (e.code === "KeyB" || e.code === "Delete") pickTool("bulldoze");
       }
     };
@@ -323,6 +365,76 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
         <div className="pointer-events-none absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80" />
       )}
       {mode === "walk" && touch && <TouchControls scene={sceneRef} />}
+      {mode === "drive" && touch && <TouchControls scene={sceneRef} driving />}
+
+      {/* get in a car */}
+      {mode === "walk" && near && (
+        <div className="absolute inset-x-0 bottom-48 flex justify-center md:bottom-24">
+          <button
+            onClick={() => sceneRef.current?.enterCar()}
+            className="flex items-center gap-2 rounded-full bg-gradient-active px-5 py-2.5 font-bold shadow-xl"
+          >
+            <Car className="h-5 w-5" /> Get in the {VEHICLE_NAMES[near]}
+            {!touch && <kbd className="rounded bg-white/20 px-1.5 text-xs">E</kbd>}
+          </button>
+        </div>
+      )}
+
+      {/* driving dashboard */}
+      {mode === "drive" && (
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-x-0 flex flex-col items-center gap-2",
+            touch ? "top-24" : "bottom-6",
+          )}
+        >
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-black/60 p-1.5 backdrop-blur">
+            <span className="min-w-20 px-2 text-center font-display text-2xl font-extrabold tabular-nums">
+              {speed}
+              <span className="ml-1 text-xs font-bold text-white/70">km/h</span>
+            </span>
+            <DriveBtn
+              label="Get out"
+              keyHint={touch ? undefined : "E"}
+              icon={LogOut}
+              onClick={() => sceneRef.current?.setMode("walk")}
+            />
+            <DriveBtn
+              label="Horn"
+              keyHint={touch ? undefined : "H"}
+              icon={Megaphone}
+              onClick={() => sceneRef.current?.honk()}
+            />
+            <DriveBtn
+              label="Camera"
+              keyHint={touch ? undefined : "C"}
+              icon={Camera}
+              onClick={() => {
+                const s = sceneRef.current;
+                if (s) s.driverView = !s.driverView;
+              }}
+            />
+            {sceneRef.current?.vehicle && sceneRef.current.vehicle !== "car" && (
+              <DriveBtn
+                label={siren ? "Siren off" : "Siren"}
+                keyHint={touch ? undefined : "L"}
+                icon={Siren}
+                active={siren}
+                onClick={() => {
+                  sceneRef.current?.toggleSiren();
+                  setSiren(sceneRef.current?.siren ?? false);
+                }}
+              />
+            )}
+          </div>
+          {!touch && (
+            <p className="rounded-full bg-black/50 px-3 py-1 text-[11px] text-white/75">
+              W/S or arrows to drive and reverse · A/D to steer · Space to brake · drag to look
+              around
+            </p>
+          )}
+        </div>
+      )}
 
       {/* build toolbar */}
       {mode === "build" && (
@@ -340,12 +452,27 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
               </span>
             )}
           </div>
+          <div className="pointer-events-auto flex gap-1 rounded-full bg-black/60 p-1 backdrop-blur">
+            {GROUPS.map((g, i) => (
+              <button
+                key={g.id}
+                onClick={() => setGroup(g.id)}
+                title={`${g.name} (${i + 1})`}
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs font-bold",
+                  group === g.id ? "bg-white/25" : "text-white/75 hover:bg-white/10",
+                )}
+              >
+                {g.name}
+              </button>
+            ))}
+          </div>
           <div className="pointer-events-auto flex max-w-full items-stretch gap-1 overflow-x-auto rounded-2xl bg-black/60 p-1.5 backdrop-blur">
-            {PIECES.map((p, i) => (
+            {PIECES.filter((p) => p.group === group).map((p) => (
               <button
                 key={p.kind}
                 onClick={() => pickTool(p.kind)}
-                title={`${p.name} (${i === 9 ? 0 : i + 1})`}
+                title={p.name}
                 className={cn(
                   "flex w-16 shrink-0 flex-col items-center rounded-xl px-1 py-1 text-[11px] leading-tight transition",
                   tool === p.kind ? "bg-white/25 ring-2 ring-sun" : "hover:bg-white/10",
@@ -452,7 +579,40 @@ function IconBtn({
 }
 
 /** Phone controls for walk mode: a joystick on the left and a jump button. Drag anywhere else to look. */
-function TouchControls({ scene }: { scene: React.RefObject<CityScene | null> }) {
+function DriveBtn({
+  label,
+  keyHint,
+  icon: Icon,
+  onClick,
+  active,
+}: {
+  label: string;
+  keyHint?: string | undefined;
+  icon: typeof Sun;
+  onClick: () => void;
+  active?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        "flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-bold",
+        active ? "bg-red-500/70" : "bg-white/10 hover:bg-white/20",
+      )}
+    >
+      <Icon className="h-4 w-4" /> {label}
+      {keyHint && <kbd className="rounded bg-white/20 px-1 text-[10px]">{keyHint}</kbd>}
+    </button>
+  );
+}
+
+function TouchControls({
+  scene,
+  driving = false,
+}: {
+  scene: React.RefObject<CityScene | null>;
+  driving?: boolean;
+}) {
   const baseRef = useRef<HTMLDivElement>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const idRef = useRef<number | null>(null);
@@ -498,15 +658,19 @@ function TouchControls({ scene }: { scene: React.RefObject<CityScene | null> }) 
           style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }}
         />
       </div>
-      <button
-        onPointerDown={() => scene.current?.jump()}
-        className="absolute bottom-10 right-8 flex h-20 w-20 touch-none items-center justify-center rounded-full border-2 border-white/30 bg-black/40 backdrop-blur"
-        aria-label="Jump"
-      >
-        <ChevronsUp className="h-8 w-8" />
-      </button>
+      {!driving && (
+        <button
+          onPointerDown={() => scene.current?.jump()}
+          className="absolute bottom-10 right-8 flex h-20 w-20 touch-none items-center justify-center rounded-full border-2 border-white/30 bg-black/40 backdrop-blur"
+          aria-label="Jump"
+        >
+          <ChevronsUp className="h-8 w-8" />
+        </button>
+      )}
       <p className="pointer-events-none absolute inset-x-0 bottom-44 text-center text-xs text-white/70">
-        Drag the screen to look around · push the stick all the way to run
+        {driving
+          ? "Stick up to drive, down to brake and reverse, left and right to steer"
+          : "Drag the screen to look around · push the stick all the way to run"}
       </p>
     </>
   );

@@ -19,7 +19,8 @@ import {
   type Tile,
 } from "./city";
 
-export type Mode = "build" | "walk";
+export type Mode = "build" | "walk" | "drive";
+export type VehicleKind = "car" | "fire" | "police";
 export type TimeOfDay = "day" | "sunset" | "night";
 
 /** What the build cursor is doing: building a piece, or bulldozing. */
@@ -28,8 +29,10 @@ export type Tool = Kind | "bulldoze";
 export interface SceneEvents {
   /** The player clicked/tapped (or dragged across) a tile while building. */
   onTile: (x: number, y: number, dragging: boolean) => void;
-  /** The player left walk mode (for example by pressing Escape twice). */
+  /** The mode changed (walk, drive or build). */
   onModeChange?: (mode: Mode) => void;
+  /** In walk mode: whether a car is close enough to get into. */
+  onNearCar?: (near: VehicleKind | null) => void;
 }
 
 const HALF = (GRID * TILE) / 2;
@@ -211,7 +214,39 @@ const ROOFS = ["#8c3b3b", "#5a4a6b", "#3f5f6f", "#7a5236", "#4b5d3a"];
 const GLASS = ["#6f8fb8", "#4f7a9a", "#7a86b8", "#5e9aa6"];
 const AWNINGS = ["#e0504a", "#f0a030", "#3a9a6a", "#4a7ae0", "#c050c0"];
 
+interface Parked {
+  mesh: THREE.Group;
+  kind: VehicleKind;
+  /** The tile that made this car (car park, fire or police station), or null if a player left it here. */
+  tile: number | null;
+}
+
+interface Driven {
+  mesh: THREE.Group;
+  kind: VehicleKind;
+  speed: number;
+  heading: number;
+}
+
+/** Where buildings with a vehicle out front keep it, in the tile's front-facing space. */
+const PARKING: Partial<Record<Kind, { kind: VehicleKind; x: number; z: number }[]>> = {
+  carpark: [
+    { kind: "car", x: -3, z: -0.5 },
+    { kind: "car", x: 0, z: -0.5 },
+    { kind: "car", x: 3, z: -0.5 },
+  ],
+  fire: [{ kind: "fire", x: 0, z: 2.5 }],
+  police: [{ kind: "police", x: 2, z: 2.8 }],
+};
+
+/** Buildings that only fill the back of their tile (the front is a driveway). */
+const BACK_ONLY: Partial<Record<Kind, number>> = { fire: -1, police: -0.2 };
+
+const DRIVE_MAX = 30;
+const DRIVE_REVERSE = 9;
+
 interface Car {
+  vkind?: VehicleKind;
   mesh: THREE.Group;
   from: [number, number];
   to: [number, number];
@@ -233,6 +268,27 @@ export class CityScene {
   private cityGroup = new THREE.Group();
   private carGroup = new THREE.Group();
   private cars: Car[] = [];
+  private parked: Parked[] = [];
+  private drive: Driven | null = null;
+  private nearCar: VehicleKind | null = null;
+  /** First-person view from the driver's seat instead of the chase camera. */
+  driverView = false;
+  siren = false;
+  private camYawOff = 0;
+  private chase = new THREE.Vector3();
+  private chaseReady = false;
+  private ferrisWheels: THREE.Object3D[] = [];
+  private sirenRed = new THREE.MeshStandardMaterial({
+    color: "#ff2a2a",
+    emissive: "#ff2a2a",
+    emissiveIntensity: 0.2,
+  });
+  private sirenBlue = new THREE.MeshStandardMaterial({
+    color: "#2a5aff",
+    emissive: "#2a5aff",
+    emissiveIntensity: 0.2,
+  });
+  private audio: AudioContext | null = null;
   private cursor: THREE.Mesh;
   private ghost = new THREE.Group();
   private ghostKey = "";
@@ -555,6 +611,11 @@ export class CityScene {
         if (inGrid(c.x + dx, c.y + dy)) todo.add(idx(c.x + dx, c.y + dy));
     }
     for (const i of todo) this.rebuildTile(i % GRID, Math.floor(i / GRID));
+    this.parked = this.parked.filter((p) => {
+      if (p.tile !== null || !this.solidAt(p.mesh.position.x, p.mesh.position.z)) return true;
+      this.carGroup.remove(p.mesh);
+      return false;
+    });
     this.respawnCars();
   }
 
@@ -563,6 +624,7 @@ export class CityScene {
     this.tileObjects.clear();
     this.fountainJets = [];
     this.spireOrbs = [];
+    this.ferrisWheels = [];
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) this.rebuildTile(x, y);
     this.respawnCars();
   }
@@ -574,14 +636,38 @@ export class CityScene {
       this.cityGroup.remove(old);
       this.fountainJets = this.fountainJets.filter((j) => !isInside(j, old));
       this.spireOrbs = this.spireOrbs.filter((j) => !isInside(j, old));
+      this.ferrisWheels = this.ferrisWheels.filter((j) => !isInside(j, old));
       old.traverse((o) => {
         // Building bodies have their own geometry (custom UVs), so free it. Shared ones are tagged.
         if (o instanceof THREE.Mesh && !o.userData["shared"]) o.geometry.dispose();
       });
       this.tileObjects.delete(i);
     }
+    // cars parked by this tile go with it
+    this.parked = this.parked.filter((p) => {
+      if (p.tile !== i) return true;
+      this.carGroup.remove(p.mesh);
+      return false;
+    });
     const tile = tileAt(this.city, x, y);
     if (!tile) return;
+    const spots = PARKING[tile.kind];
+    if (spots) {
+      const r = rand(tile.seed + 7);
+      const ang = rotToAngle(tile.rot);
+      const c = tileCenter(x, y);
+      for (const s of spots) {
+        const mesh = this.makeCar(r, s.kind);
+        mesh.position.set(
+          c.x + s.x * Math.cos(ang) + s.z * Math.sin(ang),
+          0.15,
+          c.z - s.x * Math.sin(ang) + s.z * Math.cos(ang),
+        );
+        mesh.rotation.y = ang;
+        this.carGroup.add(mesh);
+        this.parked.push({ mesh, kind: s.kind, tile: i });
+      }
+    }
     const obj = this.makePiece(tile, x, y);
     obj.position.copy(tileCenter(x, y));
     obj.traverse((o) => {
@@ -745,6 +831,249 @@ export class CityScene {
         jet.userData["noShadow"] = true;
         g.add(jet);
         if (!this.makingGhost) this.fountainJets.push(jet);
+        break;
+      }
+      case "school": {
+        pad(this.mats["pavement"]!);
+        const body = this.building(8.6, 6, 5.6, this.wallMat("house", "#c9714f"), 3);
+        body.position.set(0, 0.15 + 3, -1.6);
+        front.add(body);
+        const door = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+        door.scale.set(1.8, 2.4, 0.1);
+        door.position.set(0, 0.15 + 1.2, 1.25);
+        front.add(door);
+        const clock = shared(new THREE.Mesh(CYL, this.mats["white"]!));
+        clock.scale.set(0.8, 0.1, 0.8);
+        clock.rotation.x = Math.PI / 2;
+        clock.position.set(0, 0.15 + 4.9, 1.26);
+        front.add(clock);
+        const pole = shared(new THREE.Mesh(CYL, this.mats["metal"]!));
+        pole.scale.set(0.08, 7, 0.08);
+        pole.position.set(3.8, 3.5, 3.8);
+        front.add(pole);
+        const flag = shared(new THREE.Mesh(BOX, this.plainMat(pick(AWNINGS, r))));
+        flag.scale.set(1.4, 0.9, 0.05);
+        flag.position.set(3.1, 6.4, 3.8);
+        front.add(flag);
+        break;
+      }
+      case "hospital": {
+        pad(this.mats["pavement"]!);
+        const h = 12;
+        const body = this.building(8.2, h, 7.6, this.wallMat("house", "#f2f2f0"), 3);
+        body.position.set(0, 0.15 + h / 2, -0.4);
+        front.add(body);
+        const red = this.glowMat("#ff3b3b");
+        for (const [w, hh] of [
+          [2.6, 0.8],
+          [0.8, 2.6],
+        ] as const) {
+          const bar = shared(new THREE.Mesh(BOX, red));
+          bar.scale.set(w, hh, 0.2);
+          bar.position.set(0, 0.15 + h - 2, 3.45);
+          bar.userData["noShadow"] = true;
+          front.add(bar);
+        }
+        const pad2 = shared(new THREE.Mesh(CYL, this.mats["dark"]!));
+        pad2.scale.set(3, 0.1, 3);
+        pad2.position.set(0, 0.15 + h + 0.05, -0.4);
+        front.add(pad2);
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(2.4, 0.15, 6, 32),
+          this.glowMat("#ffd23a"),
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(0, 0.15 + h + 0.12, -0.4);
+        front.add(ring);
+        const door = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+        door.scale.set(2.4, 2.6, 0.1);
+        door.position.set(0, 0.15 + 1.3, 3.45);
+        front.add(door);
+        break;
+      }
+      case "fire":
+      case "police": {
+        pad(this.mats["pavement"]!);
+        const fire = tile.kind === "fire";
+        const d = fire ? 3.2 : 4;
+        const body = this.building(
+          8.6,
+          6.5,
+          d,
+          this.wallMat("house", fire ? "#b5453a" : "#8fa3bd"),
+          3.25,
+        );
+        body.position.set(0, 0.15 + 3.25, -4.3 + d / 2);
+        front.add(body);
+        const zf = -4.3 + d + 0.06;
+        if (fire) {
+          for (const gx of [-2.2, 2.2]) {
+            const garage = shared(new THREE.Mesh(BOX, this.plainMat("#e8e2d8")));
+            garage.scale.set(3.4, 3.6, 0.1);
+            garage.position.set(gx, 0.15 + 1.8, zf);
+            front.add(garage);
+          }
+        } else {
+          const door = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+          door.scale.set(1.8, 2.4, 0.1);
+          door.position.set(-2, 0.15 + 1.2, zf);
+          front.add(door);
+        }
+        const sign = shared(new THREE.Mesh(BOX, this.glowMat(fire ? "#ffb020" : "#3a7bff")));
+        sign.scale.set(5, 0.8, 0.2);
+        sign.position.set(0, 0.15 + 5.5, zf + 0.1);
+        sign.userData["noShadow"] = true;
+        front.add(sign);
+        break;
+      }
+      case "hotel": {
+        pad(this.mats["pavement"]!);
+        const floors = 10 + Math.floor(r() * 5);
+        const h = floors * 3;
+        const body = this.building(
+          8,
+          h,
+          7,
+          this.wallMat("house", pick(["#e9d3a8", "#d9b3c4", "#c7d8e8"], r)),
+          3,
+        );
+        body.position.set(0, 0.15 + h / 2, -0.8);
+        front.add(body);
+        const sign = shared(new THREE.Mesh(BOX, this.glowMat("#ffcf4a")));
+        sign.scale.set(5, 1.4, 0.3);
+        sign.position.set(0, 0.15 + h + 0.9, 2.5);
+        sign.userData["noShadow"] = true;
+        front.add(sign);
+        const canopy = shared(new THREE.Mesh(BOX, this.plainMat("#7a1f3d")));
+        canopy.scale.set(4, 0.2, 2.6);
+        canopy.position.set(0, 0.15 + 3, 3.8);
+        front.add(canopy);
+        break;
+      }
+      case "stadium": {
+        pad(this.mats["pavement"]!);
+        const stands = new THREE.Mesh(
+          new THREE.CylinderGeometry(4.8, 3.6, 4.5, 28, 1, true),
+          this.plainMat("#d8d4e0"),
+        );
+        (stands.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+        stands.position.y = 0.15 + 2.25;
+        g.add(stands);
+        const field = shared(new THREE.Mesh(CYL, this.plainMat("#3f9a3f")));
+        field.scale.set(3.6, 0.1, 3.6);
+        field.position.y = 0.25;
+        g.add(field);
+        const lines = shared(new THREE.Mesh(BOX, this.mats["white"]!));
+        lines.scale.set(0.12, 0.02, 5);
+        lines.position.y = 0.31;
+        g.add(lines);
+        for (const [sx, sz] of [
+          [1, 1],
+          [1, -1],
+          [-1, 1],
+          [-1, -1],
+        ] as const) {
+          const pole = shared(new THREE.Mesh(CYL, this.mats["metal"]!));
+          pole.scale.set(0.15, 9, 0.15);
+          pole.position.set(sx * 4.5, 4.5, sz * 4.5);
+          g.add(pole);
+          const lamp = shared(new THREE.Mesh(BOX, this.mats["lamp"]!));
+          lamp.scale.set(1.2, 0.8, 0.3);
+          lamp.position.set(sx * 4.3, 9.2, sz * 4.3);
+          lamp.lookAt(0, 0, 0);
+          lamp.userData["noShadow"] = true;
+          g.add(lamp);
+        }
+        break;
+      }
+      case "pond": {
+        pad(this.mats["grass"]!, 0.2);
+        const water = shared(new THREE.Mesh(CYL, this.mats["water"]!));
+        water.scale.set(4, 0.1, 3.4);
+        water.position.y = 0.22;
+        water.userData["noShadow"] = true;
+        g.add(water);
+        for (let i = 0; i < 5; i++) {
+          const lily = shared(new THREE.Mesh(CYL, this.mats["leaf2"]!));
+          lily.scale.set(0.45, 0.04, 0.45);
+          const a = r() * Math.PI * 2;
+          const d = 1 + r() * 2;
+          lily.position.set(Math.cos(a) * d, 0.3, Math.sin(a) * d * 0.8);
+          g.add(lily);
+        }
+        for (let i = 0; i < 6; i++) {
+          const rock = shared(new THREE.Mesh(ICO, this.mats["pavement"]!));
+          rock.scale.setScalar(0.3 + r() * 0.4);
+          const a = (i / 6) * Math.PI * 2 + r();
+          rock.position.set(Math.cos(a) * 4.1, 0.3, Math.sin(a) * 3.5);
+          g.add(rock);
+        }
+        break;
+      }
+      case "ferris": {
+        pad(this.mats["plaza"]!, 0.2);
+        const hub = 6.2;
+        for (const side of [-1, 1]) {
+          for (const lean of [-1, 1]) {
+            const leg = shared(new THREE.Mesh(BOX, this.mats["metal"]!));
+            leg.scale.set(0.3, hub + 0.5, 0.3);
+            leg.position.set(lean * 1.5, hub / 2, side * 1.1);
+            leg.rotation.z = lean * 0.24;
+            front.add(leg);
+          }
+        }
+        const wheel = new THREE.Group();
+        wheel.position.y = hub;
+        const rim = new THREE.Mesh(
+          new THREE.TorusGeometry(4.8, 0.14, 6, 48),
+          this.glowMat("#ff7ad9"),
+        );
+        wheel.add(rim);
+        const inner = new THREE.Mesh(
+          new THREE.TorusGeometry(3.2, 0.08, 6, 40),
+          this.glowMat("#7ad9ff"),
+        );
+        wheel.add(inner);
+        const colors = [
+          "#ff5a5a",
+          "#ffd23a",
+          "#5ad17a",
+          "#5aa8ff",
+          "#c07aff",
+          "#ff9a3a",
+          "#3ad9c7",
+          "#ff7ab8",
+        ];
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const spoke = shared(new THREE.Mesh(BOX, this.mats["metal"]!));
+          spoke.scale.set(0.08, 4.8, 0.08);
+          spoke.position.set(Math.cos(a) * 2.4, Math.sin(a) * 2.4, 0);
+          spoke.rotation.z = a - Math.PI / 2;
+          wheel.add(spoke);
+          const cab = shared(new THREE.Mesh(BOX, this.plainMat(colors[i]!)));
+          cab.scale.set(0.9, 0.9, 0.9);
+          cab.position.set(Math.cos(a) * 4.8, Math.sin(a) * 4.8 - 0.6, 0);
+          cab.userData["cabin"] = true;
+          wheel.add(cab);
+        }
+        front.add(wheel);
+        front.rotation.y += Math.PI / 2; // wheel faces the road sideways on
+        if (!this.makingGhost) this.ferrisWheels.push(wheel);
+        break;
+      }
+      case "carpark": {
+        const lot = shared(new THREE.Mesh(BOX, this.mats["asphalt"]!));
+        lot.scale.set(TILE, 0.12, TILE);
+        lot.position.y = 0.06;
+        lot.userData["noShadow"] = true;
+        g.add(lot);
+        for (let i = -2; i <= 2; i++) {
+          const line = shared(new THREE.Mesh(BOX, this.mats["white"]!));
+          line.scale.set(0.12, 0.02, 4.4);
+          line.position.set(i * 3 - 1.5 + 0, 0.13, -0.5);
+          front.add(line);
+        }
         break;
       }
       case "spire": {
@@ -945,8 +1274,10 @@ export class CityScene {
     );
   }
 
-  private makeCar(r: () => number) {
+  private makeCar(r: () => number, kind: VehicleKind = "car") {
     const car = new THREE.Group();
+    car.userData["vkind"] = kind;
+    if (kind === "fire") return this.makeFireTruck(car);
     const colors = [
       "#d94848",
       "#f0f0f0",
@@ -957,7 +1288,7 @@ export class CityScene {
       "#a64ad0",
       "#f08a30",
     ];
-    const paint = this.plainMat(pick(colors, r));
+    const paint = this.plainMat(kind === "police" ? "#f4f6fa" : pick(colors, r));
     const body = shared(new THREE.Mesh(BOX, paint));
     body.scale.set(1.7, 0.7, 3.8);
     body.position.y = 0.65;
@@ -966,6 +1297,14 @@ export class CityScene {
     cab.scale.set(1.5, 0.6, 2);
     cab.position.set(0, 1.25, -0.2);
     car.add(cab);
+    this.addWheels(car, 1.75, [1.25, -1.25], 0.38);
+    if (kind === "police") {
+      const stripe = shared(new THREE.Mesh(BOX, this.plainMat("#1f3fa8")));
+      stripe.scale.set(1.74, 0.25, 3);
+      stripe.position.y = 0.65;
+      car.add(stripe);
+      this.addLightBar(car, 1.6, -0.2);
+    }
     for (const sx of [-0.6, 0.6]) {
       const hl = shared(new THREE.Mesh(BOX, this.mats["headlight"]!));
       hl.scale.set(0.35, 0.2, 0.05);
@@ -980,6 +1319,63 @@ export class CityScene {
       if (o instanceof THREE.Mesh) o.castShadow = true;
     });
     return car;
+  }
+
+  private makeFireTruck(car: THREE.Group) {
+    const red = this.plainMat("#c8231e");
+    const body = shared(new THREE.Mesh(BOX, red));
+    body.scale.set(2.3, 1.6, 6.8);
+    body.position.y = 1.25;
+    car.add(body);
+    const cab = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+    cab.scale.set(2.2, 0.8, 1.2);
+    cab.position.set(0, 1.6, 2.6);
+    car.add(cab);
+    const ladder = shared(new THREE.Mesh(BOX, this.mats["metal"]!));
+    ladder.scale.set(0.8, 0.25, 5.2);
+    ladder.position.set(0, 2.2, -0.6);
+    car.add(ladder);
+    const stripe = shared(new THREE.Mesh(BOX, this.mats["white"]!));
+    stripe.scale.set(2.32, 0.15, 6.4);
+    stripe.position.y = 1.0;
+    car.add(stripe);
+    this.addWheels(car, 2.35, [2.2, -1.2, -2.4], 0.55);
+    this.addLightBar(car, 2.15, 2.6);
+    for (const sx of [-0.8, 0.8]) {
+      const hl = shared(new THREE.Mesh(BOX, this.mats["headlight"]!));
+      hl.scale.set(0.4, 0.25, 0.05);
+      hl.position.set(sx, 0.9, 3.42);
+      car.add(hl);
+    }
+    car.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = true;
+    });
+    return car;
+  }
+
+  private addWheels(car: THREE.Group, width: number, zs: number[], radius: number) {
+    for (const z of zs) {
+      for (const side of [-1, 1]) {
+        const w = shared(new THREE.Mesh(CYL, this.mats["tyre"]!));
+        w.scale.set(radius, 0.3, radius);
+        w.rotation.z = Math.PI / 2;
+        w.position.set((side * width) / 2, radius, z);
+        car.add(w);
+      }
+    }
+  }
+
+  private addLightBar(car: THREE.Group, y: number, z: number) {
+    for (const [sx, mat] of [
+      [-0.35, this.sirenRed],
+      [0.35, this.sirenBlue],
+    ] as const) {
+      const l = shared(new THREE.Mesh(BOX, mat));
+      l.scale.set(0.6, 0.18, 0.3);
+      l.position.set(sx, y, z);
+      l.userData["noShadow"] = true;
+      car.add(l);
+    }
   }
 
   private updateCars(dt: number) {
@@ -1064,7 +1460,10 @@ export class CityScene {
     this.mode = mode;
     this.keys.clear();
     this.stick = { x: 0, y: 0 };
-    if (mode === "walk") {
+    if (mode !== "drive" && this.drive) this.leaveCar(mode === "walk");
+    if (mode === "walk" && this.justLeftCar) {
+      this.justLeftCar = false;
+    } else if (mode === "walk") {
       // start on a road near where the build camera was looking (or the middle)
       const start = this.findStart();
       this.pos.set(start.x, 0, start.z);
@@ -1084,13 +1483,215 @@ export class CityScene {
       });
       this.lookPitch = 0;
       this.hovered = null;
-    } else if (document.pointerLockElement === this.canvas) {
+    } else if (mode === "drive") {
+      this.hovered = null;
+    }
+    if (mode !== "walk" && document.pointerLockElement === this.canvas) {
       document.exitPointerLock();
     }
     const grid = this.scene.getObjectByName("grid");
     if (grid) grid.visible = mode === "build";
+    if (mode !== "walk") this.setNear(null);
     this.updateGhost();
     this.events.onModeChange?.(mode);
+  }
+
+  private justLeftCar = false;
+
+  // ---------- driving ----------
+
+  /** The closest car within reach of the player, if any. */
+  private closestCar(): { car: Car | Parked; traffic: boolean } | null {
+    let best: { car: Car | Parked; traffic: boolean } | null = null;
+    let bestD = 4.5;
+    const check = (car: Car | Parked, traffic: boolean) => {
+      const d = Math.hypot(car.mesh.position.x - this.pos.x, car.mesh.position.z - this.pos.z);
+      if (d < bestD) {
+        bestD = d;
+        best = { car, traffic };
+      }
+    };
+    for (const c of this.cars) check(c, true);
+    for (const p of this.parked) check(p, false);
+    return best;
+  }
+
+  private setNear(kind: VehicleKind | null) {
+    if (kind === this.nearCar) return;
+    this.nearCar = kind;
+    this.events.onNearCar?.(kind);
+  }
+
+  /** Get into the closest car (walk mode). Returns true if you got in. */
+  enterCar() {
+    if (this.mode !== "walk") return false;
+    const found = this.closestCar();
+    if (!found) return false;
+    const { car, traffic } = found;
+    if (traffic) this.cars = this.cars.filter((c) => c !== car);
+    else this.parked = this.parked.filter((p) => p !== car);
+    const kind = (car.mesh.userData["vkind"] as VehicleKind | undefined) ?? "car";
+    this.drive = { mesh: car.mesh, kind, speed: 0, heading: car.mesh.rotation.y };
+    this.siren = false;
+    this.camYawOff = 0;
+    this.chaseReady = false;
+    this.setMode("drive");
+    return true;
+  }
+
+  /** Park the car where it is and step out beside it. */
+  private leaveCar(placePlayer: boolean) {
+    const d = this.drive;
+    if (!d) return;
+    this.drive = null;
+    this.siren = false;
+    this.parked.push({ mesh: d.mesh, kind: d.kind, tile: null });
+    if (!placePlayer) return;
+    const h = d.heading;
+    const fx = Math.sin(h);
+    const fz = Math.cos(h);
+    // driver's side is the left: (fz, -fx) points right of the car's forward... so use the opposite
+    const tries: [number, number][] = [
+      [fz * 2.6, -fx * 2.6],
+      [-fz * 2.6, fx * 2.6],
+      [-fx * 4.5, -fz * 4.5],
+      [fx * 4.5, fz * 4.5],
+    ];
+    const p = d.mesh.position;
+    const spot = tries.find(([ox, oz]) => !this.blocked(p.x + ox, p.z + oz)) ?? tries[0]!;
+    this.pos.set(p.x + spot[0], 0, p.z + spot[1]);
+    this.vy = 0;
+    this.lookYaw = h + Math.PI;
+    this.lookPitch = 0;
+    this.justLeftCar = true;
+  }
+
+  get vehicle(): VehicleKind | null {
+    return this.drive?.kind ?? null;
+  }
+
+  /** Speed of the car you're driving, in km/h. */
+  get speedKmh() {
+    return Math.round(Math.abs(this.drive?.speed ?? 0) * 3.6);
+  }
+
+  toggleSiren() {
+    if (this.drive && this.drive.kind !== "car") this.siren = !this.siren;
+    if (this.siren) this.beep(660, 0.25, "square", 0.04);
+  }
+
+  honk() {
+    if (!this.drive) return;
+    const big = this.drive.kind === "fire";
+    this.beep(big ? 220 : 392, 0.35, "sawtooth", 0.05);
+    this.beep(big ? 277 : 494, 0.35, "sawtooth", 0.04);
+  }
+
+  private beep(freq: number, secs: number, type: OscillatorType, vol: number) {
+    try {
+      this.audio ??= new AudioContext();
+      const a = this.audio;
+      const o = a.createOscillator();
+      const g = a.createGain();
+      o.type = type;
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(vol, a.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + secs);
+      o.connect(g).connect(a.destination);
+      o.start();
+      o.stop(a.currentTime + secs);
+    } catch {
+      /* no sound available */
+    }
+  }
+
+  private carBlocked(x: number, z: number, h: number, kind: VehicleKind) {
+    const lim = HALF + 300;
+    if (Math.abs(x) > lim || Math.abs(z) > lim) return true;
+    const len = kind === "fire" ? 3.2 : 1.9;
+    const half = kind === "fire" ? 1.1 : 0.85;
+    const fx = Math.sin(h);
+    const fz = Math.cos(h);
+    for (const a of [len, -len, 0]) {
+      for (const b of [half, -half]) {
+        if (this.solidAt(x + fx * a + fz * b, z + fz * a - fx * b)) return true;
+      }
+    }
+    return false;
+  }
+
+  private stepDrive(dt: number) {
+    const d = this.drive;
+    if (!d) return;
+    const k = this.keys;
+    let throttle = -this.stick.y;
+    let steer = -this.stick.x;
+    if (k.has("KeyW") || k.has("ArrowUp")) throttle += 1;
+    if (k.has("KeyS") || k.has("ArrowDown")) throttle -= 1;
+    if (k.has("KeyA") || k.has("ArrowLeft")) steer += 1;
+    if (k.has("KeyD") || k.has("ArrowRight")) steer -= 1;
+    throttle = clamp(throttle, -1, 1);
+    steer = clamp(steer, -1, 1);
+    const braking =
+      k.has("Space") || (throttle < 0 && d.speed > 0.5) || (throttle > 0 && d.speed < -0.5);
+    const max = d.kind === "fire" ? DRIVE_MAX * 0.75 : DRIVE_MAX;
+    if (braking) {
+      d.speed = moveToward(d.speed, 0, 28 * dt);
+    } else if (throttle) {
+      d.speed = clamp(d.speed + throttle * (d.kind === "fire" ? 8 : 12) * dt, -DRIVE_REVERSE, max);
+    } else {
+      d.speed = moveToward(d.speed, 0, 4 * dt);
+    }
+    const grip = clamp(Math.abs(d.speed) / 5, 0, 1) * Math.sign(d.speed);
+    d.heading += steer * 1.8 * grip * dt;
+    const nx = d.mesh.position.x + Math.sin(d.heading) * d.speed * dt;
+    const nz = d.mesh.position.z + Math.cos(d.heading) * d.speed * dt;
+    if (this.carBlocked(nx, nz, d.heading, d.kind)) {
+      if (Math.abs(d.speed) > 8) this.beep(90, 0.18, "triangle", 0.08); // bonk
+      d.speed = -d.speed * 0.25;
+    } else {
+      d.mesh.position.x = nx;
+      d.mesh.position.z = nz;
+    }
+    d.mesh.position.y = this.groundAt(d.mesh.position.x, d.mesh.position.z);
+    d.mesh.rotation.y = d.heading;
+    // camera
+    this.camYawOff *= Math.pow(0.15, dt); // drifts back behind the car
+    const p = d.mesh.position;
+    if (this.driverView) {
+      const seatUp = d.kind === "fire" ? 2.75 : 1.85;
+      const seatFwd = d.kind === "fire" ? 2.6 : 0.3;
+      this.camera.position.set(
+        p.x + Math.sin(d.heading) * seatFwd,
+        p.y + seatUp,
+        p.z + Math.cos(d.heading) * seatFwd,
+      );
+      this.camera.rotation.set(-0.05, d.heading + Math.PI + this.camYawOff, 0, "YXZ");
+      this.chaseReady = false;
+    } else {
+      const full = d.kind === "fire" ? 13 : 9;
+      const ang = d.heading + this.camYawOff;
+      // pull the camera in (and up) when a building is behind the car, so it never ends up inside a wall
+      let back = full;
+      for (let k = 3; k <= full; k += 0.5) {
+        if (this.solidAt(p.x - Math.sin(ang) * k, p.z - Math.cos(ang) * k)) {
+          back = Math.max(3, k - 1);
+          break;
+        }
+      }
+      const want = new THREE.Vector3(
+        p.x - Math.sin(ang) * back,
+        p.y + (d.kind === "fire" ? 5 : 3.6) + (full - back) * 0.6,
+        p.z - Math.cos(ang) * back,
+      );
+      if (!this.chaseReady) {
+        this.chase.copy(want);
+        this.chaseReady = true;
+      }
+      this.chase.lerp(want, 1 - Math.pow(0.002, dt));
+      this.camera.position.copy(this.chase);
+      this.camera.lookAt(p.x + Math.sin(d.heading) * 4, p.y + 1.4, p.z + Math.cos(d.heading) * 4);
+    }
   }
 
   private findStart() {
@@ -1147,6 +1748,16 @@ export class CityScene {
       this.jump();
       e.preventDefault();
     }
+    if (e.code === "Space" && this.mode === "drive") e.preventDefault();
+    if (e.code === "KeyE" && !e.repeat) {
+      if (this.mode === "walk") this.enterCar();
+      else if (this.mode === "drive") this.setMode("walk");
+    }
+    if (this.mode === "drive" && !e.repeat) {
+      if (e.code === "KeyH") this.honk();
+      if (e.code === "KeyC") this.driverView = !this.driverView;
+      if (e.code === "KeyL") this.toggleSiren();
+    }
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
   };
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
@@ -1167,6 +1778,10 @@ export class CityScene {
       this.dragMode = "look";
       return;
     }
+    if (this.mode === "drive") {
+      this.dragMode = "look";
+      return;
+    }
     if (this.pointers.size === 2) {
       this.dragMode = "orbit";
       const [a, b] = [...this.pointers.values()];
@@ -1181,6 +1796,14 @@ export class CityScene {
   };
 
   private onPointerMove = (e: PointerEvent) => {
+    if (this.mode === "drive") {
+      const p = this.pointers.get(e.pointerId);
+      if (!p) return;
+      this.camYawOff -= (e.clientX - p.x) * 0.006;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      return;
+    }
     if (this.mode === "walk") {
       if (document.pointerLockElement === this.canvas) {
         this.turn(e.movementX, e.movementY, 0.0025);
@@ -1335,7 +1958,14 @@ export class CityScene {
   step(dt: number) {
     this.clock += dt;
     if (this.mode === "build") this.stepBuild(dt);
-    else this.stepWalk(dt);
+    else if (this.mode === "drive") this.stepDrive(dt);
+    else {
+      this.stepWalk(dt);
+      const near = this.closestCar();
+      this.setNear(
+        near ? ((near.car.mesh.userData["vkind"] as VehicleKind | undefined) ?? "car") : null,
+      );
+    }
     this.sky.position.copy(this.camera.position);
     this.updateCars(dt);
     for (const j of this.fountainJets) j.scale.y = 1.4 + Math.sin(this.clock * 6) * 0.3;
@@ -1345,6 +1975,14 @@ export class CityScene {
     }
     const blink = Math.sin(this.clock * 3) > 0.6 ? 1.6 : 0.05;
     this.blinker.emissiveIntensity = blink;
+    for (const w of this.ferrisWheels) {
+      w.rotation.z = this.clock * 0.25;
+      // cabins hang straight down as the wheel turns
+      for (const c of w.children) if (c.userData["cabin"]) c.rotation.z = -w.rotation.z;
+    }
+    const flash = this.siren ? Math.floor(this.clock * 6) % 2 : -1;
+    this.sirenRed.emissiveIntensity = flash === 0 ? 3 : 0.2;
+    this.sirenBlue.emissiveIntensity = flash === 1 ? 3 : 0.2;
   }
 
   private stepBuild(dt: number) {
@@ -1436,6 +2074,14 @@ export class CityScene {
     const lz = Math.abs(wz - c.z);
     if (tile.kind === "fountain") return Math.hypot(lx, lz) < 3.5;
     if (!PIECE[tile.kind].solid) return false;
+    const backTo = BACK_ONLY[tile.kind];
+    if (backTo !== undefined) {
+      // only the back of the tile has a building; the front is a driveway
+      const [fx, fz] = DIRS[tile.rot]!;
+      const along = (wx - c.x) * fx + (wz - c.z) * fz;
+      return lx < 4.3 && lz < 4.3 && along < backTo;
+    }
+    if (tile.kind === "pond") return Math.hypot(lx, lz * 1.15) < 4;
     // buildings sit inside the tile, leaving the pavement edge walkable
     const half = tile.kind === "spire" ? 3.8 : tile.kind === "house" ? 3.6 : 4.3;
     return lx < half && lz < half;
@@ -1462,6 +2108,9 @@ export class CityScene {
     });
     for (const m of Object.values(this.mats)) m.dispose();
     this.blinker.dispose();
+    this.sirenRed.dispose();
+    this.sirenBlue.dispose();
+    void this.audio?.close();
     this.ghostMat.dispose();
     for (const t of [this.texHouse, this.texGlass]) {
       t.map.dispose();
@@ -1496,6 +2145,10 @@ function clamp(v: number, lo: number, hi: number) {
 
 function rotToAngle(rot: number) {
   return (rot * Math.PI) / 2;
+}
+
+function moveToward(v: number, target: number, by: number) {
+  return v < target ? Math.min(target, v + by) : Math.max(target, v - by);
 }
 
 function lerpAngle(a: number, b: number, t: number) {
