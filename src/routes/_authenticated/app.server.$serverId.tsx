@@ -30,6 +30,8 @@ import { ServerModeration } from "@/components/horizon/moderation";
 import { SERVER_EMOJIS } from "@/lib/server-settings";
 import { ServerEventsButton } from "@/components/horizon/server-events";
 import { ServerWelcomeGate, ServerWelcomeSettings } from "@/components/horizon/server-welcome";
+import { DailyTriviaSettings } from "@/components/horizon/daily-trivia";
+import { useDailyTriviaAutoPost } from "@/lib/horizon/daily-trivia";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId")({
   head: () => ({ meta: [
@@ -55,6 +57,7 @@ function ServerLayout() {
   const voice = useVoice();
   const navigate = useNavigate();
   const roster = useVoiceRoster(serverId);
+  useDailyTriviaAutoPost(serverId);
 
   if (server.isLoading) {
     return (
@@ -558,9 +561,10 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
       <DialogContent className="max-h-[90dvh] overflow-y-auto border-border bg-panel sm:max-w-2xl">
         <DialogHeader><DialogTitle className="flex items-center gap-2"><Settings className="h-5 w-5" /> {s.name} settings</DialogTitle></DialogHeader>
         <Tabs defaultValue="overview">
-          <TabsList className="grid h-auto w-full grid-cols-4 sm:grid-cols-7">
+          <TabsList className="grid h-auto w-full grid-cols-4 sm:grid-cols-8">
             <TabsTrigger value="overview" className="px-2">Overview</TabsTrigger>
             <TabsTrigger value="welcome" className="px-2">Welcome</TabsTrigger>
+            <TabsTrigger value="trivia" className="px-2">Trivia</TabsTrigger>
             <TabsTrigger value="emojis" className="px-2">Emojis</TabsTrigger>
             <TabsTrigger value="stickers" className="px-2">Stickers</TabsTrigger>
             <TabsTrigger value="roles" className="px-2">Roles</TabsTrigger>
@@ -613,6 +617,7 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
             {canManageServer && <Button onClick={save} disabled={busy || !name.trim()}>{busy ? "Saving…" : "Save changes"}</Button>}
           </TabsContent>
           <TabsContent value="welcome" className="pt-3"><ServerWelcomeSettings serverId={serverId} uid={uid} data={data} /></TabsContent>
+          <TabsContent value="trivia" className="pt-3"><DailyTriviaSettings serverId={serverId} uid={uid} data={data} /></TabsContent>
           <TabsContent value="stickers" className="pt-3"><ServerStickersManager serverId={serverId} uid={uid} canManage={canManageServer} /></TabsContent>
           <TabsContent value="roles" className="pt-3"><ServerRolesManager serverId={serverId} data={data} /></TabsContent>
           <TabsContent value="bots" className="pt-3"><ServerBotsManager serverId={serverId} data={data} /></TabsContent>
