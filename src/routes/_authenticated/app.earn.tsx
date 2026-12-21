@@ -25,6 +25,16 @@ import {
   useEarnRefresh,
   useRewardIds,
 } from "@/components/horizon/earn-more";
+import {
+  AdminGlomeCodes,
+  DailyTrivia,
+  ExtrasSetupNotice,
+  GlomeDrop,
+  InviteFriends,
+  RedeemCode,
+  WeeklyQuests,
+  useEarnExtras,
+} from "@/components/horizon/earn-extra";
 
 export const Route = createFileRoute("/_authenticated/app/earn")({
   head: () => ({
@@ -188,13 +198,14 @@ const VIDEOS = [
 ] as const;
 
 function EarnPage() {
-  const { uid, isOwner } = useHorizon();
+  const { uid, isOwner, isAdmin } = useHorizon();
   const wallet = useWallet(uid);
   const claims = useClaims(uid);
   const dailyClaims = useDailyClaims(uid);
   const ready = Array.isArray(dailyClaims.data);
   const progress = useEarnProgress(uid, ready);
   const rewardIds = useRewardIds();
+  const extras = useEarnExtras(uid, ready);
   const refresh = useEarnRefresh(uid);
   const [survey, setSurvey] = useState<(typeof SURVEYS)[number] | null>(null);
   const [video, setVideo] = useState<(typeof VIDEOS)[number] | null>(null);
@@ -305,13 +316,44 @@ function EarnPage() {
               claimed={dailyClaims.data ?? []}
               progress={progress.data}
             />
+            {extras.data && (
+              <>
+                <GlomeDrop uid={uid} drop={extras.data.drop} />
+                <DailyTrivia uid={uid} trivia={extras.data.trivia} />
+              </>
+            )}
           </section>
+          {ready && extras.data === null && (
+            <div className="max-w-3xl">
+              <ExtrasSetupNotice />
+            </div>
+          )}
+          {extras.data && (
+            <section className="max-w-3xl space-y-2">
+              <h3 className="font-bold">Weekly</h3>
+              <WeeklyQuests
+                uid={uid}
+                claimed={extras.data.weekly_claimed}
+                weekEnds={extras.data.week_ends}
+                progress={progress.data}
+              />
+            </section>
+          )}
           <Achievements
             uid={uid}
             ready={ready}
             claims={claims.data ?? []}
             progress={progress.data}
+            rewardIds={rewardIds.data}
           />
+          {extras.data && (
+            <section className="max-w-3xl space-y-2">
+              <h3 className="font-bold">Friends & codes</h3>
+              <InviteFriends uid={uid} invite={extras.data.invite} />
+              <RedeemCode uid={uid} />
+              {isAdmin && <AdminGlomeCodes />}
+            </section>
+          )}
           <section className="max-w-3xl space-y-2">
             <h3 className="font-bold">Surveys</h3>
             {SURVEYS.map((s) => (

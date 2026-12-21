@@ -29,9 +29,23 @@ export interface EarnProgress {
   has_deco: boolean;
   account_days: number;
   streak: number;
+  // Added by docs/database/even_more_glome_rewards.sql.
+  reactions?: number;
+  polls?: number;
+  forum_posts?: number;
+  art_approved?: number;
+  gifts_sent?: number;
+  games_played?: number;
+  invites?: number;
+  trivia_right?: number;
+  messages_week?: number;
+  checkins_week?: number;
+  servers_week?: number;
+  reactions_week?: number;
+  games_week?: number;
 }
 
-type Metric = keyof EarnProgress;
+export type Metric = keyof EarnProgress;
 
 export interface Achievement {
   id: string;
@@ -175,6 +189,131 @@ export const ACHIEVEMENTS: Achievement[] = [
   },
 ];
 
+/** Mirrors claim_achievement() in docs/database/even_more_glome_rewards.sql. */
+export const MORE_ACHIEVEMENTS: Achievement[] = [
+  {
+    id: "ach:react1",
+    title: "Reactor",
+    how: "React to a message",
+    reward: 25,
+    metric: "reactions",
+    goal: 1,
+  },
+  {
+    id: "ach:react100",
+    title: "Hype machine",
+    how: "React to 100 messages",
+    reward: 200,
+    metric: "reactions",
+    goal: 100,
+  },
+  { id: "ach:poll1", title: "Pollster", how: "Start a poll", reward: 50, metric: "polls", goal: 1 },
+  {
+    id: "ach:forum1",
+    title: "Storyteller",
+    how: "Start a forum post",
+    reward: 50,
+    metric: "forum_posts",
+    goal: 1,
+  },
+  {
+    id: "ach:art1",
+    title: "Featured artist",
+    how: "Get a Community design approved",
+    reward: 300,
+    metric: "art_approved",
+    goal: 1,
+  },
+  {
+    id: "ach:gift1",
+    title: "Generous",
+    how: "Send someone a gift",
+    reward: 75,
+    metric: "gifts_sent",
+    goal: 1,
+  },
+  {
+    id: "ach:play10",
+    title: "Gamer",
+    how: "Finish 10 minigame runs",
+    reward: 75,
+    metric: "games_played",
+    goal: 10,
+  },
+  {
+    id: "ach:play100",
+    title: "Arcade legend",
+    how: "Finish 100 minigame runs",
+    reward: 300,
+    metric: "games_played",
+    goal: 100,
+  },
+  {
+    id: "ach:trivia10",
+    title: "Know-it-all",
+    how: "Get 10 daily trivia questions right",
+    reward: 200,
+    metric: "trivia_right",
+    goal: 10,
+  },
+  {
+    id: "ach:invite1",
+    title: "Recruiter",
+    how: "Invite a friend who sticks around",
+    reward: 150,
+    metric: "invites",
+    goal: 1,
+  },
+  {
+    id: "ach:invite5",
+    title: "Ambassador",
+    how: "Invite 5 friends who stick around",
+    reward: 750,
+    metric: "invites",
+    goal: 5,
+  },
+  {
+    id: "ach:friend30",
+    title: "Celebrity",
+    how: "Have 30 friends",
+    reward: 1000,
+    metric: "friends",
+    goal: 30,
+  },
+  {
+    id: "ach:msg10000",
+    title: "Never stops talking",
+    how: "Send 10,000 messages",
+    reward: 3000,
+    metric: "messages_total",
+    goal: 10000,
+  },
+  {
+    id: "ach:age100",
+    title: "Old friend",
+    how: "Be on Horizon for 100 days",
+    reward: 600,
+    metric: "account_days",
+    goal: 100,
+  },
+  {
+    id: "ach:age365",
+    title: "One year on Horizon",
+    how: "Be on Horizon for a whole year",
+    reward: 2500,
+    metric: "account_days",
+    goal: 365,
+  },
+  {
+    id: "ach:streak100",
+    title: "Unstoppable",
+    how: "Check in 100 days in a row",
+    reward: 5000,
+    metric: "streak",
+    goal: 100,
+  },
+];
+
 export interface Quest {
   id: string;
   title: string;
@@ -219,7 +358,7 @@ export function isMissingSetup(e: unknown) {
     return true;
   const msg = err.message ?? "";
   return (
-    /daily_rewards|my_earn_progress|claim_daily_spin|claim_daily_quest|claim_achievement/.test(
+    /daily_rewards|my_earn_progress|my_earn_extras|claim_daily_spin|claim_daily_quest|claim_achievement/.test(
       msg,
     ) && /could not find|does not exist/i.test(msg)
   );
@@ -280,6 +419,7 @@ export function useEarnRefresh(uid: string) {
     qc.invalidateQueries({ queryKey: ["claims", uid] });
     qc.invalidateQueries({ queryKey: ["daily-rewards", uid] });
     qc.invalidateQueries({ queryKey: ["earn-progress", uid] });
+    qc.invalidateQueries({ queryKey: ["earn-extras", uid] });
   };
 }
 
@@ -428,15 +568,19 @@ export function Achievements({
   ready,
   claims,
   progress,
+  rewardIds,
 }: {
   uid: string;
   ready: boolean;
   claims: string[];
   progress?: EarnProgress | undefined;
+  /** Reward rows in the database. The newer achievements only show once theirs exist. */
+  rewardIds?: string[] | undefined;
 }) {
   const refresh = useEarnRefresh(uid);
   const [busy, setBusy] = useState<string | null>(null);
-  const earned = ACHIEVEMENTS.filter((a) => claims.includes(a.id)).length;
+  const list = [...ACHIEVEMENTS, ...MORE_ACHIEVEMENTS.filter((a) => rewardIds?.includes(a.id))];
+  const earned = list.filter((a) => claims.includes(a.id)).length;
 
   async function claim(a: Achievement) {
     setBusy(a.id);
@@ -455,11 +599,11 @@ export function Achievements({
       <h3 className="flex items-center gap-2 font-bold">
         <Trophy className="h-4 w-4 text-muted-foreground" /> Achievements
         <span className="text-sm font-normal text-muted-foreground">
-          {earned}/{ACHIEVEMENTS.length} earned
+          {earned}/{list.length} earned
         </span>
       </h3>
       <div className="grid gap-2 sm:grid-cols-2">
-        {ACHIEVEMENTS.map((a) => {
+        {list.map((a) => {
           const done = claims.includes(a.id);
           const have = progressOf(progress, a.metric, a.goal);
           const unlocked = have >= a.goal;
