@@ -1,4 +1,4 @@
-// The Horizon Auction House (Community > Auction House): one-of-a-kind relic decorations
+// The Mythical Vault (Community > Mythical Vault): one-of-a-kind relic decorations
 // auctioned for Glomes. All the money rules run in the database (docs/database/glome_auctions.sql).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -191,7 +191,7 @@ export function AuctionHouse() {
               <Gavel className="h-4 w-4" /> Est. 2026
             </p>
             <h1 className="mt-1 font-display text-3xl font-extrabold text-white md:text-4xl">
-              The Horizon Auction House
+              The Mythical Vault
             </h1>
             <p className="mt-1 max-w-xl text-sm text-white/70">
               One-of-a-kind relics, bid for with Glomes. Only one of each will ever exist. Outbid?
@@ -222,7 +222,7 @@ export function AuctionHouse() {
 
       {missing && (
         <p className="rounded-2xl border border-[#ffd36e]/30 bg-sunk p-5 text-center text-muted-foreground">
-          The Auction House is almost ready. Bidding switches on once glome_auctions.sql has been
+          The Mythical Vault is almost ready. Bidding switches on once glome_auctions.sql has been
           run. You can already preview the relics below.
         </p>
       )}
@@ -264,7 +264,7 @@ export function AuctionHouse() {
       )}
 
       <div>
-        <SectionTitle icon={<Sparkles className="h-4 w-4" />}>The relic vault</SectionTitle>
+        <SectionTitle icon={<Sparkles className="h-4 w-4" />}>Every relic</SectionTitle>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {RELICS.map((r) => {
             const ownerId = owners.data?.get(`deco:${r.id}`);

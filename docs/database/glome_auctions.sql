@@ -1,6 +1,6 @@
--- Glome auctions: one-of-a-kind "relic" decorations auctioned for Glomes in Community > Auction House.
+-- Glome auctions: one-of-a-kind "relic" decorations auctioned for Glomes in Community > Mythical Vault.
 -- Run once in the Supabase SQL Editor (SQL Editor > New query > paste > Run). Safe to run more than once.
--- Until it has run, the Auction House shows the relics but says auctions are almost ready.
+-- Until it has run, the Mythical Vault shows the relics but says auctions are almost ready.
 --
 -- How it works, all checked here in the database (the app can't skip any of it):
 --   * The owner and admins start an auction for a relic (decoration ids starting "au_").
