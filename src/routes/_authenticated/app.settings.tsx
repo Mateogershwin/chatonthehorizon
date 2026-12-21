@@ -15,7 +15,7 @@ import { StatusList } from "@/components/horizon/status-picker";
 import { ItemTile, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HUser } from "@/lib/horizon/data";
-import { canSeeItem, canUseItem, catalog, isAdminOnly, isUnreleased, itemInfo, type ItemKind } from "@/lib/cosmetics";
+import { canSeeItem, canUseItem, catalog, isAdminOnly, isRelic, isUnreleased, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { ThemePicker } from "@/components/horizon/theme-picker";
@@ -89,6 +89,12 @@ function SettingsPage() {
       }
       if (isAdminOnly(kind, id)) {
         toast("Only Horizon admins can wear this one");
+        return;
+      }
+      if (isRelic(kind, id)) {
+        toast("This relic is one of a kind. Win it in the Auction House", {
+          action: { label: "Auction House", onClick: () => navigate({ to: "/app/community", search: { tab: "auctions" } }) },
+        });
         return;
       }
       const { price } = itemInfo(kind, id);

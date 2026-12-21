@@ -2,7 +2,7 @@
 // card materials and name styles.
 // Prices here are for display only; the database (shop_items) is the source of truth for purchases.
 
-export type Rarity = "Free" | "Rare" | "Epic" | "Legendary" | "Exclusive" | "Admin";
+export type Rarity = "Free" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Exclusive" | "Admin";
 export type ItemKind = "deco" | "fx" | "plate" | "frame" | "mat" | "name";
 export const ITEM_KINDS: ItemKind[] = ["deco", "fx", "plate", "frame", "mat", "name"];
 export const isItemKind = (v: string): v is ItemKind => (ITEM_KINDS as string[]).includes(v);
@@ -22,9 +22,10 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   name: "Name style",
 };
 
-export type Collection = "ny" | "xmas" | "hk" | "mn" | "mk" | "owner" | "admin" | "classic";
+export type Collection = "relic" | "ny" | "xmas" | "hk" | "mn" | "mk" | "owner" | "admin" | "classic";
 export const COLLECTIONS: { id: Collection | "all"; name: string }[] = [
   { id: "all", name: "Everything" },
+  { id: "relic", name: "Auction relics" },
   { id: "ny", name: "New Year" },
   { id: "xmas", name: "Christmas" },
   { id: "hk", name: "Hollow Knight" },
@@ -147,6 +148,15 @@ export const DECORATIONS: Decoration[] = [
   { id: "ad_wings", name: "Sentinel Wings", ring: "conic-gradient(#1b1f2b,#c9d2e3,#ff4d4d,#c9d2e3,#1b1f2b)", anim: spin(4) },
   { id: "ad_halo", name: "Warden's Halo", ring: "repeating-conic-gradient(#ff4d4d 0 18deg,#1b1f2b 18deg 36deg)", anim: spin(9) },
   { id: "ad_hammer", name: "Judge's Hammer", ring: "conic-gradient(#6b4a2b,#c9d2e3,#ff4d4d,#c9d2e3,#6b4a2b)", anim: pulse(1.8) },
+  // Auction relics (ids start with "au_"): one of each exists, and it's only won in the Auction House
+  { id: "au_orrery", name: "Celestial Orrery", ring: "conic-gradient(#5a3d12,#ffe6a3,#c9953b,#fff3c4,#5a3d12)", anim: spin(9) },
+  { id: "au_emberwing", name: "Emberwing Ascendant", ring: "conic-gradient(#9b001c,#ff4d00,#ffb300,#fff3a0,#ff4d00,#9b001c)", anim: spin(2.2) },
+  { id: "au_leviathan", name: "Abyssal Leviathan", ring: "conic-gradient(#04141c,#0f8f8a,#7ffff0,#1f5fbf,#04141c)", anim: spin(6) },
+  { id: "au_prism", name: "Prism Sovereign", ring: "conic-gradient(#a6f0ff,#c9a6ff,#ffb3e6,#fff,#7a8cff,#a6f0ff)", anim: spin(4) },
+  { id: "au_clockwork", name: "Clockwork Halo", ring: "repeating-conic-gradient(#8a5c12 0 8deg,#e0ad4f 8deg 16deg)", anim: "hz-spin 12s steps(45) infinite" },
+  { id: "au_aurora", name: "Aurora Veil", ring: "conic-gradient(#0b1030,#3dffb4,#5fd4ff,#b36bff,#0b1030)", anim: spin(7) },
+  { id: "au_eclipse", name: "Eclipse Corona", ring: "conic-gradient(#000,#1a1206,#000,#2a1d06,#000)", anim: "" },
+  { id: "au_sigil", name: "Runic Sigil", ring: "conic-gradient(#1a0b3d,#8a5cff,#5fd4ff,#8a5cff,#1a0b3d)", anim: spin(5) },
   // Owner exclusives
   { id: "crown", name: "Crown of the Horizon", ring: "conic-gradient(#7a4a00,#ffd700,#ff8a00,#fff6c8,#ffd700,#7a4a00)", anim: spin(2.8) },
   { id: "halo", name: "Founder's Halo", ring: "conic-gradient(#fff,#ffe9a8,#fff,#ffd27a,#fff)", anim: pulse(2.4) },
@@ -454,8 +464,28 @@ export const canSeeItem = (kind: ItemKind, id: string, opts: { isTrueOwner?: boo
 /** Admin-only avatar decorations: never sold, only admins (and owner-powered users) can wear them. */
 export const isAdminOnly = (kind: ItemKind, id: string) => kind === "deco" && id.startsWith("ad_");
 
+/**
+ * Auction relics: one-of-a-kind decorations that are never sold in the shop. The only way to get
+ * one is to win it in Community > Auction House (glome_auctions.sql makes their shop rows exclusive,
+ * so the database only lets the winner wear it).
+ */
+export const isRelic = (kind: ItemKind, id: string) => kind === "deco" && id.startsWith("au_");
+export const RELICS = DECORATIONS.filter((d) => isRelic("deco", d.id));
+/** A line of lore for each relic, shown in the Auction House. */
+export const RELIC_LORE: Record<string, string> = {
+  au_orrery: "A brass sky-engine from the first Horizon observatory. Its planets still keep perfect time.",
+  au_emberwing: "Wings that rekindle every dawn. Whoever wears them never quite cools down.",
+  au_leviathan: "It surfaced once from the deepest server and chose a single rider.",
+  au_prism: "Cut from one crystal that caught the very first sunrise over Horizon.",
+  au_clockwork: "Every tooth was turned by hand. It ticks a little faster when you're winning.",
+  au_aurora: "A strip of northern sky, folded small enough to wear.",
+  au_eclipse: "For one minute the moon stood still. This is what it left behind.",
+  au_sigil: "Sixteen runes no one can read, and a circle that never stops turning.",
+};
+
 export function itemInfo(kind: ItemKind, id: string): { rarity: Rarity; price: number; exclusive: boolean; hidden: boolean } {
   if (isAdminOnly(kind, id)) return { rarity: "Admin", price: 0, exclusive: false, hidden: true };
+  if (isRelic(kind, id)) return { rarity: "Mythic", price: 0, exclusive: true, hidden: true };
   const row = shopRows.get(itemKey(kind, id));
   if (row) {
     if (row.exclusive) return { rarity: "Exclusive", price: 0, exclusive: true, hidden: !!row.hidden };
@@ -476,6 +506,7 @@ export const isPremium = (kind: ItemKind, id: string) => {
 
 export function collectionOf(kind: ItemKind, id: string): Collection {
   if (isAdminOnly(kind, id)) return "admin";
+  if (isRelic(kind, id)) return "relic";
   if (itemInfo(kind, id).exclusive) return "owner";
   if (id.startsWith("ny_")) return "ny";
   if (id.startsWith("xm_")) return "xmas";
@@ -522,6 +553,7 @@ export const RARITY_CLASS: Record<Rarity, string> = {
   Rare: "text-rarity-rare",
   Epic: "text-rarity-epic",
   Legendary: "text-rarity-legendary",
+  Mythic: "text-[#ff6bd5]",
   Exclusive: "text-badge-owner",
   Admin: "text-badge-admin",
 };

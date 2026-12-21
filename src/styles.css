@@ -969,6 +969,291 @@
   }
 }
 
+/* ---------- Auction relics (decoration art, ids au_) ---------- */
+.hz-au-pulse {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hz-au-pulse 2.4s ease-in-out infinite;
+}
+@keyframes hz-au-pulse {
+  50% {
+    transform: scale(1.18);
+    opacity: 0.8;
+  }
+}
+.hz-au-flare {
+  animation: hz-au-flare 1.8s ease-in-out infinite;
+}
+@keyframes hz-au-flare {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 2px #ff8a00) brightness(1);
+  }
+  50% {
+    filter: drop-shadow(0 0 6px #ff4d00) brightness(1.15);
+  }
+}
+.hz-au-flicker {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 0 3px #ff8a00);
+  animation: hz-au-flicker 0.9s ease-in-out infinite alternate;
+}
+@keyframes hz-au-flicker {
+  0% {
+    transform: scale(1, 1) skewX(0deg);
+  }
+  50% {
+    transform: scale(0.94, 1.1) skewX(4deg);
+  }
+  100% {
+    transform: scale(1.04, 0.95) skewX(-3deg);
+  }
+}
+.hz-au-scales {
+  animation: hz-au-scales 1.6s linear infinite;
+}
+@keyframes hz-au-scales {
+  to {
+    stroke-dashoffset: -10.4;
+  }
+}
+/* Prism crown light fan sways around its base above the head. */
+.hz-au-fan {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: hz-au-fan 6s ease-in-out infinite;
+}
+@keyframes hz-au-fan {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+    opacity: 0.45;
+  }
+  50% {
+    transform: rotate(7deg);
+    opacity: 0.7;
+  }
+}
+.hz-au-sheen {
+  animation: hz-au-sheen 3.2s ease-in-out infinite;
+}
+@keyframes hz-au-sheen {
+  0%,
+  35% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(170px);
+  }
+}
+.hz-au-gear {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hz-spin 8s linear infinite;
+}
+.hz-au-steam {
+  opacity: 0;
+  animation: hz-au-steam 2.8s ease-out infinite;
+}
+@keyframes hz-au-steam {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-18px) scale(1.5);
+    opacity: 0;
+  }
+}
+.hz-au-wave {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: hz-au-wave 4.5s ease-in-out infinite;
+}
+@keyframes hz-au-wave {
+  0%,
+  100% {
+    transform: translateX(0) scaleY(1);
+    opacity: 0.85;
+  }
+  33% {
+    transform: translateX(3px) scaleY(1.06);
+    opacity: 1;
+  }
+  66% {
+    transform: translateX(-3px) scaleY(0.95);
+    opacity: 0.7;
+  }
+}
+/* Turns around the avatar centre (see .hz-ad-sweep for why this uses px). */
+.hz-au-turn {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  animation: hz-spin 30s linear infinite;
+}
+.hz-au-flash {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px #ffd36e);
+  animation: hz-au-flash 4s ease-in-out infinite;
+}
+@keyframes hz-au-flash {
+  0%,
+  60%,
+  100% {
+    transform: scale(0.35) rotate(0deg);
+    opacity: 0.4;
+  }
+  75% {
+    transform: scale(1.1) rotate(45deg);
+    opacity: 1;
+  }
+}
+.hz-au-glowv {
+  filter: drop-shadow(0 0 2px #8a5cff) drop-shadow(0 0 5px #5fd4ff88);
+  animation: hz-au-glowv 3s ease-in-out infinite;
+}
+@keyframes hz-au-glowv {
+  50% {
+    filter: drop-shadow(0 0 4px #b48cff) drop-shadow(0 0 9px #5fd4ff);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hz-au-pulse,
+  .hz-au-flare,
+  .hz-au-flicker,
+  .hz-au-scales,
+  .hz-au-fan,
+  .hz-au-sheen,
+  .hz-au-gear,
+  .hz-au-steam,
+  .hz-au-wave,
+  .hz-au-turn,
+  .hz-au-flash,
+  .hz-au-glowv,
+  .hz-showcase-rays,
+  .hz-auction-urgent,
+  .hz-relic-name {
+    animation: none;
+  }
+  .hz-au-steam {
+    opacity: 0.6;
+  }
+}
+
+/* ---------- Auction House page ---------- */
+.hz-auction-hero {
+  background:
+    radial-gradient(circle at 85% 10%, #ffd36e33, transparent 40%),
+    radial-gradient(circle at 10% 110%, #ff6bd522, transparent 45%),
+    repeating-linear-gradient(90deg, #ffffff05 0 2px, transparent 2px 22px),
+    linear-gradient(135deg, #2a0a1e, #1a0d33 55%, #0d0a1f);
+}
+.hz-auction-hero::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1px solid #ffd36e26;
+  border-radius: 1.2rem;
+  pointer-events: none;
+}
+.hz-auction-stage {
+  background:
+    radial-gradient(ellipse at 25% 0%, #ffd36e1f, transparent 55%),
+    radial-gradient(ellipse at 100% 100%, #ff6bd51a, transparent 50%),
+    linear-gradient(160deg, #1e0b24, #120a24 50%, #0a0816);
+}
+.hz-auction-card,
+.hz-relic-tile {
+  background:
+    radial-gradient(circle at 20% 50%, #ffd36e14, transparent 60%),
+    linear-gradient(150deg, #1e0b24, #110a20);
+}
+.hz-relic-tile {
+  color: #fff;
+}
+.hz-relic-glow {
+  position: absolute;
+  inset: auto 15% 40% 15%;
+  height: 50%;
+  border-radius: 9999px;
+  background: radial-gradient(#ff6bd533, transparent 70%);
+  filter: blur(10px);
+  opacity: 0.6;
+  transition: opacity 0.3s;
+}
+.hz-relic-tile:hover .hz-relic-glow {
+  opacity: 1;
+}
+.hz-showcase-beam {
+  position: absolute;
+  top: -10%;
+  left: 50%;
+  width: 70%;
+  height: 100%;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #fff6c855, #fff6c80a 70%, transparent);
+  clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+.hz-showcase-rays {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 260px;
+  height: 260px;
+  margin: -130px 0 0 -130px;
+  border-radius: 9999px;
+  background: repeating-conic-gradient(#ffd36e22 0 6deg, transparent 6deg 18deg);
+  mask-image: radial-gradient(circle, #000 25%, transparent 70%);
+  animation: hz-spin 40s linear infinite;
+  pointer-events: none;
+}
+.hz-pedestal {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 190px;
+  height: 34px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 35%, #5a3d6e, #241232 60%, #0a0612);
+  box-shadow:
+    0 -2px 0 #ffd36e88 inset,
+    0 14px 30px #000a,
+    0 0 40px #ffd36e33;
+}
+.hz-mythic-chip {
+  color: #1a0b1e;
+  background: linear-gradient(90deg, #ff6bd5, #ffd36e, #7df9ff, #ff6bd5);
+  background-size: 200% 100%;
+}
+.hz-relic-name {
+  background: linear-gradient(90deg, #fff6c8, #ffd36e 30%, #fff 50%, #ffd36e 70%, #fff6c8);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: hz-relic-shine 5s linear infinite;
+}
+@keyframes hz-relic-shine {
+  to {
+    background-position: -200% 0;
+  }
+}
+.hz-auction-urgent {
+  animation: hz-auction-urgent 1s ease-in-out infinite;
+}
+@keyframes hz-auction-urgent {
+  50% {
+    transform: scale(1.04);
+  }
+}
+
 .hz-xmas-shelf {
   background:
     radial-gradient(circle at 8% 20%, #fff3 0 1.5px, transparent 2.5px) 0 0 / 60px 60px,

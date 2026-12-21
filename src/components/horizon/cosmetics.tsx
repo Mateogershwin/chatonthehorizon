@@ -1089,6 +1089,819 @@ function JudgeHammer() {
   );
 }
 
+// ---------- Auction relics (original designs, one of each exists, won only at auction) ----------
+const RL_GOLD = "#ffd36e";
+const RL_BRASS = "#c9953b";
+
+/** Point on a circle around (cx, cy), as "x y" for path data. */
+const pt = (cx: number, cy: number, r: number, a: number) =>
+  `${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)}`;
+
+/** Back layers paint after the avatar picture, so they cut out the avatar circle to look as if they pass behind it. */
+function Behind({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <mask id="hzm-au-behind" maskUnits="userSpaceOnUse" x="-100" y="-100" width="300" height="300">
+        <rect x="-100" y="-100" width="300" height="300" fill="#fff" />
+        <circle cx="50" cy="50" r="50" fill="#000" />
+      </mask>
+      <g mask="url(#hzm-au-behind)">{children}</g>
+    </>
+  );
+}
+
+/** Celestial Orrery: a brass armillary ring tilted around the avatar, with planets that really pass behind and in front of it. */
+const ORRERY_PATH = "M -18 50 A 68 15 0 0 0 118 50 A 68 15 0 0 0 -18 50";
+const ORRERY_PLANETS = [
+  { r: 6.6, fill: "url(#hzg-au-planet-a)", dur: 9, begin: 0 },
+  { r: 4.8, fill: "url(#hzg-au-planet-b)", dur: 9, begin: -4.5 },
+  { r: 3, fill: "#e8f4ff", dur: 5.5, begin: -1.3 },
+];
+function OrreryPlanets({ front }: { front: boolean }) {
+  return (
+    <>
+      {ORRERY_PLANETS.map((p, i) => (
+        <g key={i}>
+          <circle r={p.r} fill={p.fill} className={i === 0 ? "hz-art-glow" : undefined}>
+            <animateMotion
+              dur={`${p.dur}s`}
+              begin={`${p.begin}s`}
+              repeatCount="indefinite"
+              path={ORRERY_PATH}
+            />
+            {/* The first half of the loop is the near (lower) side of the ring: show the planet on the front layer only then. */}
+            <animate
+              attributeName="opacity"
+              dur={`${p.dur}s`}
+              begin={`${p.begin}s`}
+              repeatCount="indefinite"
+              calcMode="discrete"
+              keyTimes="0;0.5"
+              values={front ? "1;0" : "0;1"}
+            />
+          </circle>
+          {i === 0 && (
+            <ellipse
+              rx="8.6"
+              ry="2.2"
+              fill="none"
+              stroke="#f3d9a0"
+              strokeWidth="1"
+              transform="rotate(-18)"
+            >
+              <animateMotion
+                dur={`${p.dur}s`}
+                begin={`${p.begin}s`}
+                repeatCount="indefinite"
+                path={ORRERY_PATH}
+              />
+              <animate
+                attributeName="opacity"
+                dur={`${p.dur}s`}
+                begin={`${p.begin}s`}
+                repeatCount="indefinite"
+                calcMode="discrete"
+                keyTimes="0;0.5"
+                values={front ? "1;0" : "0;1"}
+              />
+            </ellipse>
+          )}
+        </g>
+      ))}
+    </>
+  );
+}
+function CelestialOrrery() {
+  const ring = (
+    <>
+      <path d={ORRERY_PATH} fill="none" stroke="#5a3d12" strokeWidth="5" />
+      <path d={ORRERY_PATH} fill="none" stroke="url(#hzg-au-brass)" strokeWidth="3.4" />
+      <path
+        d={ORRERY_PATH}
+        fill="none"
+        stroke="#fff3c4"
+        strokeWidth=".7"
+        strokeDasharray="0.8 4.2"
+      />
+    </>
+  );
+  const defs = (
+    <defs>
+      <linearGradient id="hzg-au-brass" x1="0" x2="1">
+        <stop offset="0" stopColor="#7a5418" />
+        <stop offset=".3" stopColor="#ffe6a3" />
+        <stop offset=".55" stopColor={RL_BRASS} />
+        <stop offset=".8" stopColor="#fff3c4" />
+        <stop offset="1" stopColor="#7a5418" />
+      </linearGradient>
+      <radialGradient id="hzg-au-planet-a" cx=".35" cy=".35">
+        <stop offset="0" stopColor="#fff1d6" />
+        <stop offset=".5" stopColor="#ff9a4d" />
+        <stop offset="1" stopColor="#8a2c0b" />
+      </radialGradient>
+      <radialGradient id="hzg-au-planet-b" cx=".35" cy=".35">
+        <stop offset="0" stopColor="#e6fbff" />
+        <stop offset=".5" stopColor="#4dc3ff" />
+        <stop offset="1" stopColor="#123a7a" />
+      </radialGradient>
+      <radialGradient id="hzg-au-sun">
+        <stop offset="0" stopColor="#fff" />
+        <stop offset=".4" stopColor="#fff3a0" />
+        <stop offset="1" stopColor="#ff9a1f" stopOpacity="0" />
+      </radialGradient>
+    </defs>
+  );
+  return [
+    // Far half of the ring and the planets behind the avatar.
+    <Art key="or-back" k="au-orrery-back" z={0}>
+      <Behind>
+        {defs}
+        <g transform="rotate(-14 50 50)">
+          {ring}
+          <OrreryPlanets front={false} />
+        </g>
+        <g className="hz-au-pulse">
+          <circle cx="50" cy="-14" r="13" fill="url(#hzg-au-sun)" />
+        </g>
+        <circle cx="50" cy="-14" r="4.4" fill="#fff8d8" />
+        {[-34, -2, 30].map((x, i) => (
+          <path
+            key={x}
+            d={`M${50 + x} ${i === 1 ? -26 : -6} l1.2 2.6 2.6 1.2 -2.6 1.2 -1.2 2.6 -1.2 -2.6 -2.6 -1.2 2.6 -1.2 Z`}
+            fill="#fff"
+            className="hz-ny-twinkle"
+            style={{ animationDelay: `${i * 0.6}s` }}
+          />
+        ))}
+      </Behind>
+    </Art>,
+    // Near half of the ring (the lower arc) passes in front of the avatar.
+    <Art key="or-front" k="au-orrery-front">
+      <g transform="rotate(-14 50 50)">
+        <g clipPath="url(#hzc-au-orrery-near)">
+          <clipPath id="hzc-au-orrery-near">
+            <rect x="-30" y="50" width="160" height="40" />
+          </clipPath>
+          {ring}
+        </g>
+        <OrreryPlanets front />
+      </g>
+    </Art>,
+  ];
+}
+
+/** One flame feather, from its root at (x, y) out along angle a. */
+function feather(x: number, y: number, a: number, len: number, w: number) {
+  const tip = pt(x, y, len, a);
+  const c1 = pt(x, y, len * 0.55, a - w);
+  const c2 = pt(x, y, len * 0.55, a + w);
+  return `M${x} ${y} Q${c1} ${tip} Q${c2} ${x} ${y} Z`;
+}
+/** Emberwing Ascendant: layered wings of living flame that beat behind the avatar, with a burning crest. */
+function EmberwingAscendant() {
+  const wing = (side: 1 | -1) => {
+    const x = side === 1 ? 84 : 16;
+    const base = side === 1 ? -0.15 : Math.PI + 0.15;
+    const rows = [
+      { n: 6, len: 64, w: 0.13, from: -0.95, to: 0.35, fill: "url(#hzg-au-ember-outer)" },
+      { n: 5, len: 46, w: 0.17, from: -0.8, to: 0.25, fill: "url(#hzg-au-ember-mid)" },
+      { n: 4, len: 30, w: 0.22, from: -0.65, to: 0.15, fill: "url(#hzg-au-ember-inner)" },
+    ];
+    return (
+      <g className={side === 1 ? "hz-wing-r" : "hz-wing-l"}>
+        {rows.map((r, ri) =>
+          Array.from({ length: r.n }, (_, i) => {
+            const t = r.from + ((r.to - r.from) * i) / (r.n - 1);
+            const a = side === 1 ? base + t : base - t;
+            return (
+              <path
+                key={`${ri}-${i}`}
+                d={feather(x, 46, a, r.len * (1 - Math.abs(t) * 0.25), r.w)}
+                fill={r.fill}
+                stroke="#7a1300"
+                strokeWidth=".5"
+                strokeOpacity=".6"
+              />
+            );
+          }),
+        )}
+      </g>
+    );
+  };
+  return [
+    <Art key="em-wings" k="au-ember-wings" z={0}>
+      <Behind>
+        <defs>
+          <linearGradient id="hzg-au-ember-outer" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0" stopColor="#ffb300" />
+            <stop offset=".5" stopColor="#ff4d00" />
+            <stop offset="1" stopColor="#9b001c" />
+          </linearGradient>
+          <linearGradient id="hzg-au-ember-mid" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0" stopColor="#fff3a0" />
+            <stop offset=".6" stopColor="#ff8a00" />
+            <stop offset="1" stopColor="#ff2d1a" />
+          </linearGradient>
+          <linearGradient id="hzg-au-ember-inner" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0" stopColor="#fff" />
+            <stop offset="1" stopColor="#ffd36e" />
+          </linearGradient>
+        </defs>
+        <g className="hz-au-flare">
+          {wing(-1)}
+          {wing(1)}
+        </g>
+      </Behind>
+    </Art>,
+    <Art key="em-crest" k="au-ember-crest">
+      {(
+        [
+          [38, -2, 0.7, 0],
+          [62, -2, 0.7, 0.25],
+          [50, -6, 1, 0.12],
+        ] as const
+      ).map(([x, y, s, d]) => (
+        <g key={x} className="hz-au-flicker" style={{ animationDelay: `${d}s` }}>
+          <path
+            transform={`translate(${x} ${y}) scale(${s})`}
+            d="M0 14 C -9 8, -6 -2, 0 -16 C 2 -6, 10 -2, 7 6 C 6 11, 3 14, 0 14 Z"
+            fill="url(#hzg-au-ember-mid)"
+            stroke="#ff4d00"
+            strokeWidth=".8"
+          />
+          <path
+            transform={`translate(${x} ${y + 4}) scale(${s * 0.5})`}
+            d="M0 14 C -9 8, -6 -2, 0 -16 C 2 -6, 10 -2, 7 6 C 6 11, 3 14, 0 14 Z"
+            fill="#fff8d8"
+          />
+        </g>
+      ))}
+    </Art>,
+  ];
+}
+
+/** Abyssal Leviathan: a deep-sea serpent coiled around the avatar, its scales shimmering, eye glowing. */
+const LEVI_BACK = "M 6 100 C -26 70, -22 14, 14 -6 C 36 -18, 66 -18, 86 -6";
+const LEVI_FRONT = "M 86 -6 C 98 2, 104 12, 100 22";
+function AbyssalLeviathan() {
+  const body = (d: string, k: string) => (
+    <g key={k}>
+      <path d={d} fill="none" stroke="#04141c" strokeWidth="13" strokeLinecap="round" />
+      <path d={d} fill="none" stroke="url(#hzg-au-levi)" strokeWidth="10.5" strokeLinecap="round" />
+      <path
+        d={d}
+        fill="none"
+        stroke="#7ffff0"
+        strokeOpacity=".55"
+        strokeWidth="7"
+        strokeDasharray="2.2 3"
+        className="hz-au-scales"
+      />
+      <path
+        d={d}
+        fill="none"
+        stroke="#c9fff8"
+        strokeOpacity=".5"
+        strokeWidth="1"
+        strokeDasharray="6 5"
+        transform="translate(-1.5 -2)"
+      />
+    </g>
+  );
+  const fins = Array.from({ length: 7 }, (_, i) => {
+    const a = Math.PI * (0.95 + i * 0.075);
+    const r = 60 + (i === 0 ? 4 : 0);
+    return `M${pt(46, 46, r, a - 0.05)} L${pt(46, 46, r + 12 - (i % 2) * 3, a + 0.03)} L${pt(46, 46, r, a + 0.08)} Z`;
+  }).join(" ");
+  return [
+    <Art key="lv-back" k="au-levi-back" z={0}>
+      <Behind>
+        <defs>
+          <linearGradient id="hzg-au-levi" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stopColor="#0a3a4a" />
+            <stop offset=".45" stopColor="#0f8f8a" />
+            <stop offset=".7" stopColor="#1f5fbf" />
+            <stop offset="1" stopColor="#0b2a5a" />
+          </linearGradient>
+          <radialGradient id="hzg-au-levi-eye">
+            <stop offset="0" stopColor="#fff" />
+            <stop offset=".4" stopColor="#7ffff0" />
+            <stop offset="1" stopColor="#00b3a7" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <path
+          d={fins}
+          fill="#11c3b4"
+          fillOpacity=".7"
+          stroke="#04141c"
+          strokeWidth=".8"
+          className="hz-art-sway"
+        />
+        {body(LEVI_BACK, "b")}
+      </Behind>
+    </Art>,
+    <Art key="lv-front" k="au-levi-front" className="hz-art-bob">
+      {/* The tail curls round the front at the bottom left (away from the status dot). */}
+      <path
+        d="M 6 100 C 14 108, 22 112, 30 110"
+        fill="none"
+        stroke="#04141c"
+        strokeWidth="9"
+        strokeLinecap="round"
+      />
+      <path
+        d="M 6 100 C 14 108, 22 112, 30 110"
+        fill="none"
+        stroke="url(#hzg-au-levi)"
+        strokeWidth="6.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M 29 110 L 40 104 L 37 112 L 41 120 Z"
+        fill="#11c3b4"
+        stroke="#04141c"
+        strokeWidth="1"
+        strokeLinejoin="round"
+      />
+      {body(LEVI_FRONT, "f")}
+      {/* Head, looking down at the avatar */}
+      <g transform="translate(100 24) rotate(28)">
+        <path
+          d="M -9 -4 C -10 8, -4 20, 0 26 C 4 20, 10 8, 9 -4 C 5 -9, -5 -9, -9 -4 Z"
+          fill="url(#hzg-au-levi)"
+          stroke="#04141c"
+          strokeWidth="1.6"
+        />
+        <path
+          d="M -9 -2 L -17 -12 L -8 -7 Z M 9 -2 L 17 -12 L 8 -7 Z"
+          fill="#11c3b4"
+          stroke="#04141c"
+          strokeWidth=".8"
+        />
+        <path
+          d="M -3 22 L -1 27 M 3 22 L 1 27"
+          stroke="#e8fffb"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
+        <circle cx="-4.2" cy="4" r="5" fill="url(#hzg-au-levi-eye)" className="hz-au-pulse" />
+        <circle cx="4.2" cy="4" r="5" fill="url(#hzg-au-levi-eye)" className="hz-au-pulse" />
+        <ellipse cx="-4.2" cy="4" rx="1" ry="2.2" fill="#04141c" />
+        <ellipse cx="4.2" cy="4" rx="1" ry="2.2" fill="#04141c" />
+      </g>
+    </Art>,
+  ];
+}
+
+/** A faceted crystal spike standing on the crown band. */
+function prismSpike(x: number, base: number, h: number, w: number) {
+  const top = base - h;
+  const outline = `M${x - w} ${base} L${x - w} ${top + w * 1.4} L${x} ${top} L${x + w} ${top + w * 1.4} L${x + w} ${base} Z`;
+  return (
+    <g key={x}>
+      <path
+        d={outline}
+        fill="url(#hzg-au-prism)"
+        stroke="#e8f6ff"
+        strokeWidth="1"
+        strokeLinejoin="round"
+      />
+      <path
+        d={`M${x} ${top} L${x} ${base} M${x - w} ${top + w * 1.4} L${x} ${top + w * 2.6} L${x + w} ${top + w * 1.4}`}
+        fill="none"
+        stroke="#ffffff"
+        strokeOpacity=".7"
+        strokeWidth=".7"
+      />
+      <path
+        d={`M${x - w} ${top + w * 1.4} L${x} ${top} L${x} ${base} L${x - w} ${base} Z`}
+        fill="#fff"
+        fillOpacity=".22"
+      />
+    </g>
+  );
+}
+/** Prism Sovereign: a crown of living crystal that splits light into a slowly turning rainbow. */
+function PrismSovereign() {
+  const rays = Array.from({ length: 18 }, (_, i) => {
+    const a = Math.PI + (i / 17) * Math.PI;
+    const len = i % 2 ? 30 : 42;
+    return <path key={i} d={`M50 -2 L${pt(50, -2, len, a - 0.035)} L${pt(50, -2, len, a + 0.035)} Z`} fill={`hsl(${(i * 20) % 360} 100% 75%)`} />;
+  });
+  const shape = (
+    <>
+      {prismSpike(26, 10, 16, 4.2)}
+      {prismSpike(74, 10, 16, 4.2)}
+      {prismSpike(38, 6, 24, 5)}
+      {prismSpike(62, 6, 24, 5)}
+      {prismSpike(50, 4, 34, 6)}
+    </>
+  );
+  return [
+    <Art key="pr-rays" k="au-prism-rays" z={0}>
+      <Behind>
+        <g className="hz-au-fan" opacity=".55" filter="url(#hzf-au-ray)">
+          <defs>
+            <filter id="hzf-au-ray" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation=".8" />
+            </filter>
+          </defs>
+          {rays}
+        </g>
+      </Behind>
+    </Art>,
+    <Art key="pr-crown" k="au-prism-crown" className="hz-art-bob">
+      <defs>
+        <linearGradient id="hzg-au-prism" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset=".3" stopColor="#a6f0ff" />
+          <stop offset=".55" stopColor="#c9a6ff" />
+          <stop offset=".8" stopColor="#ffb3e6" />
+          <stop offset="1" stopColor="#7a8cff" />
+        </linearGradient>
+        <linearGradient id="hzg-au-sheen" x1="0" x2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0" />
+          <stop offset=".5" stopColor="#fff" stopOpacity=".95" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id="hzc-au-prism">
+          <path d="M14 22 Q50 2 86 22 L86 10 L14 10 Z M20 10 L20 -12 L80 -12 L80 10 Z M44 4 L50 -30 L56 4 Z M33 6 L38 -18 L43 6 Z M57 6 L62 -18 L67 6 Z" />
+        </clipPath>
+      </defs>
+      <g className="hz-art-glow">{shape}</g>
+      <path
+        d="M14 18 Q50 0 86 18"
+        fill="none"
+        stroke="#5b4bb8"
+        strokeWidth="7"
+        strokeLinecap="round"
+      />
+      <path
+        d="M14 18 Q50 0 86 18"
+        fill="none"
+        stroke="url(#hzg-au-prism)"
+        strokeWidth="4.6"
+        strokeLinecap="round"
+      />
+      {[22, 36, 50, 64, 78].map((x, i) => (
+        <circle
+          key={x}
+          cx={x}
+          cy={i === 2 ? 9.3 : i % 2 ? 11.4 : 14.2}
+          r={i === 2 ? 2.6 : 1.7}
+          fill={["#ff5fa2", "#5fd4ff", "#ffffff", "#5fd4ff", "#ff5fa2"][i]}
+          stroke="#3b2f8a"
+          strokeWidth=".6"
+        />
+      ))}
+      <g clipPath="url(#hzc-au-prism)">
+        <rect
+          x="-40"
+          y="-40"
+          width="22"
+          height="70"
+          fill="url(#hzg-au-sheen)"
+          className="hz-au-sheen"
+        />
+      </g>
+      {[18, 84, 50].map((x, i) => (
+        <path
+          key={x}
+          d={`M${x} ${i === 2 ? -40 : -14} l1.4 3 3 1.4 -3 1.4 -1.4 3 -1.4 -3 -3 -1.4 3 -1.4 Z`}
+          fill="#fff"
+          className="hz-ny-twinkle"
+          style={{ animationDelay: `${i * 0.55}s` }}
+        />
+      ))}
+    </Art>,
+  ];
+}
+
+/** A gear outline with n teeth, centred on (0, 0). */
+function gearPath(r: number, n: number, depth = r * 0.2) {
+  const pts: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const s = Math.PI / n;
+    pts.push(
+      pt(0, 0, r - depth, a - s * 0.5),
+      pt(0, 0, r, a - s * 0.32),
+      pt(0, 0, r, a + s * 0.32),
+      pt(0, 0, r - depth, a + s * 0.5),
+    );
+  }
+  return `M${pts.join(" L")} Z`;
+}
+function Gear({
+  x,
+  y,
+  r,
+  n,
+  dur,
+  rev,
+}: {
+  x: number;
+  y: number;
+  r: number;
+  n: number;
+  dur: number;
+  rev?: boolean;
+}) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <g
+        className="hz-au-gear"
+        style={{ animationDuration: `${dur}s`, animationDirection: rev ? "reverse" : undefined }}
+      >
+        <path
+          d={gearPath(r, n)}
+          fill="url(#hzg-au-gear)"
+          stroke="#4a3008"
+          strokeWidth="1.1"
+          strokeLinejoin="round"
+        />
+        <circle r={r * 0.62} fill="none" stroke="#4a3008" strokeWidth=".8" />
+        {Array.from({ length: 5 }, (_, i) => (
+          <path
+            key={i}
+            d={`M0 0 L${pt(0, 0, r * 0.62, (i / 5) * Math.PI * 2)}`}
+            stroke="#7a5418"
+            strokeWidth="1.6"
+          />
+        ))}
+        <circle r={r * 0.24} fill="#2a1a04" stroke="#ffe6a3" strokeWidth=".8" />
+      </g>
+    </g>
+  );
+}
+/** Clockwork Halo: interlocking brass gears ticking above the head, a ruby heart and puffs of steam. */
+function ClockworkHalo() {
+  return [
+    <Art key="cw-ring" k="au-clock-ring" z={0}>
+      <Behind>
+        <circle cx="50" cy="50" r="58" fill="none" stroke="#4a3008" strokeWidth="4" />
+        <circle cx="50" cy="50" r="58" fill="none" stroke={RL_BRASS} strokeWidth="2.4" />
+        {Array.from({ length: 12 }, (_, i) => {
+          const a = (i / 12) * Math.PI * 2;
+          return (
+            <path
+              key={i}
+              d={`M${pt(50, 50, 54, a)} L${pt(50, 50, 62, a)}`}
+              stroke="#ffe6a3"
+              strokeWidth={i % 3 ? 1 : 2.2}
+            />
+          );
+        })}
+      </Behind>
+    </Art>,
+    <Art key="cw-gears" k="au-clock-gears">
+      <defs>
+        <radialGradient id="hzg-au-gear" cx=".4" cy=".35">
+          <stop offset="0" stopColor="#fff3c4" />
+          <stop offset=".45" stopColor="#e0ad4f" />
+          <stop offset="1" stopColor="#8a5c12" />
+        </radialGradient>
+        <radialGradient id="hzg-au-ruby" cx=".35" cy=".35">
+          <stop offset="0" stopColor="#ffd6dc" />
+          <stop offset=".4" stopColor="#ff2d55" />
+          <stop offset="1" stopColor="#6b0018" />
+        </radialGradient>
+      </defs>
+      <Gear x={50} y={-12} r={17} n={14} dur={10} />
+      <Gear x={23.6} y={3.6} r={11} n={9} dur={6.4} rev />
+      <Gear x={76.4} y={3.6} r={11} n={9} dur={6.4} rev />
+      <Gear x={6} y={20} r={6.6} n={7} dur={4} />
+      <Gear x={94} y={20} r={6.6} n={7} dur={4} />
+      <circle
+        cx="50"
+        cy="-12"
+        r="4.6"
+        fill="url(#hzg-au-ruby)"
+        stroke="#ffe6a3"
+        strokeWidth="1"
+        className="hz-au-pulse"
+      />
+      {(
+        [
+          [2, 10, 0],
+          [98, 10, 1.4],
+        ] as const
+      ).map(([x, y, d]) => (
+        <g key={x} className="hz-au-steam" style={{ animationDelay: `${d}s` }}>
+          <circle cx={x} cy={y} r="4" fill="#f4f1ea" fillOpacity=".75" />
+          <circle cx={x + 3} cy={y - 4} r="3" fill="#f4f1ea" fillOpacity=".6" />
+        </g>
+      ))}
+    </Art>,
+  ];
+}
+
+/** Aurora Veil: northern-lights curtains drifting behind the avatar under a field of stars. */
+function AuroraVeil() {
+  const band = (d: string, g: string, k: string, delay: number) => (
+    <path
+      key={k}
+      d={d}
+      fill={`url(#${g})`}
+      className="hz-au-wave"
+      style={{ animationDelay: `${delay}s` }}
+      filter="url(#hzf-au-soft)"
+    />
+  );
+  return [
+    <Art key="av" k="au-aurora" z={0}>
+      <Behind>
+        <defs>
+          <linearGradient id="hzg-au-aur-a" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#b36bff" stopOpacity="0" />
+            <stop offset=".25" stopColor="#b36bff" stopOpacity=".8" />
+            <stop offset=".6" stopColor="#3dffb4" stopOpacity=".9" />
+            <stop offset="1" stopColor="#3dffb4" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="hzg-au-aur-b" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#5fd4ff" stopOpacity="0" />
+            <stop offset=".4" stopColor="#5fd4ff" stopOpacity=".85" />
+            <stop offset=".75" stopColor="#7dff9a" stopOpacity=".7" />
+            <stop offset="1" stopColor="#7dff9a" stopOpacity="0" />
+          </linearGradient>
+          <filter id="hzf-au-soft" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="1.6" />
+          </filter>
+        </defs>
+        {band(
+          "M -24 60 C -20 20, 10 -6, 50 -10 C 90 -6, 120 20, 124 60 L 112 70 C 106 34, 84 8, 50 6 C 16 8, -6 34, -12 70 Z",
+          "hzg-au-aur-a",
+          "a",
+          0,
+        )}
+        {band(
+          "M -16 40 C -8 6, 22 -22, 50 -24 C 78 -22, 108 6, 116 40 L 104 46 C 96 18, 74 -8, 50 -8 C 26 -8, 4 18, -4 46 Z",
+          "hzg-au-aur-b",
+          "b",
+          -1.7,
+        )}
+        {Array.from({ length: 9 }, (_, i) => {
+          const x = -16 + seeded(i * 11 + 3) * 132;
+          const y = -22 + seeded(i * 5 + 9) * 34;
+          return (
+            <circle
+              key={i}
+              cx={x}
+              cy={y}
+              r={0.8 + seeded(i + 70) * 1.1}
+              fill="#fff"
+              className="hz-ny-twinkle"
+              style={{ animationDelay: `${(seeded(i + 30) * 1.6).toFixed(2)}s` }}
+            />
+          );
+        })}
+      </Behind>
+    </Art>,
+  ];
+}
+
+/** Eclipse Corona: the avatar becomes the moon in front of a blazing, turning corona, with a diamond-ring flash. */
+function EclipseCorona() {
+  const flare = (n: number, r: number, amp: number, seed: number) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * Math.PI * 2;
+      const s = Math.PI / n;
+      const len = r + amp * (0.55 + seeded(seed + i) * 0.9);
+      return `M${pt(50, 50, r, a - s)} Q${pt(50, 50, len, a - s * 0.35)} ${pt(50, 50, len + 4, a)} Q${pt(50, 50, len, a + s * 0.35)} ${pt(50, 50, r, a + s)}`;
+    }).join(" ") + " Z";
+  return [
+    <Art key="ec" k="au-eclipse" z={0}>
+      <Behind>
+        <defs>
+          <radialGradient id="hzg-au-corona">
+            <stop offset=".6" stopColor="#fff8d8" />
+            <stop offset=".75" stopColor="#ffd36e" stopOpacity=".85" />
+            <stop offset="1" stopColor="#ff7a1a" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="hzg-au-corona-2">
+            <stop offset=".6" stopColor="#ffd6f0" />
+            <stop offset="1" stopColor="#ff4d9a" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <circle cx="50" cy="50" r="76" fill="url(#hzg-au-corona)" opacity=".35" />
+        <g className="hz-au-turn" style={{ animationDuration: "40s" }}>
+          <path d={flare(14, 50, 20, 3)} fill="url(#hzg-au-corona)" />
+        </g>
+        <g
+          className="hz-au-turn"
+          style={{ animationDuration: "26s", animationDirection: "reverse" }}
+        >
+          <path d={flare(9, 50, 13, 41)} fill="url(#hzg-au-corona-2)" opacity=".8" />
+        </g>
+        <circle
+          cx="50"
+          cy="50"
+          r="52.5"
+          fill="none"
+          stroke="#fff"
+          strokeWidth="2.2"
+          className="hz-art-glow"
+        />
+      </Behind>
+    </Art>,
+    <Art key="ec-ring" k="au-eclipse-ring">
+      <g className="hz-au-flash">
+        <circle cx="86.8" cy="13.2" r="3.6" fill="#fff" />
+        <path
+          d="M86.8 1 V25.4 M74.6 13.2 H99"
+          stroke="#fff"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M79 5.4 L94.6 21 M94.6 5.4 L79 21"
+          stroke="#fff8d8"
+          strokeWidth=".7"
+          strokeLinecap="round"
+        />
+      </g>
+    </Art>,
+  ];
+}
+
+/** Made-up rune glyphs for the sigil, built from short strokes in a 6x8 cell. */
+const RUNES = [
+  "M0 8 V0 L6 3 L0 5",
+  "M3 0 V8 M0 2 L6 6",
+  "M0 0 L3 8 L6 0",
+  "M0 8 V0 H6 M0 4 H4",
+  "M0 0 L6 4 L0 8",
+  "M3 0 V8 M0 0 H6 M0 8 H6",
+  "M0 4 L3 0 L6 4 L3 8 Z",
+  "M0 0 V8 M6 0 V8 M0 4 L6 2",
+];
+/** Runic Sigil: a two-ring magic circle of glowing runes turning both ways behind the avatar. */
+function RunicSigil() {
+  const runes = Array.from({ length: 16 }, (_, i) => {
+    const deg = (i / 16) * 360;
+    return (
+      <g key={i} transform={`rotate(${deg} 50 50) translate(47 -14.5)`}>
+        <path
+          d={RUNES[i % RUNES.length]}
+          fill="none"
+          stroke="#c9b3ff"
+          strokeWidth="1.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+    );
+  });
+  const star = Array.from({ length: 7 }, (_, i) =>
+    pt(50, 50, 72, (i * 3 * 2 * Math.PI) / 7 - Math.PI / 2),
+  ).join(" L");
+  return [
+    <Art key="sg" k="au-sigil" z={0}>
+      <Behind>
+        <g className="hz-au-glowv">
+          <g className="hz-au-turn" style={{ animationDuration: "30s" }}>
+            <circle cx="50" cy="50" r="72" fill="none" stroke="#8a5cff" strokeWidth="1.4" />
+            <path
+              d={`M${star} Z`}
+              fill="none"
+              stroke="#8a5cff"
+              strokeWidth=".9"
+              strokeOpacity=".75"
+            />
+            {Array.from({ length: 7 }, (_, i) => (
+              <circle
+                key={i}
+                cx={50 + 72 * Math.cos((i / 7) * Math.PI * 2 - Math.PI / 2)}
+                cy={50 + 72 * Math.sin((i / 7) * Math.PI * 2 - Math.PI / 2)}
+                r="2.6"
+                fill="#1a0b3d"
+                stroke="#c9b3ff"
+                strokeWidth="1"
+              />
+            ))}
+          </g>
+          <g
+            className="hz-au-turn"
+            style={{ animationDuration: "22s", animationDirection: "reverse" }}
+          >
+            <circle
+              cx="50"
+              cy="50"
+              r="64"
+              fill="none"
+              stroke="#5fd4ff"
+              strokeWidth=".9"
+              strokeDasharray="1 2.4"
+            />
+            <circle cx="50" cy="50" r="57" fill="none" stroke="#8a5cff" strokeWidth="1.2" />
+            {runes}
+          </g>
+        </g>
+      </Behind>
+    </Art>,
+  ];
+}
+
 const EXTRAS: Record<string, (s: number) => ReactNode> = {
   neon: (s) => orb(5, ["#0ff", "#f0f"], 4, s * 0.16),
   circuit: (s) => orb(4, ["#0f8"], 6, s * 0.14, true),
@@ -1206,6 +2019,20 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   ny_tiara: (s) => [<YearTiara key="nt" />, orb(6, ["#ffd36e", "#fff6c8"], 8, s * 0.12, true, 56)],
   ny_confetti: () => <ConfettiShower key="ncf" />,
   ny_sparkler: () => <Sparkler key="ns" />,
+  au_orrery: () => <CelestialOrrery key="au-or" />,
+  au_emberwing: (s) => [<EmberwingAscendant key="au-em" />, rise("•", 6, s * 0.12, "#ffb300", 41)],
+  au_leviathan: (s) => [<AbyssalLeviathan key="au-lv" />, rise("○", 4, s * 0.12, "#9ffff4", 42)],
+  au_prism: () => <PrismSovereign key="au-pr" />,
+  au_clockwork: () => <ClockworkHalo key="au-cw" />,
+  au_aurora: (s) => [
+    <AuroraVeil key="au-av" />,
+    orb(5, ["#3dffb4", "#b36bff", "#5fd4ff"], 9, s * 0.11, false, 58),
+  ],
+  au_eclipse: () => <EclipseCorona key="au-ec" />,
+  au_sigil: (s) => [
+    <RunicSigil key="au-sg" />,
+    orb(4, ["#c9b3ff", "#5fd4ff"], 7, s * 0.13, true, 62),
+  ],
   crown: (s) => [<Crown key="oc" owner />, orb(8, ["#ffd700", "#fff6c8", "#ff8a00"], 6, s * 0.13, false, 56)],
   halo: (s) => [
     <Art key="halo" k="halo" className="hz-art-bob">
