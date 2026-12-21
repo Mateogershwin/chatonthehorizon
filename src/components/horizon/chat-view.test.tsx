@@ -67,6 +67,7 @@ const partyCat = {
 };
 const reactionRows: { message_id: string; user_id: string; emoji: string; emoji_id: string | null; created_at: string }[] = [];
 const toggleReaction = vi.fn();
+vi.mock("./scheduled-messages", () => ({ ScheduleButton: () => null, ScheduledBar: () => null }));
 vi.mock("./emoji-picker", () => ({
   EmojiPicker: () => null,
   EmojiGrid: () => null,
