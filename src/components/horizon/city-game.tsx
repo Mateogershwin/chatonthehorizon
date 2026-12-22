@@ -41,6 +41,7 @@ import {
   Sparkles,
   Building,
   Globe2,
+  MapPin,
 } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -68,6 +69,7 @@ import {
   tileAt,
   type City,
   type Group,
+  type Kind,
   type Rot,
 } from "@/lib/horizon/city/city";
 import {
@@ -121,6 +123,21 @@ function loadWorld(uid: string | null | undefined): WorldSave {
     return { cash: START_CASH, perks: [], car: false, plush: 0 };
   }
 }
+
+/** Places you can jump straight to in Horizon World. */
+const PLACES: { id: "airport" | Kind; name: string; icon: string; blurb: string }[] = [
+  { id: "airport", name: "Airport", icon: "✈️", blurb: "Fly planes, carry luggage" },
+  { id: "jobs", name: "Job Centre", icon: "💼", blurb: "Pick a job, earn cash" },
+  { id: "exchange", name: "Glome Exchange", icon: "🔆", blurb: "Swap cash for Glomes" },
+  { id: "mall", name: "Shopping centre", icon: "🛍️", blurb: "Jetpacks, pets, cars" },
+  { id: "shop", name: "Corner shop", icon: "🏪", blurb: "Snacks and treats" },
+  { id: "tower", name: "Skyscraper", icon: "🏙️", blurb: "Every floor and the roof" },
+  { id: "ferris", name: "Ferris wheel", icon: "🎡", blurb: "Ride a carriage" },
+  { id: "fire", name: "Fire station", icon: "🚒", blurb: "Borrow the fire truck" },
+  { id: "police", name: "Police station", icon: "🚓", blurb: "Borrow the police car" },
+  { id: "stadium", name: "Stadium", icon: "🏟️", blurb: "The big one" },
+  { id: "spire", name: "Horizon Spire", icon: "🔮", blurb: "The middle of the city" },
+];
 
 const JOBS: { id: JobKind; name: string; pay: string; blurb: string; icon: typeof Sun }[] = [
   {
@@ -241,7 +258,13 @@ export default function CityGame({
   const walletRef = useRef(wallet);
   walletRef.current = wallet;
   const [panel, setPanel] = useState<
-    null | "jobs" | "exchange" | "lobby" | { lift: number; current: number } | { pay: ItemId[] }
+    | null
+    | "jobs"
+    | "exchange"
+    | "lobby"
+    | "places"
+    | { lift: number; current: number }
+    | { pay: ItemId[] }
   >(null);
   const [basket, setBasket] = useState<ItemId[]>([]);
   const [jobText, setJobText] = useState<string | null>(null);
@@ -695,6 +718,18 @@ export default function CityGame({
           <button
             onClick={() => {
               if (document.pointerLockElement) document.exitPointerLock();
+              setPanel("places");
+            }}
+            title="Go somewhere"
+            className="pointer-events-auto flex items-center gap-1 rounded-full bg-gradient-active px-3 py-1.5 text-sm font-bold shadow-lg"
+          >
+            <MapPin className="h-4 w-4" /> Places
+          </button>
+        )}
+        {world && (
+          <button
+            onClick={() => {
+              if (document.pointerLockElement) document.exitPointerLock();
               setPanel("lobby");
             }}
             title="Online lobby"
@@ -874,6 +909,30 @@ export default function CityGame({
               </span>
             </button>
           ))}
+        </Panel>
+      )}
+      {panel === "places" && (
+        <Panel title="Go to…" onClose={() => setPanel(null)}>
+          <div className="grid grid-cols-2 gap-1.5">
+            {PLACES.map((pl) => (
+              <button
+                key={pl.id}
+                onClick={() => {
+                  if (sceneRef.current?.travelTo(pl.id)) {
+                    toast(`You're at the ${pl.name.toLowerCase()}.`);
+                    setPanel(null);
+                  } else toast.error(`There's no ${pl.name.toLowerCase()} here.`);
+                }}
+                className="flex items-start gap-2 rounded-xl bg-white/10 p-2 text-left hover:bg-white/20"
+              >
+                <span className="text-xl">{pl.icon}</span>
+                <span className="text-sm font-bold leading-tight">
+                  {pl.name}
+                  <span className="block text-[11px] font-normal text-white/60">{pl.blurb}</span>
+                </span>
+              </button>
+            ))}
+          </div>
         </Panel>
       )}
       {panel === "lobby" && (

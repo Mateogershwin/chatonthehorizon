@@ -2446,6 +2446,7 @@ export class CityScene {
     if (p.y > 0 && p.y < this.heightAt(p.x, p.z)) return this.crash("You hit a building!");
     if (Math.abs(p.x) > 1600 || Math.abs(p.z) > 1600) {
       f.yaw += Math.PI; // turn back at the edge of the world
+      this.events.onToast?.("Edge of Horizon World: turning back.");
       p.x = clamp(p.x, -1590, 1590);
       p.z = clamp(p.z, -1590, 1590);
     }
@@ -2604,6 +2605,51 @@ export class CityScene {
   }
 
   /** Every building door in the map, for delivery and fire jobs. */
+  /**
+   * Takes you straight to a place: "airport", or the closest building of a kind (in front of its
+   * door, facing it). Returns false if there isn't one.
+   */
+  travelTo(where: "airport" | Kind): boolean {
+    let spot: { x: number; z: number; face: { x: number; z: number } } | null = null;
+    if (where === "airport") {
+      const a = this.airport;
+      if (!a) return false;
+      const d = a.layout.door;
+      spot = { x: d.x, z: d.z - 5, face: { x: d.x, z: d.z } };
+    } else {
+      let bestD = Infinity;
+      for (let y = 0; y < GRID; y++)
+        for (let x = 0; x < GRID; x++) {
+          const t = tileAt(this.city, x, y);
+          if (t?.kind !== where) continue;
+          const c = tileCenter(x, y);
+          const dist = Math.hypot(c.x - this.pos.x, c.z - this.pos.z);
+          if (dist >= bestD) continue;
+          bestD = dist;
+          const [fx, fz] = DIRS[t.rot]!;
+          const out = ROOM_FOR[t.kind] ? 6 : t.kind === "ferris" ? 5.5 : 8;
+          spot = { x: c.x + fx * out, z: c.z + fz * out, face: { x: c.x, z: c.z } };
+        }
+    }
+    if (!spot) return false;
+    if (this.mode !== "walk") {
+      this.justLeftCar = true; // don't snap to the usual start point
+      this.setMode("walk");
+    }
+    if (this.place.type !== "street") {
+      this.dropBasket();
+      this.place = { type: "street" };
+      this.events.onPlace?.(null);
+    }
+    this.endTalk();
+    this.pos.set(spot.x, 0, spot.z);
+    this.vy = 0;
+    this.lookYaw = Math.atan2(-(spot.face.x - spot.x), -(spot.face.z - spot.z));
+    this.lookPitch = 0;
+    this.beep(880, 0.12, "sine", 0.05);
+    return true;
+  }
+
   private buildingDoors() {
     const out: { pos: THREE.Vector3; center: THREE.Vector3; kind: Kind; tile: number }[] = [];
     for (let y = 0; y < GRID; y++)
