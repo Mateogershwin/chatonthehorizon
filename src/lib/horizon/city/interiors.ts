@@ -317,6 +317,47 @@ function buildRoom(kind: RoomKind, origin: THREE.Vector3): Room {
       mesh: a,
     });
   };
+  /** A flat sign with text on it, facing into the room. "|" starts a second, smaller line. */
+  const label = (
+    text: string,
+    w: number,
+    h: number,
+    x: number,
+    y: number,
+    z: number,
+    bg: string,
+    fg: string,
+  ) => {
+    if (typeof document === "undefined") return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = Math.round((512 * h) / w);
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = fg;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const [main, sub] = text.split("|");
+      const big = Math.min(canvas.height * (sub ? 0.28 : 0.62), 96);
+      ctx.font = `bold ${big}px sans-serif`;
+      ctx.fillText(main!, canvas.width / 2, canvas.height * (sub ? 0.38 : 0.52), canvas.width - 24);
+      if (sub) {
+        ctx.font = `bold ${big * 0.8}px sans-serif`;
+        ctx.fillStyle = "#2f8a4a";
+        ctx.fillText(sub, canvas.width / 2, canvas.height * 0.72, canvas.width - 24);
+      }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ map: tex }),
+    );
+    m.position.set(x, y, z);
+    g.add(m);
+  };
   /** One thing for sale, sitting on a shelf or counter top at height y. */
   const product = (item: ItemId, x: number, y: number, z: number) => {
     const it = ITEMS[item];
@@ -501,20 +542,26 @@ function buildRoom(kind: RoomKind, origin: THREE.Vector3): Room {
       break;
     }
     case "jobs": {
-      add(box("#3a2a1a"), 8, 3, 0.15, 0, 2, -D / 2 + 0.1); // job board
-      for (let i = 0; i < 6; i++)
-        add(
-          box(["#fff", "#ffe9a8", "#bfe3ff"][i % 3]!),
-          1.6,
-          1,
-          0.05,
-          -2.8 + (i % 3) * 2.8,
-          2.6 - Math.floor(i / 3) * 1.3,
-          -D / 2 + 0.2,
-        );
+      // a big, bright job board across the back wall
+      const z = -D / 2 + 0.1;
+      add(box("#f08a30", true), 12.4, 3.2, 0.1, 0, 0.55, z); // glowing frame
+      add(box("#3a2a1a"), 12, 2.8, 0.15, 0, 0.75, z + 0.03);
+      label("JOB BOARD", 7, 0.9, 0, 3.75, z + 0.12, "#f08a30", "#ffffff");
+      const posters: [string, string, string][] = [
+        ["Parcel delivery", "$80 a drop", "#ffffff"],
+        ["Firefighter", "$250", "#ffe0d0"],
+        ["Pilot", "$60 a ring", "#d8f0ff"],
+        ["Baggage handler", "$50 a bag", "#fff2c0"],
+      ];
+      posters.forEach(([title, pay, bg], i) =>
+        label(`${title}|${pay}`, 2.6, 1.9, -4.35 + i * 2.9, 2.15, z + 0.13, bg, "#1d1d24"),
+      );
+      // where to stand: a glowing spot on the floor in front of the board
+      add(box("#ffcf4a", true), 3, 0.02, 1.4, 0, 0.11, -D / 2 + 1.6);
       add(box("#5a3a2a"), 4, 1.1, 1, 4, 0.55, 0);
       person(4, -1.2, 81);
       spot("jobs", "Look at the job board", 0, -D / 2 + 1.6);
+      spot("jobs", "Ask about jobs", 4, 1.4);
       plant(-8, 5);
       break;
     }
