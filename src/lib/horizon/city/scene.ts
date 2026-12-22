@@ -3587,7 +3587,7 @@ export class CityScene {
   private blocked(wx: number, wz: number) {
     // flying over things with a jetpack
     if (this.pos.y > 0.5 && this.pos.y >= this.heightAt(wx, wz) - 0.3) return false;
-    const lim = half() + 300;
+    const lim = this.world ? 1580 : half() + 300;
     if (Math.abs(wx) > lim || Math.abs(wz) > lim) return true;
     // check the 4 corners of the player's little square
     for (const [ox, oz] of [
