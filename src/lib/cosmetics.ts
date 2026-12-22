@@ -144,12 +144,12 @@ export const DECORATIONS: Decoration[] = [
   { id: "ny_sparkler", name: "Sparkler", ring: "conic-gradient(#15131c,#fff3a0,#ffb300,#15131c)", anim: pulse(1.2) },
   // Horizon's 50-day anniversary (ids start with "an_"): only available from ANNIV_STARTS to ANNIV_ENDS
   // No ring: the art is built around the avatar itself.
-  { id: "an_rooster", name: "Dawn Rooster", ring: "none", anim: "" },
   { id: "an_sunrise", name: "Fiftieth Sunrise", ring: "none", anim: "" },
-  { id: "an_balloon", name: "Balloon Ride", ring: "none", anim: "" },
-  { id: "an_calendar", name: "Day 50 Page", ring: "none", anim: "" },
-  { id: "an_iced", name: "Iced", ring: "none", anim: "" },
-  { id: "an_tallies", name: "Fifty Tallies", ring: "none", anim: "" },
+  { id: "an_world", name: "Tiny Horizon World", ring: "none", anim: "" },
+  { id: "an_bot", name: "GlomeBot Peek", ring: "none", anim: "" },
+  { id: "an_chat", name: "Group Chat", ring: "none", anim: "" },
+  { id: "an_servers", name: "Server List", ring: "none", anim: "" },
+  { id: "an_hoard", name: "Glome Hoard", ring: "none", anim: "" },
   // Admin only (ids start with "ad_"): only Horizon admins can wear these
   { id: "ad_aegis", name: "Aegis Shield", ring: "conic-gradient(#b3122e,#c9d2e3,#ff4d4d,#c9d2e3,#b3122e)", anim: spin(5) },
   { id: "ad_radar", name: "Overwatch Radar", ring: "conic-gradient(#0f2a1e,#3dff9a,#0f2a1e,#9dffcb,#0f2a1e)", anim: spin(3.2) },
@@ -396,9 +396,9 @@ set("deco", ["ny_partyhat", "ny_tiara"], "Epic", 900);
 set("deco", ["ny_fireworks", "ny_clock"], "Legendary", 1500);
 // 50-day anniversary: free for HorizonPLUS members, 40 Glomes each for everyone else.
 // Same prices as docs/database/anniversary_decorations.sql.
-set("deco", ["an_iced", "an_tallies"], "Rare", 40);
-set("deco", ["an_balloon", "an_calendar"], "Epic", 40);
-set("deco", ["an_rooster", "an_sunrise"], "Legendary", 40);
+set("deco", ["an_chat", "an_servers"], "Rare", 40);
+set("deco", ["an_bot", "an_hoard"], "Epic", 40);
+set("deco", ["an_sunrise", "an_world"], "Legendary", 40);
 set("mat", ["glass"], "Rare", 800);
 set("mat", ["obsidian"], "Epic", 1500);
 set("mat", ["holo"], "Legendary", 2500);

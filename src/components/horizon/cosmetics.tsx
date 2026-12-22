@@ -1904,7 +1904,7 @@ function RunicSigil() {
 
 // ---------- 50-day anniversary art (ids an_) ----------
 // Flat and hand-inked: one ink line, seven flat colours, no gradients or glows, and uneven shapes on purpose.
-// Each one uses the avatar as part of the picture (the sun, a cake, a balloon...) instead of framing it with a ring.
+// Each one uses the avatar as part of the picture (the logo sun, a planet, a message...) instead of framing it with a ring.
 const AN = {
   ink: "#2a1830",
   cream: "#fff0d2",
@@ -1926,53 +1926,43 @@ function Scrawl50({ colour = AN.ink, w = 2.6 }: { colour?: string; w?: number })
   );
 }
 
-/** Dawn Rooster: perched on the avatar, crowing in day fifty, with its tail hanging down the side. */
-function DawnRooster() {
+/** The Horizon logo sun as a flat inked doodle, centred on 0,0 and 22 across. */
+function InkSun({ colour = AN.sun, ink = AN.ink }: { colour?: string; ink?: string }) {
+  const rays = "M0 -11 V-8 M0 11 V8 M-11 0 H-8 M11 0 H8 M-7.6 -7.8 L-5.6 -5.8 M7.8 7.6 L5.8 5.6 M-7.8 7.8 L-5.8 5.8 M7.6 -7.6 L5.6 -5.6";
   return (
-    <Art k="an-rooster">
-      <g stroke={AN.ink} strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
-        <g className="hz-an-tail">
-          <path d="M80 -6 C101 -18 122 6 114 53 C110 31 101 12 78 5 Z" fill={AN.teal} />
-          <path d="M80 -8 C98 -26 125 -14 124 22 C115 4 102 -3 80 2 Z" fill={AN.plum} />
-          <path d="M79 -9 C89 -27 111 -29 119 -9 C107 -13 94 -9 81 0 Z" fill={AN.orange} />
-          <path d="M80 1 C94 5 105 19 104 36 C98 23 89 13 77 8 Z" fill={AN.sun} />
-        </g>
-        <path d="M62 8 L60.4 14.6 M60.4 14.6 L55 15.6 M60.4 14.6 L64 17 M71 8.4 L71.6 15.4 M71.6 15.4 L66.6 17.6 M71.6 15.4 L76 18" fill="none" stroke={AN.ink} strokeWidth="4.4" />
-        <path d="M62 8 L60.4 14.6 M60.4 14.6 L55 15.6 M60.4 14.6 L64 17 M71 8.4 L71.6 15.4 M71.6 15.4 L66.6 17.6 M71.6 15.4 L76 18" fill="none" stroke={AN.sun} strokeWidth="2" />
-        <path d="M48 -8 C46 3 54 11 66 11 C78 11 86 3 87 -9 C80 -4 74 -6 69 -11 C64 -16 63 -23 55 -23 C47 -23 48 -14 48 -8 Z" fill={AN.cream} />
-        <path d="M51 3 C56 8 78 9 84.6 -1.6 C83 6 76 10.2 66 10.2 C59 10.2 53.6 7.6 51 3 Z" fill={AN.sand} stroke="none" />
-        <path d="M62 -7 C70 -9 77 -5 80 1.4 L74.4 0.8 L74 5 L68.4 2.8 L66 6 C61 3 59.6 -3 62 -7 Z" fill={AN.orange} />
-        <g className="hz-an-crow">
-          <path d="M50 -22 C46 -28 52 -31 54 -26.6 C54 -33 61 -32.6 59.6 -26 C64 -29 67 -23.4 61.6 -19.6 Z" fill={AN.red} />
-          <path d="M49 -21 L37.6 -25.4 L46.4 -16 L39 -11.6 L49.6 -11.4 Z" fill={AN.sun} />
-          <path d="M48.6 -11 C45 -6 47.6 -1.6 50.6 -3 C53.4 -4.4 52.6 -8.6 51 -11 Z" fill={AN.red} />
-          <path d="M53 -17.4 Q55.4 -20.4 58 -17.6" fill="none" />
-        </g>
-      </g>
-      <g className="hz-an-shout" fill="none" stroke={AN.sun} strokeWidth="2.6" strokeLinecap="round">
-        <path d="M30.6 -18.4 L20 -20.6" />
-        <path d="M32 -25.6 L24.6 -31" />
-        <path d="M31.4 -11.4 L23 -8" />
-      </g>
-    </Art>
+    <g fill="none" strokeLinecap="round">
+      <path d={rays} stroke={ink} strokeWidth="5.2" />
+      <circle r="4.6" stroke={ink} strokeWidth="5.6" />
+      <path d={rays} stroke={colour} strokeWidth="2.4" />
+      <circle r="4.6" stroke={colour} strokeWidth="2.8" />
+    </g>
   );
 }
 
-/** Fiftieth Sunrise: the avatar is the sun, rising out of a choppy sea with a paper boat riding the swell. */
+/** One Glome, drawn as a flat three-sided gem, centred on x,y. */
+function InkGlome({ x, y, s = 1, turn = 0 }: { x: number; y: number; s?: number; turn?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${turn}) scale(${s})`} stroke={AN.ink} strokeWidth={1.7 / s} strokeLinejoin="round" strokeLinecap="round">
+      <path d="M0.4 -11 L9.4 -5.4 L9 5.6 L-0.4 10.8 L-9.4 5 L-9 -5.8 Z" fill={AN.orange} />
+      <path d="M-9 -5.8 L0 -0.4 L-0.4 10.8 L-9.4 5 Z" fill={AN.sun} />
+      <path d="M0.4 -11 L9.4 -5.4 L0 -0.4 L-9 -5.8 Z" fill={AN.cream} />
+      <path d="M-6 -1 L-6.2 2.6" fill="none" stroke={AN.cream} strokeWidth="1.5" />
+    </g>
+  );
+}
+
+/** Fiftieth Sunrise: the avatar is Horizon's logo sun, coming up over the horizon behind a little boat. */
 function FiftiethSunrise() {
-  // [angle, length, half width]: uneven on purpose, like cut paper.
-  const rays = [[-182, 17, 4], [-167, 10, 3], [-151, 19, 4.4], [-135, 12, 3.2], [-120, 21, 4.2], [-104, 13, 3.6], [-89, 23, 4.6], [-73, 12, 3], [-58, 20, 4.4], [-42, 13, 3.6], [-27, 18, 4], [-11, 11, 3.2], [5, 16, 4]];
+  // The logo's rays, with short ones in between. Lengths are uneven on purpose.
+  const rays = [[-180, 17], [-158, 8], [-135, 19], [-113, 9], [-90, 21], [-67, 8], [-45, 18], [-22, 9], [0, 17]];
   return (
     <Art k="an-sunrise">
-      <g className="hz-an-rays" stroke={AN.ink} strokeWidth="1.5" strokeLinejoin="round">
-        {rays.map(([a, len, w], i) => (
-          <path
-            key={a}
-            d={`M54 ${-w!} L${54 + len! * 0.9} ${(-w! * 0.35).toFixed(1)} L${54 + len!} ${(w! * 0.5).toFixed(1)} L54 ${w! * 0.9} Z`}
-            transform={`translate(50 50) rotate(${a})`}
-            fill={[AN.orange, AN.sun, AN.cream][i % 3]}
-          />
-        ))}
+      <g className="hz-an-rays" strokeLinecap="round">
+        {[AN.ink, AN.sun].map((c, layer) =>
+          rays.map(([a, len], i) => (
+            <path key={`${layer}-${a}`} d={`M58 ${i % 3 ? 0.6 : -0.5} L${57 + len!} ${i % 2 ? -0.8 : 0.7}`} transform={`translate(50 50) rotate(${a})`} stroke={layer && i % 2 ? AN.orange : c} strokeWidth={(i % 2 ? 5 : 7.4) + (layer ? 0 : 3.4)} />
+          )),
+        )}
       </g>
       <clipPath id="hzc-an-sea">
         <circle cx="50" cy="50" r="58" />
@@ -1983,16 +1973,15 @@ function FiftiethSunrise() {
         </g>
         <g transform="translate(-3 14) scale(.82)">
           <g className="hz-an-boat">
-          <path d="M21 69 L31 52 L41 67.4 Z" fill={AN.cream} />
-          <path d="M31 52 L33 68.4 L41 67.4 Z" fill={AN.sand} />
-          <path d="M14 67.4 L49 65.6 L41.6 78 L22 79 Z" fill={AN.cream} />
-          <path d="M14 67.4 L31 72.6 L49 65.6 L41.6 78 L22 79 Z" fill={AN.red} />
+            <path d="M21 69 L31 52 L41 67.4 Z" fill={AN.cream} />
+            <path d="M31 52 L33 68.4 L41 67.4 Z" fill={AN.sand} />
+            <path d="M14 67.4 L49 65.6 L41.6 78 L22 79 Z" fill={AN.cream} />
+            <path d="M14 67.4 L31 72.6 L49 65.6 L41.6 78 L22 79 Z" fill={AN.red} />
           </g>
         </g>
         <g className="hz-an-swell rev">
           <path d="M-24 91 C-14 79 -4 79 2 88 C10 79 21 78 28 87 C36 79 47 79 53 88 C61 79 72 78 79 87 C87 79 98 79 104 88 C110 81 118 81 124 90 V130 H-24 Z" fill={AN.teal} />
-          <path d="M-8 91 Q-3 86.6 1 92 M20 91 Q26 86 30 92 M45 92 Q50 87 55 93 M71 91 Q77 86 81 92" fill="none" stroke={AN.cream} strokeWidth="1.6" />
-          <path d="M10 99.6 h9 M36 101 h12 M62 99.6 h8" fill="none" stroke={AN.cream} strokeWidth="1.6" />
+          <path d="M-8 91 Q-3 86.6 1 92 M20 91 Q26 86 30 92 M45 92 Q50 87 55 93 M71 91 Q77 86 81 92 M10 99.6 h9 M36 101 h12 M62 99.6 h8" fill="none" stroke={AN.cream} strokeWidth="1.6" />
         </g>
       </g>
       <path d="M-2.6 74.6 A58 58 0 0 0 102.6 74.6" fill="none" stroke={AN.ink} strokeWidth="1.9" strokeLinecap="round" />
@@ -2000,142 +1989,226 @@ function FiftiethSunrise() {
   );
 }
 
-/** Fifty Tallies: ten chalk bundles of five scratched around the avatar, with the last one still being drawn. */
-function FiftyTallies() {
-  const j = (n: number, amt: number) => (seeded(n * 17 + 3) - 0.5) * amt;
+/** Horizon World: the avatar is a tiny planet with the city built all the way over it and a car driving round. */
+function TinyWorld() {
+  // [angle, width, height, colour, storeys of windows]
+  const towers: [number, number, number, string, number][] = [[-63, 15, 19, AN.teal, 3], [-43, 13, 14, AN.red, 2], [-24, 14, 24, AN.plum, 4], [-3, 17, 20, AN.cream, 3], [18, 13, 25, AN.orange, 4], [36, 14, 15, AN.teal, 2]];
+  const on = (a: number, children: ReactNode, k: string) => (
+    <g key={k} transform={`rotate(${a} 50 50) translate(50 -6.4)`}>
+      {children}
+    </g>
+  );
+  const tree = (
+    <>
+      <path d="M0 2 V-6" strokeWidth="3" stroke={AN.sand} />
+      <path d="M-5.6 -5 C-7.6 -11 -2 -16.4 1 -14.6 C6.4 -14 7 -7 4.4 -4.8 C1.4 -2.8 -3.6 -3 -5.6 -5 Z" fill={AN.teal} />
+    </>
+  );
   return (
-    <Art k="an-tallies">
-      <g fill="none" strokeLinecap="round">
-        {Array.from({ length: 10 }, (_, g) => {
-          const last = g === 9;
-          const a = 78 + g * 32.6;
-          const strokes = [0, 1, 2, 3].map((k) => {
-            const n = g * 7 + k;
-            return `M${(-7.6 + k * 5 + j(n, 1.8)).toFixed(1)} ${(-7.6 + j(n + 90, 3)).toFixed(1)} L${(-7.8 + k * 5 + j(n + 40, 2.4)).toFixed(1)} ${(7.4 + j(n + 60, 3)).toFixed(1)}`;
-          });
-          const slash = `M${(-12 + j(g, 2)).toFixed(1)} ${(4.6 + j(g + 9, 3)).toFixed(1)} L${(12 + j(g + 5, 2)).toFixed(1)} ${(-4.8 + j(g + 3, 3)).toFixed(1)}`;
+    <Art k="an-world">
+      <g stroke={AN.ink} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
+        <Behind>
+          {towers.map(([a, w, h, c, n], i) =>
+            on(
+              a,
+              <>
+                <path d={`M${-w / 2} 3 L${-w / 2 + 0.5} ${-h + 0.6} L${w / 2} ${-h} L${w / 2 + 0.3} 3 Z`} fill={c} />
+                <path d={`M${w / 2 - 3.4} ${-h} L${w / 2} ${-h} L${w / 2 + 0.3} 3 L${w / 2 - 3.2} 3 Z`} fill={AN.ink} opacity=".22" stroke="none" />
+                {Array.from({ length: n }, (_, f) => (
+                  <path key={f} d={`M${-w / 2 + 3.4} ${-h + 5 + f * 5} h2.2 M${-w / 2 + 8} ${-h + 5 + f * 5} h2.2`} stroke={c === AN.cream ? AN.orange : (i + f) % 3 ? AN.cream : AN.sun} strokeWidth="2.6" strokeLinecap="butt" />
+                ))}
+              </>,
+              `t${a}`,
+            ),
+          )}
+          {/* The flag on the town hall. */}
+          {on(-3, <path d="M-4 -20 V-34" stroke={AN.sand} strokeWidth="1.8" />, "pole")}
+          {on(
+            -3,
+            <g className="hz-an-flag">
+              <path d="M-3 -34 C3 -36 8 -32 15.4 -34.4 L14.6 -23.4 C8 -21.4 3 -25 -3 -23 Z" fill={AN.red} />
+              <g transform="translate(6 -28.7) scale(.44)">
+                <Scrawl50 colour={AN.cream} w={3.6} />
+              </g>
+            </g>,
+            "flag",
+          )}
+          {/* A house, a big wheel and some trees. */}
+          {on(
+            -84,
+            <>
+              <path d="M-7 3 V-8 H7 V3 Z" fill={AN.cream} />
+              <path d="M-9.4 -7.4 L0 -15.4 L9.4 -7.8 Z" fill={AN.red} />
+              <path d="M-1.8 2 V-4 H2 V2" fill={AN.plum} strokeWidth="1.2" />
+            </>,
+            "house",
+          )}
+          {on(
+            62,
+            <>
+              <path d="M-6 3 L0 -12 L6 3" fill="none" stroke={AN.sand} strokeWidth="2.2" />
+              <g transform="translate(0 -13)">
+                <g className="hz-an-wheel">
+                  <circle r="9.6" fill="none" stroke={AN.ink} strokeWidth="4.4" />
+                  <circle r="9.6" fill="none" stroke={AN.cream} strokeWidth="1.8" />
+                  <path d="M-9.6 0 H9.6 M0 -9.6 V9.6 M-6.8 -6.8 L6.8 6.8 M6.8 -6.8 L-6.8 6.8" stroke={AN.sand} strokeWidth=".9" />
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+                    const [x, y] = pt(0, 0, 9.6, (i * Math.PI) / 4).split(" ");
+                    return <circle key={i} cx={x} cy={y} r="2.3" fill={[AN.red, AN.sun, AN.teal, AN.orange][i % 4]} strokeWidth="1" />;
+                  })}
+                </g>
+              </g>
+            </>,
+            "wheel",
+          )}
+          {on(-101, tree, "tree1")}
+          {on(82, tree, "tree2")}
+          {on(-116, tree, "tree3")}
+        </Behind>
+        {/* The road round the planet. */}
+        <circle cx="50" cy="50" r="52" fill="none" strokeWidth="6.4" />
+        <circle cx="50" cy="50" r="52" fill="none" stroke={AN.teal} strokeWidth="3.2" />
+        <g className="hz-an-drive">
+          <g transform="translate(50 -5)">
+            <path d="M-8.4 1.4 L-7.8 -3.4 L-4.6 -4 L-2.6 -8 L4 -8 L5.8 -3.8 L8.6 -3 L8.6 1.6 Z" fill={AN.sun} />
+            <path d="M-2.8 -4 L-1.6 -6.4 H3 L4 -4 Z" fill={AN.cream} strokeWidth="1" />
+            <circle cx="-4.4" cy="1.8" r="2.4" fill={AN.ink} />
+            <circle cx="4.6" cy="1.8" r="2.4" fill={AN.ink} />
+          </g>
+        </g>
+      </g>
+    </Art>
+  );
+}
+
+/** GlomeBot Peek: Horizon's own bot pulling itself up over the top of the avatar, with a Glome on its antenna. */
+function GlomeBotPeek() {
+  const hand = "M-6.4 -3 C-6.8 -8.4 6.4 -8.8 6.6 -3 L6.8 5 C6.6 9 2.6 9 2.2 5.6 C1.8 9.6 -2.4 9.4 -2.4 5.6 C-3 9 -6.8 8.4 -6.8 5 Z";
+  return (
+    <Art k="an-bot">
+      <g stroke={AN.ink} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+        <Behind>
+          <g className="hz-an-peek">
+            <path d="M50 -21 C49 -25 52 -27 51 -31" fill="none" strokeWidth="4.8" />
+            <path d="M50 -21 C49 -25 52 -27 51 -31" fill="none" stroke={AN.sand} strokeWidth="2" />
+            <InkGlome x={51} y={-36} s={0.72} turn={8} />
+            <path d="M23 -13 C23 -20 28 -22 35 -22 L66 -22.6 C73 -22.4 77 -19 77 -12.6 L78 22 H22 Z" fill={AN.orange} />
+            <path d="M70 -22 C75 -21 77 -18 77 -12.6 L78 22 H70 C71.4 8 71.6 -8 70 -22 Z" fill={AN.red} stroke="none" />
+            <path d="M23 -13 C23 -20 28 -22 35 -22 L66 -22.6 C73 -22.4 77 -19 77 -12.6 L78 22 H22 Z" fill="none" />
+            <path d="M29.4 -11 C29.4 -15 32 -16 35.6 -16 L64 -16.4 C68 -16.4 70.4 -14.6 70.4 -11 L70.6 10 H29 Z" fill={AN.ink} />
+            <g className="hz-an-blink" stroke="none" fill={AN.sun}>
+              <path d="M37 -11.4 C41.4 -12.4 43.6 -10.6 43.4 -6.8 C43.4 -3 41 -1.4 39.4 -1.6 C36.4 -1.8 35 -9.6 37 -11.4 Z" />
+              <path d="M58 -11.6 C62 -12.4 64.4 -10 64 -6.4 C63.8 -2.6 61.4 -1.4 59.8 -1.8 C57 -2.4 56 -10 58 -11.6 Z" />
+            </g>
+            <path d="M46.4 -5 C48 -2.6 52 -2.6 53.6 -5.2" fill="none" stroke={AN.sun} strokeWidth="1.8" />
+          </g>
+        </Behind>
+        <path d={hand} transform="translate(17 13) rotate(-34)" fill={AN.cream} />
+        <path d={hand} transform="translate(83 13) rotate(34)" fill={AN.cream} />
+        {/* The note it brought: day 50. */}
+        <g transform="translate(9 90) rotate(-10)">
+          <path d="M-17 -12 L16 -13 L18 11 L-15.6 13 Z" fill={AN.cream} />
+          <path d="M-7 -16.4 L8 -17 L8.4 -9.4 L-6.6 -8.8 Z" fill={AN.sun} strokeWidth="1.4" />
+          <g transform="translate(0.8 2.4)">
+            <Scrawl50 />
+          </g>
+        </g>
+      </g>
+    </Art>
+  );
+}
+
+/** Group Chat: the avatar is a message bubble, with a day 50 message, someone typing and a reaction around it. */
+function GroupChat() {
+  return (
+    <Art k="an-chat">
+      <g stroke={AN.ink} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+        <Behind>
+          <path d="M50 -7.4 C84 -8 107.6 18 107.2 50 C107 84 82 107.6 50 107.2 C39 107.4 29 104.4 21 99.6 C15 105.6 5 110.6 -7 110.4 C0 104 3 97 3.4 86 C-4 76 -7.4 64 -7.2 50 C-7.6 17 18 -7 50 -7.4 Z" fill={AN.cream} />
+        </Behind>
+        <circle cx="50" cy="50" r="50.4" fill="none" />
+        <g className="hz-an-msg">
+          <path d="M78 -23 C88 -25.4 107 -25 115 -22.4 C122 -20 122.6 -3 117 0.6 C112 3.4 100 3.4 94 3 L84.6 11.4 L85 2.4 C75 1.6 72.6 -1 72 -9 C71.6 -17 72 -21 78 -23 Z" fill={AN.orange} />
+          <g transform="translate(96.6 -10.6) scale(1.02)">
+            <Scrawl50 colour={AN.cream} w={3.2} />
+          </g>
+        </g>
+        <g className="hz-an-msg rev">
+          <path d="M-13 1 C-6 -1.4 14 -1.6 20 1 C25.6 4 25.4 16 20 18.4 C17 19.6 11 19.6 8 19.4 L12.6 26.4 L0.6 19.6 C-6 19.8 -12 19.6 -14.6 18 C-20 14.6 -19 3.4 -13 1 Z" fill={AN.plum} />
+          {[-7, 3.2, 13.2].map((x, i) => (
+            <circle key={x} cx={x} cy={i === 1 ? 8.8 : 9.4} r="2.7" fill={AN.cream} stroke="none" className="hz-an-type" style={{ animationDelay: `${(i * 0.18 - 1.2).toFixed(2)}s` }} />
+          ))}
+        </g>
+        <path d="M33 97.6 C41 96 62 96 69 97.6 C76 99.6 76 115 69 116.6 C61 118.4 41 118.4 33.6 117 C26.6 115 26.4 99.4 33 97.6 Z" fill={AN.teal} />
+        <g transform="translate(40.6 107) scale(.62)">
+          <InkSun />
+        </g>
+        <path d="M60.4 112.6 C54 108.6 53.4 103.4 57 102.2 C59 101.6 60.4 103 60.6 104.6 C61.4 102.6 63.4 101.4 65.4 102.6 C68.4 104.6 66.6 109 60.4 112.6 Z" fill={AN.red} strokeWidth="1.4" />
+      </g>
+    </Art>
+  );
+}
+
+/** Server List: Horizon's server icons running down the side, one open and showing fifty unread. */
+function ServerList() {
+  const tile = "M-10.6 -7 C-10.4 -10.6 -8 -11.2 -5 -11.2 L6 -11 C9.8 -11 11 -9 11 -5.6 L10.8 6 C10.8 9.8 9 11 5.6 11 L-6 10.8 C-9.6 10.8 -11 9 -11 5.6 Z";
+  const line = { fill: "none", stroke: AN.cream, strokeWidth: 2.4 } as const;
+  const icons: { a: number; c: string; art: ReactNode; big?: boolean }[] = [
+    { a: -84, c: AN.teal, art: <path d="M-2.6 -5.6 L-4.4 5.8 M4 -5.8 L2.2 5.8 M-6 -2 H6 M-6.4 2.4 H5.6" {...line} /> },
+    { a: -115, c: AN.red, art: <path d="M-3.4 5 V-5 L4.6 -6.6 V3.4 M-3.4 5 a2 1.7 0 1 1 -0.1 -0.6 M4.6 3.4 a2 1.7 0 1 1 -0.1 -0.6" {...line} strokeWidth={2} /> },
+    { a: -179, c: AN.orange, art: <path d="M-5.8 -3.4 C-2 -4.8 2 -4.8 5.8 -3.4 C8 0 7.6 4.8 5.6 5 C3.8 5 3.4 2.4 1.8 2.2 H-2 C-3.6 2.4 -4 5 -5.8 5 C-7.8 4.6 -8 0 -5.8 -3.4 Z M-3.6 -1.8 V1 M-5 -0.4 H-2.2 M3.4 -0.6 h0.4" {...line} strokeWidth={1.7} /> },
+    { a: -210, c: AN.sand, art: <path d="M-5 0.2 H5.2 M0 -5 V5.2" {...line} stroke={AN.ink} /> },
+    { a: -148, c: AN.plum, big: true, art: <g transform="scale(.74)"><InkSun /></g> },
+  ];
+  return (
+    <Art k="an-servers">
+      <g stroke={AN.ink} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+        {icons.map(({ a, c, art, big }, i) => {
+          const [x, y] = pt(50, 50, big ? 60 : 58, (a * Math.PI) / 180).split(" ");
           return (
-            <g key={g} transform={`rotate(${a.toFixed(1)} 50 50) translate(113 50) rotate(90)`}>
-              <path d={`${strokes.join(" ")} ${slash}`} stroke={AN.ink} strokeWidth="4.6" />
-              <path d={strokes.join(" ")} stroke={last ? AN.sun : AN.cream} strokeWidth="2" />
-              <path d={slash} stroke={last ? AN.sun : AN.orange} strokeWidth="2.3" pathLength={1} className={last ? "hz-an-draw" : undefined} />
+            <g key={a} transform={`translate(${x} ${y}) rotate(${[7, -8, 5, -6, -5][i]}) scale(${big ? 1.4 : 1})`}>
+              <path d={tile} fill={c} strokeWidth={big ? 1.4 : 1.8} />
+              {art}
             </g>
           );
         })}
+        {/* The white pill beside the open server, and its unread badge. */}
+        <path d="M-21.4 11 C-23 15 -23.2 21 -21.4 26" fill="none" strokeWidth="6.4" />
+        <path d="M-21.4 11 C-23 15 -23.2 21 -21.4 26" fill="none" stroke={AN.cream} strokeWidth="3" />
+        <g className="hz-an-badge">
+          <path d="M5 22 C11 20.4 20 20.6 24 22.4 C29 25 28.6 35 24 37 C19 38.6 10 38.6 5.4 37 C0 34.6 0.4 24.4 5 22 Z" fill={AN.red} />
+          <g transform="translate(14.4 29.4) scale(.64)">
+            <Scrawl50 colour={AN.cream} w={3.6} />
+          </g>
+        </g>
       </g>
     </Art>
   );
 }
 
-/** Iced: the avatar is the cake. Thick icing runs down over the top, with a bent candle and a cherry. */
-function IcedCake() {
-  const icing =
-    "M-4.4 39 C-3 12 20 -6 47 -5.6 C80 -6 102 12 104.4 38 C105.4 48 96 49.6 94.6 40 C93.4 31 89 27.4 86 29 C82 31 86 43 80 43.6 C73.6 44 77 28 71 21.6 C67 17.6 62 18 61.4 23 C60.6 32 52.4 32.6 52 24 C51.6 16.4 44 14 39 16.4 C33 19.4 36.4 35 29.4 35.6 C22.6 36 26.4 24 20.4 25 C13.4 26.6 15.4 47.4 8 48.6 C1.4 49.4 -4.6 47 -4.4 39 Z";
-  const sprinkles: [number, number, number, string][] = [[9, 24, 40, AN.teal], [21, 12, -20, AN.red], [33, 5, 65, AN.plum], [45, 7, 10, AN.orange], [70, 7, -35, AN.teal], [81, 17, 30, AN.orange], [92, 28, 80, AN.plum], [3, 38, 95, AN.orange], [58, 11, 80, AN.red]];
+/** Glome Hoard: the avatar is sunk into a heap of Glomes, with one landing on its head. */
+function GlomeHoard() {
+  // [x, y, size, turn], back of the heap first.
+  const heap: [number, number, number, number][] = [
+    [-9, 60, 0.8, -14], [2, 73, 1, 18], [-12, 77, 0.95, -28], [100, 80, 0.85, 14], [109, 92, 0.8, -20], [87, 98, 1, -12],
+    [13, 87, 1.1, -8], [-3, 91, 1.05, 24], [30, 97, 1.05, 16], [48, 102, 1, -18], [68, 103, 1.05, 10],
+    [-17, 98, 0.8, 8], [11, 107, 1.05, -20], [31, 113, 0.95, 5], [55, 115, 0.85, 22], [-6, 111, 0.75, -10], [78, 114, 0.8, -14],
+  ];
   return (
-    <Art k="an-iced">
-      <g stroke={AN.ink} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
-        {/* Paper doily peeking out underneath. */}
-        <Behind>
-          {Array.from({ length: 13 }, (_, i) => {
-            const [x, y] = pt(50, 50, 52, ((8 + i * 13.7) * Math.PI) / 180).split(" ");
-            return <circle key={i} cx={x} cy={y} r={i % 2 ? 7.4 : 8.2} fill={AN.cream} />;
-          })}
-          {Array.from({ length: 13 }, (_, i) => {
-            const [x, y] = pt(50, 50, 55, ((8 + i * 13.7) * Math.PI) / 180).split(" ");
-            return <circle key={i} cx={x} cy={y} r="1.5" fill={AN.red} stroke="none" />;
-          })}
-        </Behind>
-        {/* The candle leans, as they always do. */}
-        <path d="M60.4 1 C60 -7 63.4 -11 62.4 -18.6 L68.6 -19.4 C70 -11 66.6 -6 67.4 1.6 Z" fill={AN.cream} />
-        <path d="M61 -5.4 L67 -8.8 M62.6 -11.6 L68.4 -15" stroke={AN.red} strokeWidth="2.8" strokeLinecap="butt" />
-        <path d="M65.4 -19.4 L65.8 -22.4" />
-        <g className="hz-hk-flicker">
-          <path d="M66.2 -34.6 C71.6 -29 71.4 -22.6 66 -22 C60.4 -22 60.4 -27 63.4 -29.4 C64.6 -30.4 65.8 -32 66.2 -34.6 Z" fill={AN.orange} />
-          <path d="M66.4 -28.6 C68.6 -26 68 -23.4 66 -23.4 C63.8 -23.6 64.4 -26.4 66.4 -28.6 Z" fill={AN.sun} stroke="none" />
-        </g>
-        <path d={icing} fill={AN.cream} />
-        <path d="M1 41 C1.6 46 7 46.6 8.6 41 C9.6 36 11 27 16.6 23.4 C11 32 14 46.6 7.4 47.6 C2.6 48 0 45.6 1 41 Z M26.4 31 C28 34 31.6 32.6 31.8 27 C32 22 34 17 38 16.2 C33.6 20.6 35.6 34 29.4 34.8 C26.6 35 26 33 26.4 31 Z M54 27.6 C55.6 30 58.6 29 59 24 C59.4 20 61 18 64 18.2 C60 21 61.4 31 56.4 31 C54.4 31 53.6 29.4 54 27.6 Z M77 39 C78.4 42 81.4 40.6 81.6 36 C81.8 32 83 29 86.4 28.6 C83 32 85.4 42.4 80 42.8 C77.4 42.8 76.6 41 77 39 Z" fill={AN.sand} stroke="none" />
-        {sprinkles.map(([x, y, r, c]) => (
-          <path key={`${x}-${y}`} d="M-2.6 0 L2.6 0" transform={`translate(${x} ${y}) rotate(${r})`} stroke={c} strokeWidth="2.6" />
+    <Art k="an-hoard">
+      {heap.map(([x, y, s, r]) => (
+        <InkGlome key={`${x}-${y}`} x={x} y={y} s={s} turn={r} />
+      ))}
+      <g className="hz-an-land">
+        <InkGlome x={56} y={-9} s={1.25} turn={-9} />
+      </g>
+      <g fill="none" strokeLinecap="round" className="hz-an-shout">
+        {[AN.ink, AN.sun].map((c, i) => (
+          <path key={c} d="M36 -14 L30 -18 M37.6 -4.4 L31 -4 M74 -20 L80 -25 M76.4 -10 L83 -11" stroke={c} strokeWidth={i ? 2.2 : 4.6} />
         ))}
-        <path d="M31 -12 C31 -20 37 -24 43 -23" fill="none" strokeWidth="4.2" />
-        <path d="M31 -12 C31 -20 37 -24 43 -23" fill="none" stroke={AN.teal} strokeWidth="1.8" />
-        <path d="M22 -7.4 C21.4 -14.6 28 -15.4 31 -12.6 C35.4 -15 40.4 -12 39 -5.4 C37.6 1.4 32 2.4 29.6 2 C25.4 2.2 22.4 -1.6 22 -7.4 Z" fill={AN.red} />
-        <path d="M26 -9.4 Q26 -11.6 28 -11.6" fill="none" stroke={AN.cream} />
       </g>
-    </Art>
-  );
-}
-
-/** Balloon Ride: the avatar is the window in a striped hot-air balloon, with the basket swinging below. */
-function BalloonRide() {
-  const shape = "M50 -21 C90 -22 116 6 114 43 C112 75 82 90 66 107 L35 107.6 C19 90 -12 76 -14 43 C-15 6 11 -21 50 -21 Z";
-  return (
-    <Art k="an-balloon">
-      <defs>
-        <clipPath id="hzc-an-balloon">
-          <path d={shape} />
-        </clipPath>
-      </defs>
-      <g stroke={AN.ink} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
-        <Behind>
-          <path d={shape} fill={AN.red} />
-          <g clipPath="url(#hzc-an-balloon)" strokeWidth="1.4">
-            <path d="M50 -23 C12 -14 -6 14 -4 44 C-2 74 26 92 40 110 L46 110 C32 92 16 72 16 44 C16 14 32 -12 50 -23 Z" fill={AN.cream} />
-            <path d="M50 -23 C88 -14 106 14 104 44 C102 74 74 92 61 110 L55 110 C68 92 84 72 84 44 C84 14 68 -12 50 -23 Z" fill={AN.cream} />
-            <path d="M50 -23 C36 -10 34 0 34 10 H66 C66 0 64 -10 50 -23 Z" fill={AN.sun} />
-            {/* One flat band of shade down the right side. */}
-            <path d="M98 -4 C122 26 112 66 70 98 L66 110 H130 V-20 Z" fill={AN.ink} opacity=".2" stroke="none" />
-          </g>
-          <path d={shape} fill="none" />
-        </Behind>
-        <circle cx="50" cy="50" r="50.6" fill="none" strokeWidth="2.2" />
-        <path d="M36 101.6 C44 104.6 57 104.6 65 101 L64 108.6 C56 111 45 111 37 109 Z" fill={AN.plum} />
-        <g className="hz-an-basket">
-          <path d="M39 110 L42 118 M62 109.6 L59 118 M50.4 111 V118" fill="none" stroke={AN.sand} strokeWidth="1.4" />
-          <path d="M39 117.4 C46 119.4 55 119.4 62 117 L59.4 131 C54 132.6 47 132.6 42 131.4 Z" fill={AN.sand} />
-          <path d="M40.4 122.4 C47 124.4 54 124.4 61 122 M41.4 127 C47 128.8 54 128.8 60 126.6 M46.4 119.4 L47.4 132 M54.6 119.4 L54 132" fill="none" strokeWidth="1" />
-          <path d="M62 118 L69.4 113.6 M69 114 L72 131" fill="none" stroke={AN.sand} />
-          <path d="M69.2 114 L92 111.6 L87.6 118.6 L93.6 124.6 L71 127 Z" fill={AN.cream} />
-          <g transform="translate(79.6 119.4) rotate(-6) scale(.52)">
-            <Scrawl50 colour={AN.red} w={3.6} />
-          </g>
-        </g>
-      </g>
-    </Art>
-  );
-}
-
-/** Day 50 Page: a desk calendar torn down to today, with the last few days blowing away over the avatar. */
-function CalendarPages() {
-  // [x, y, turn, size, colour of the header strip]
-  const loose: [number, number, number, number, string][] = [[-10, 40, -24, 0.94, AN.teal], [8, 4, 17, 0.86, AN.plum], [41, -13, -11, 0.76, AN.orange], [74, -10, 24, 0.66, AN.teal], [100, 9, -16, 0.54, AN.plum]];
-  return (
-    <Art k="an-calendar">
-      <g stroke={AN.ink} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
-        {loose.map(([x, y, r, s, c], i) => (
-          <g key={x} transform={`translate(${x} ${y}) rotate(${r}) scale(${s})`}>
-            <g className="hz-an-flutter" style={{ animationDelay: `${(i * -0.7).toFixed(1)}s` }}>
-              <path d="M-11 -12 C-4 -14.6 4 -10 11.4 -12.6 C13.4 -4 9.4 4 12 11.6 C6 14.4 -3 9.6 -10 13 C-12.6 5 -8.6 -4 -11 -12 Z" fill={AN.cream} />
-              <path d="M-11 -12 C-4 -14.6 4 -10 11.4 -12.6 C12.2 -10 12 -8.4 11.6 -6 C4 -4.4 -4 -8.6 -10.4 -6 Z" fill={c} />
-              <path d="M-5.4 0.6 C-2 -0.6 2 2 6 0.6 M-5.4 5.6 C-2 4.4 0 6.4 3 5.6" fill="none" strokeWidth="1.5" />
-            </g>
-          </g>
-        ))}
-        <g transform="translate(13 86) rotate(-9)">
-          <path d="M-19 -15 L21.4 -16 L23 21.4 L-17 23.4 Z" fill={AN.plum} />
-          <path d="M-21 -18 L20 -18.6 L21 10.4 L11.6 20 L-20 20.4 Z" fill={AN.cream} />
-          <path d="M21 10.4 L11.6 20 C12.4 16 12 13.4 11.4 10.6 C14.6 11.4 17.6 11.4 21 10.4 Z" fill={AN.sand} />
-          <path d="M-21 -18 L20 -18.6 L20.3 -8.6 L-20.7 -7.8 Z" fill={AN.red} />
-          <path d="M-11.4 -22.6 V-14 M9.4 -23 V-14.6" fill="none" strokeWidth="4.6" />
-          <path d="M-11.4 -22.4 V-14.4 M9.4 -22.8 V-15" fill="none" stroke={AN.sand} strokeWidth="1.8" />
-          <g transform="translate(-1.6 5.6) scale(1.16)">
-            <Scrawl50 w={3} />
-          </g>
-          <path d="M-15.6 13.4 C-20 -1 0 -8.4 12 -3.4 C20 1 14 15.4 0 16.6 C-8 17.2 -14 15 -16.6 10" fill="none" stroke={AN.red} strokeWidth="1.7" pathLength={1} className="hz-an-draw" />
-        </g>
-      </g>
+      <InkGlome x={6} y={12} s={0.72} turn={32} />
+      <InkGlome x={102} y={24} s={0.6} turn={-24} />
     </Art>
   );
 }
@@ -2251,12 +2324,12 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   xm_baubles: () => <HangingBaubles key="xb" />,
   xm_snowman: (s) => [<SnowmanBuddy key="xsn" />, rise("❄", 4, s * 0.13, "#e6f4ff", 33)],
   xm_gingerbread: () => <GingerbreadPal key="xg" />,
-  an_rooster: () => <DawnRooster key="anr" />,
   an_sunrise: () => <FiftiethSunrise key="ans" />,
-  an_tallies: () => <FiftyTallies key="ant" />,
-  an_iced: () => <IcedCake key="ani" />,
-  an_balloon: () => <BalloonRide key="anb" />,
-  an_calendar: () => <CalendarPages key="anc" />,
+  an_world: () => <TinyWorld key="anw" />,
+  an_bot: () => <GlomeBotPeek key="anb" />,
+  an_chat: () => <GroupChat key="anc" />,
+  an_servers: () => <ServerList key="anl" />,
+  an_hoard: () => <GlomeHoard key="anh" />,
   ny_fireworks: () => <MidnightFireworks key="nf" />,
   ny_partyhat: (s) => [<PartyHat key="nh" />, orb(6, ["#ffd36e", "#ff5fa2", "#5fd4ff"], 7, s * 0.12, false, 56)],
   ny_clock: () => <MidnightClock key="nc" />,

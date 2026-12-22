@@ -928,10 +928,7 @@
 }
 /* 50-day anniversary. Small, slightly stepped movements to suit the hand-drawn art. */
 .hz-an-rays,
-.hz-an-tail,
-.hz-an-crow,
-.hz-an-boat,
-.hz-an-basket {
+.hz-an-boat {
   transform-box: view-box;
   animation: hz-an-rock 3.2s ease-in-out infinite;
 }
@@ -939,19 +936,8 @@
   transform-origin: 50px 50px;
   animation: hz-an-rock 2.4s steps(3) infinite;
 }
-.hz-an-tail {
-  transform-origin: 80px 0;
-}
-.hz-an-crow {
-  transform-origin: 56px -8px;
-  animation-duration: 1.6s;
-}
 .hz-an-boat {
   transform-origin: 31px 78px;
-}
-.hz-an-basket {
-  transform-origin: 50px 108px;
-  animation-duration: 4s;
 }
 @keyframes hz-an-rock {
   0%,
@@ -960,14 +946,6 @@
   }
   50% {
     transform: rotate(3deg);
-  }
-}
-.hz-an-shout {
-  animation: hz-an-shout 1.6s steps(2) infinite;
-}
-@keyframes hz-an-shout {
-  50% {
-    opacity: 0;
   }
 }
 .hz-an-swell {
@@ -986,34 +964,120 @@
     transform: translate(4px, 1.5px);
   }
 }
-.hz-an-draw {
-  stroke-dasharray: 1;
-  animation: hz-an-draw 5s ease-in-out infinite;
+.hz-an-shout {
+  animation: hz-an-shout 1.6s steps(2) infinite;
 }
-@keyframes hz-an-draw {
-  0% {
-    stroke-dashoffset: 1;
-  }
-  18%,
-  92% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  100% {
-    stroke-dashoffset: 0;
+@keyframes hz-an-shout {
+  50% {
     opacity: 0;
   }
 }
-.hz-an-flutter {
-  animation: hz-an-flutter 3.4s ease-in-out infinite;
+.hz-an-drive {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  animation: hz-spin 16s linear infinite;
 }
-@keyframes hz-an-flutter {
-  0%,
-  100% {
-    transform: rotate(-6deg);
-  }
+.hz-an-wheel {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hz-spin 12s linear infinite;
+}
+.hz-an-flag {
+  animation: hz-an-flag 1.8s ease-in-out infinite;
+}
+@keyframes hz-an-flag {
   50% {
-    transform: translate(2px, -3px) rotate(7deg) skewX(-5deg);
+    transform: skewY(5deg);
+  }
+}
+/* GlomeBot ducks down now and then, and blinks. */
+.hz-an-peek {
+  animation: hz-an-peek 5s ease-in-out infinite;
+}
+@keyframes hz-an-peek {
+  0%,
+  62%,
+  100% {
+    transform: translateY(0);
+  }
+  72%,
+  80% {
+    transform: translateY(17px);
+  }
+}
+.hz-an-blink {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hz-an-blink 2.5s linear infinite;
+}
+@keyframes hz-an-blink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+.hz-an-msg {
+  animation: hz-an-msg 3.6s ease-in-out infinite;
+}
+.hz-an-msg.rev {
+  animation-delay: -1.8s;
+}
+@keyframes hz-an-msg {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.hz-an-type {
+  animation: hz-an-type 1.2s ease-in-out infinite;
+}
+@keyframes hz-an-type {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-3.4px);
+  }
+}
+.hz-an-badge {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hz-an-badge 2.8s ease-in-out infinite;
+}
+@keyframes hz-an-badge {
+  0%,
+  70%,
+  100% {
+    transform: scale(1);
+  }
+  80% {
+    transform: scale(1.18) rotate(-6deg);
+  }
+}
+.hz-an-land {
+  animation: hz-an-land 3.2s ease-in infinite;
+}
+@keyframes hz-an-land {
+  0% {
+    transform: translateY(-14px);
+  }
+  14% {
+    transform: translateY(0);
+  }
+  22% {
+    transform: translateY(-4px);
+  }
+  30%,
+  88% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(-14px);
   }
 }
 .hz-an-shelf {
@@ -1054,14 +1118,18 @@
   .hz-ny-twinkle,
   .hz-ny-tick,
   .hz-an-rays,
-  .hz-an-tail,
-  .hz-an-crow,
   .hz-an-shout,
   .hz-an-boat,
   .hz-an-swell,
-  .hz-an-basket,
-  .hz-an-draw,
-  .hz-an-flutter,
+  .hz-an-drive,
+  .hz-an-wheel,
+  .hz-an-flag,
+  .hz-an-peek,
+  .hz-an-blink,
+  .hz-an-msg,
+  .hz-an-type,
+  .hz-an-badge,
+  .hz-an-land,
   .hz-xm-bulb,
   .hz-xm-sway,
   .hz-xm-swing,
