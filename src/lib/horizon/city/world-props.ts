@@ -4,6 +4,7 @@
  */
 import * as THREE from "three";
 import { airportLayout } from "./world";
+import { doorMaterial, groundTexture, worldMapped, type GroundKind } from "./look";
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 16);
@@ -31,6 +32,26 @@ export function mat(
   }
   return m;
 }
+
+const groundCache = new Map<string, THREE.MeshStandardMaterial>();
+/** Ground that gets a painted texture: tarmac, grass and concrete. */
+function groundMat(color: string, kind: GroundKind, metres: number) {
+  const key = `${color}|${kind}`;
+  let m = groundCache.get(key);
+  if (!m) {
+    m = worldMapped(
+      new THREE.MeshStandardMaterial({ color, roughness: 0.9, map: groundTexture(kind) }),
+      metres,
+    );
+    groundCache.set(key, m);
+  }
+  return m;
+}
+const GROUND: Record<string, [string, GroundKind, number]> = {
+  "#3a3a42": ["#4a4b52", "asphalt", 10],
+  "#5f8f4a": ["#6aa04e", "grass", 9],
+  "#6f747d": ["#9a9ca2", "plaza", 8],
+};
 
 function piece(
   parent: THREE.Object3D,
@@ -89,7 +110,14 @@ export function makeAirport(size: number, tile: number) {
   const L = airportLayout(size, tile);
   const g = new THREE.Group();
   const flat = (color: string, w: number, d: number, x: number, z: number, y = 0.03) =>
-    piece(g, BOX, mat(color), [w, 0.06, d], [x, y, z], false);
+    piece(
+      g,
+      BOX,
+      GROUND[color] ? groundMat(...GROUND[color]) : mat(color),
+      [w, 0.06, d],
+      [x, y, z],
+      false,
+    );
   // grass field under it all
   flat("#5f8f4a", 900, 160, 0, L.runway.z - 20, 0.0);
   flat("#3a3a42", L.runway.length, L.runway.width, L.runway.x, L.runway.z, 0.06);
@@ -127,7 +155,7 @@ export function makeAirport(size: number, tile: number) {
   );
   piece(g, BOX, mat("#2f5fd0"), [t.w + 2, 1, t.d + 2], [t.x, 12.3, t.z]);
   piece(g, BOX, mat("#ffcf4a", { glow: 1.1 }), [22, 2.4, 0.4], [t.x, 14.2, t.z - t.d / 2 - 0.2]); // AIRPORT sign
-  piece(g, BOX, mat("#2a2a33"), [5, 4, 0.3], [L.door.x, 2, t.z - t.d / 2 - 0.1]); // front door
+  piece(g, BOX, doorMaterial(), [5, 4, 0.3], [L.door.x, 2, t.z - t.d / 2 - 0.1]); // front door
   piece(g, BOX, mat("#2a2a33"), [5, 4, 0.3], [L.door.x + 20, 2, t.z + t.d / 2 + 0.1]); // back door to the apron
   // control tower
   const tx = t.x + t.w / 2 + 14;

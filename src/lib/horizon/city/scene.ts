@@ -37,6 +37,14 @@ import { ITEMS, basketTotal, type ItemId } from "./shop";
 import { Players, type NetState } from "./players";
 import { TREASURE_BONUS, TREASURE_PAY, makeLands, type Land, type LandId } from "./lands";
 import { Crowd, type Npc } from "./npcs";
+import {
+  doorMaterial,
+  groundTexture,
+  makeEnvironment,
+  makePalm,
+  windowTexturesV2,
+  worldMapped,
+} from "./look";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   animateFire,
@@ -189,47 +197,6 @@ function rand(seed: number) {
 
 // ---------- shared textures ----------
 
-/** A wall of windows: some lit, some dark. One texture square = 4x4 windows. */
-function windowTextures(glass: boolean) {
-  const size = 256;
-  const cells = 4;
-  const map = document.createElement("canvas");
-  const glow = document.createElement("canvas");
-  map.width = map.height = glow.width = glow.height = size;
-  const m = map.getContext("2d")!;
-  const g = glow.getContext("2d")!;
-  m.fillStyle = "#ffffff";
-  m.fillRect(0, 0, size, size);
-  g.fillStyle = "#000000";
-  g.fillRect(0, 0, size, size);
-  const r = rand(glass ? 7 : 3);
-  const c = size / cells;
-  for (let row = 0; row < cells; row++) {
-    for (let col = 0; col < cells; col++) {
-      const lit = r() < (glass ? 0.3 : 0.45);
-      const x = col * c + (glass ? 3 : c * 0.22);
-      const y = row * c + (glass ? 4 : c * 0.2);
-      const w = glass ? c - 6 : c * 0.56;
-      const h = glass ? c - 10 : c * 0.55;
-      m.fillStyle = glass ? "#7f93ad" : "#3b4257";
-      m.fillRect(x, y, w, h);
-      if (lit) {
-        const warm = r() < 0.75;
-        g.fillStyle = warm ? "#ffcf7a" : "#bfe3ff";
-        g.fillRect(x, y, w, h);
-      }
-    }
-  }
-  const tex = (cv: HTMLCanvasElement) => {
-    const t = new THREE.CanvasTexture(cv);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
-  };
-  return { map: tex(map), glow: tex(glow) };
-}
-
 /** Sky dome: a gradient from the zenith down to a glowing horizon, plus a sun. */
 const SKY_VERT = /* glsl */ `
 varying vec3 vDir;
@@ -246,14 +213,35 @@ uniform vec3 low;
 uniform vec3 sunDir;
 uniform vec3 sunColor;
 uniform float stars;
+uniform float clouds;
+uniform vec3 cloudColor;
 varying vec3 vDir;
 float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
+float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), u.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float v = 0.0; float a = 0.5;
+  for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; }
+  return v;
+}
 void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
   vec3 col = h > 0.0 ? mix(mid, top, pow(clamp(h, 0.0, 1.0), 0.55)) : mix(mid, low, clamp(-h * 6.0, 0.0, 1.0));
   float s = max(dot(d, normalize(sunDir)), 0.0);
   col += sunColor * (pow(s, 600.0) * 3.0 + pow(s, 12.0) * 0.35);
+  if (clouds > 0.0 && h > 0.02) {
+    vec2 cp = d.xz / (h + 0.12) * 1.6;
+    float n = fbm(cp + vec2(3.1, 1.7));
+    float c = smoothstep(0.52, 0.68, n) * clouds * smoothstep(0.02, 0.18, h);
+    float shade = smoothstep(0.5, 0.85, fbm(cp * 1.3 + 7.0));
+    vec3 cc = mix(cloudColor, cloudColor * 0.72, shade);
+    col = mix(col, cc, c);
+  }
   if (stars > 0.0 && h > 0.05) {
     vec3 cell = floor(d * 220.0);
     float n = hash(cell);
@@ -276,23 +264,30 @@ interface Look {
   windows: number;
   lamps: number;
   stars: number;
+  clouds: number;
+  cloud: string;
+  /** How much the soft reflection light adds. */
+  env: number;
 }
 
 const LOOKS: Record<TimeOfDay, Look> = {
   day: {
-    top: "#3f7fd8",
-    mid: "#bfe0ff",
+    top: "#2a6ed6",
+    mid: "#a8d2ff",
     low: "#6c8a5c",
-    fog: "#cfe4fb",
-    sun: "#fff4e0",
-    sunPos: [120, 220, 80],
-    sunI: 2.6,
-    hemiSky: "#d6ecff",
-    hemiGround: "#5a6b45",
-    hemiI: 1.1,
+    fog: "#bcd8f4",
+    sun: "#ffe7c4",
+    sunPos: [170, 150, 110],
+    sunI: 3.6,
+    hemiSky: "#cfe6ff",
+    hemiGround: "#6b5f4a",
+    hemiI: 0.6,
     windows: 0,
     lamps: 0,
     stars: 0,
+    clouds: 1,
+    cloud: "#ffffff",
+    env: 0.3,
   },
   sunset: {
     top: "#24124f",
@@ -308,6 +303,9 @@ const LOOKS: Record<TimeOfDay, Look> = {
     windows: 0.35,
     lamps: 0.6,
     stars: 0,
+    clouds: 0.8,
+    cloud: "#ffb39a",
+    env: 0.18,
   },
   night: {
     top: "#03030d",
@@ -323,6 +321,9 @@ const LOOKS: Record<TimeOfDay, Look> = {
     windows: 1.4,
     lamps: 1.6,
     stars: 1,
+    clouds: 0.25,
+    cloud: "#2a2c55",
+    env: 0.04,
   },
 };
 
@@ -338,7 +339,7 @@ const WALLS = [
   "#cdd6b0",
 ];
 const ROOFS = ["#8c3b3b", "#5a4a6b", "#3f5f6f", "#7a5236", "#4b5d3a"];
-const GLASS = ["#6f8fb8", "#4f7a9a", "#7a86b8", "#5e9aa6"];
+const GLASS = ["#a9bfd8", "#8fb3c2", "#b4bcd6", "#9cc4c4", "#c9c2b0"];
 const AWNINGS = ["#e0504a", "#f0a030", "#3a9a6a", "#4a7ae0", "#c050c0"];
 
 interface Parked {
@@ -466,6 +467,8 @@ export class CityScene {
   private sky: THREE.Mesh;
   private skyMat: THREE.ShaderMaterial;
   private time: TimeOfDay = "sunset";
+  private sunDir = new THREE.Vector3(0, 1, 0);
+  private sunFollow = false;
   private raf = 0;
   private last = 0;
   private clock = 0;
@@ -531,12 +534,15 @@ export class CityScene {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.12;
+    // soft reflections for paint, glass and puddles of light
+    this.scene.environment = makeEnvironment(this.renderer);
+    this.scene.environmentIntensity = 0.3;
 
-    this.texHouse = windowTextures(false);
-    this.texGlass = windowTextures(true);
+    this.texHouse = windowTexturesV2(false);
+    this.texGlass = windowTexturesV2(true);
     this.makeMaterials();
 
     // sky
@@ -552,6 +558,8 @@ export class CityScene {
         sunDir: { value: new THREE.Vector3() },
         sunColor: { value: new THREE.Color() },
         stars: { value: 0 },
+        clouds: { value: 0 },
+        cloudColor: { value: new THREE.Color() },
       },
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), this.skyMat);
@@ -602,7 +610,7 @@ export class CityScene {
     this.cursor.visible = false;
     this.scene.add(this.cursor, this.ghost);
 
-    this.setTime("sunset");
+    this.setTime(this.world ? "day" : "sunset");
     this.rebuildAll();
     if (this.world) this.setupWorld();
     this.bindInput();
@@ -617,14 +625,19 @@ export class CityScene {
   private makeMaterials() {
     const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
       new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
+    const grassTex = groundTexture("grass");
     this.mats = {
-      grass: std("#5f8f4a"),
-      grassDark: std("#4c7a3c"),
-      asphalt: std("#3a3a42", { roughness: 0.95 }),
+      grass: worldMapped(std("#6aa04e", { map: grassTex }), 14),
+      grassDark: worldMapped(std("#55883f", { map: grassTex }), 14),
+      asphalt: worldMapped(std("#4a4b52", { roughness: 0.9, map: groundTexture("asphalt") }), 10),
       line: std("#f2d36b", { roughness: 0.6 }),
       white: std("#eeeeee", { roughness: 0.6 }),
-      pavement: std("#b9b4ad"),
-      plaza: std("#d9cbb5"),
+      pavement: worldMapped(std("#c4bfb6", { map: groundTexture("pavement") }), 4),
+      plaza: worldMapped(std("#e0d2bb", { map: groundTexture("plaza") }), 6),
+      palmTrunk: std("#a8835a", { flatShading: true }),
+      palmLeaf: std("#4fa63c", { flatShading: true, side: THREE.DoubleSide }),
+      glassCar: std("#22303f", { roughness: 0.08, metalness: 0.6 }),
+      chrome: std("#cfd3da", { roughness: 0.2, metalness: 0.9 }),
       trunk: std("#6b4a2f"),
       leaf: std("#3f8a3a"),
       leaf2: std("#5aa046"),
@@ -674,8 +687,8 @@ export class CityScene {
         emissiveMap: tex.glow,
         emissive: "#ffffff",
         emissiveIntensity: LOOKS[this.time].windows,
-        roughness: kind === "glass" ? 0.25 : 0.85,
-        metalness: kind === "glass" ? 0.35 : 0,
+        roughness: kind === "glass" ? 0.2 : 0.85,
+        metalness: kind === "glass" ? 0.15 : 0,
       });
       this.windowMats.push(mat);
       this.mats[key] = mat;
@@ -686,6 +699,13 @@ export class CityScene {
   private plainMat(color: string) {
     const key = `plain:${color}`;
     this.mats[key] ??= new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
+    return this.mats[key]!;
+  }
+
+  /** Glossy car paint that catches reflections. */
+  private paintMat(color: string) {
+    const key = `paint:${color}`;
+    this.mats[key] ??= new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.35 });
     return this.mats[key]!;
   }
 
@@ -761,6 +781,10 @@ export class CityScene {
     (u["sunColor"]!.value as THREE.Color).set(L.sun);
     (u["sunDir"]!.value as THREE.Vector3).set(...L.sunPos).normalize();
     u["stars"]!.value = L.stars;
+    u["clouds"]!.value = L.clouds;
+    this.scene.environmentIntensity = L.env;
+    (u["cloudColor"]!.value as THREE.Color).set(L.cloud);
+    this.sunDir.set(...L.sunPos).normalize();
     this.sun.color.set(L.sun);
     this.sun.intensity = L.sunI;
     this.sun.position
@@ -895,7 +919,7 @@ export class CityScene {
         roof.rotation.y = Math.PI / 4;
         roof.position.y = 0.15 + h + 1.1;
         front.add(roof);
-        const door = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+        const door = shared(new THREE.Mesh(BOX, doorMaterial()));
         door.scale.set(1.1, 2.1, 0.1);
         door.position.set(0, 0.15 + 1.05, d / 2 + 0.05);
         front.add(door);
@@ -916,7 +940,7 @@ export class CityScene {
         front.add(body);
         this.roofBits(front, r, w, 0.15 + h, false);
         g.userData["roof"] = { top: 0.15 + h, half: w / 2 };
-        const door = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+        const door = shared(new THREE.Mesh(BOX, doorMaterial()));
         door.scale.set(2, 2.4, 0.1);
         door.position.set(0, 0.15 + 1.2, 3.85);
         front.add(door);
@@ -948,7 +972,7 @@ export class CityScene {
         const body = this.building(7.8, h, 7.8, this.wallMat("glass", pick(GLASS, r)), 3.4);
         body.position.y = 0.15 + h / 2;
         front.add(body);
-        const lobby = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+        const lobby = shared(new THREE.Mesh(BOX, doorMaterial()));
         lobby.scale.set(4, 3, 0.1);
         lobby.position.set(0, 0.15 + 1.5, 3.95);
         front.add(lobby);
@@ -1025,7 +1049,7 @@ export class CityScene {
         const body = this.building(8.6, 6, 5.6, this.wallMat("house", "#c9714f"), 3);
         body.position.set(0, 0.15 + 3, -1.6);
         front.add(body);
-        const door = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+        const door = shared(new THREE.Mesh(BOX, doorMaterial()));
         door.scale.set(1.8, 2.4, 0.1);
         door.position.set(0, 0.15 + 1.2, 1.25);
         front.add(door);
@@ -1073,7 +1097,7 @@ export class CityScene {
         ring.rotation.x = Math.PI / 2;
         ring.position.set(0, 0.15 + h + 0.12, -0.4);
         front.add(ring);
-        const door = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+        const door = shared(new THREE.Mesh(BOX, doorMaterial()));
         door.scale.set(2.4, 2.6, 0.1);
         door.position.set(0, 0.15 + 1.3, 3.45);
         front.add(door);
@@ -1102,7 +1126,7 @@ export class CityScene {
             front.add(garage);
           }
         } else {
-          const door = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+          const door = shared(new THREE.Mesh(BOX, doorMaterial()));
           door.scale.set(1.8, 2.4, 0.1);
           door.position.set(-2, 0.15 + 1.2, zf);
           front.add(door);
@@ -1284,7 +1308,7 @@ export class CityScene {
         canopy.scale.set(5, 0.25, 2.2);
         canopy.position.set(0, 0.15 + 3.4, 4.6);
         front.add(canopy);
-        const doorM = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+        const doorM = shared(new THREE.Mesh(BOX, doorMaterial()));
         doorM.scale.set(3.4, 3, 0.1);
         doorM.position.set(0, 0.15 + 1.5, 3.82);
         front.add(doorM);
@@ -1334,7 +1358,7 @@ export class CityScene {
         case1.scale.set(2, 1.4, 0.6);
         case1.position.set(0, 0.15 + 8, -0.6);
         front.add(case1);
-        const doorM = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+        const doorM = shared(new THREE.Mesh(BOX, doorMaterial()));
         doorM.scale.set(2, 2.6, 0.1);
         doorM.position.set(0, 0.15 + 1.3, 2.92);
         front.add(doorM);
@@ -1427,6 +1451,8 @@ export class CityScene {
   }
 
   private makeTree(r: () => number, s: number) {
+    if (this.world && r() < 0.45)
+      return makePalm(r, 0.9 * s + 0.4, this.mats["palmTrunk"]!, this.mats["palmLeaf"]!);
     const t = new THREE.Group();
     const trunk = shared(new THREE.Mesh(CYL, this.mats["trunk"]!));
     trunk.scale.set(0.25 * s, 2 * s, 0.25 * s);
@@ -1458,8 +1484,18 @@ export class CityScene {
     const nJoined = joined.filter(Boolean).length;
     DIRS.forEach(([dx, dy], i) => {
       if (joined[i]) {
-        // dashes from the middle out to this side
-        for (let k = 0; k < 2; k++) {
+        // dashes from the middle out to this side (junctions get a zebra crossing instead of the outer dash)
+        const junction = nJoined >= 3;
+        if (junction) {
+          for (let k = -3; k <= 3; k++) {
+            const stripe = shared(new THREE.Mesh(BOX, this.mats["white"]!));
+            stripe.scale.set(dx ? 1.5 : 0.55, 0.02, dy ? 1.5 : 0.55);
+            stripe.position.set(dx ? dx * 3.9 : k * 1.05, 0.11, dy ? dy * 3.9 : k * 1.05);
+            stripe.userData["noShadow"] = true;
+            g.add(stripe);
+          }
+        }
+        for (let k = 0; k < (junction ? 1 : 2); k++) {
           const dash = shared(new THREE.Mesh(BOX, this.mats["line"]!));
           const along = 1.25 + k * 2.5;
           dash.scale.set(dx ? 1.4 : 0.18, 0.02, dy ? 1.4 : 0.18);
@@ -1474,6 +1510,12 @@ export class CityScene {
         kerb.position.set((dx * (TILE - 1.4)) / 2, 0.125, (dy * (TILE - 1.4)) / 2);
         kerb.userData["noShadow"] = true;
         g.add(kerb);
+        // solid white line along the kerb
+        const edge = shared(new THREE.Mesh(BOX, this.mats["white"]!));
+        edge.scale.set(dx ? 0.15 : TILE, 0.02, dy ? 0.15 : TILE);
+        edge.position.set(dx * (TILE / 2 - 1.75), 0.11, dy * (TILE / 2 - 1.75));
+        edge.userData["noShadow"] = true;
+        g.add(edge);
       }
     });
     if (nJoined === 0) {
@@ -1589,32 +1631,44 @@ export class CityScene {
       "#a64ad0",
       "#f08a30",
     ];
-    const paint = this.plainMat(kind === "police" ? "#f4f6fa" : pick(colors, r));
-    const body = shared(new THREE.Mesh(BOX, paint));
-    body.scale.set(1.7, 0.7, 3.8);
-    body.position.y = 0.65;
-    car.add(body);
-    const cab = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
-    cab.scale.set(1.5, 0.6, 2);
-    cab.position.set(0, 1.25, -0.2);
-    car.add(cab);
-    this.addWheels(car, 1.75, [1.25, -1.25], 0.38);
+    const paint = this.paintMat(kind === "police" ? "#f4f6fa" : pick(colors, r));
+    const add = (
+      mat: THREE.Material,
+      sx: number,
+      sy: number,
+      sz: number,
+      x: number,
+      y: number,
+      z: number,
+    ) => {
+      const m = shared(new THREE.Mesh(BOX, mat));
+      m.scale.set(sx, sy, sz);
+      m.position.set(x, y, z);
+      car.add(m);
+      return m;
+    };
+    // lower body, bonnet and boot, cabin with glass all round, roof
+    add(paint, 1.8, 0.55, 4.0, 0, 0.62, 0);
+    add(paint, 1.7, 0.18, 1.1, 0, 0.98, 1.35).rotation.x = 0.08;
+    add(paint, 1.7, 0.16, 0.7, 0, 0.97, -1.6);
+    add(this.mats["glassCar"]!, 1.56, 0.52, 2.0, 0, 1.2, -0.2);
+    add(paint, 1.6, 0.08, 1.6, 0, 1.49, -0.25);
+    add(paint, 0.12, 0.5, 0.12, 0.74, 1.2, 0.78);
+    add(paint, 0.12, 0.5, 0.12, -0.74, 1.2, 0.78);
+    // bumpers, grille, side skirts
+    add(this.mats["dark"]!, 1.84, 0.22, 0.16, 0, 0.42, 2.02);
+    add(this.mats["dark"]!, 1.84, 0.22, 0.16, 0, 0.42, -2.02);
+    add(this.mats["chrome"]!, 0.9, 0.16, 0.04, 0, 0.66, 2.01);
+    add(this.mats["dark"]!, 1.84, 0.12, 2.2, 0, 0.36, 0);
+    this.addWheels(car, 1.75, [1.3, -1.3], 0.38);
     if (kind === "police") {
-      const stripe = shared(new THREE.Mesh(BOX, this.plainMat("#1f3fa8")));
-      stripe.scale.set(1.74, 0.25, 3);
-      stripe.position.y = 0.65;
-      car.add(stripe);
-      this.addLightBar(car, 1.6, -0.2);
+      add(this.paintMat("#1f3fa8"), 1.82, 0.22, 3, 0, 0.66, 0);
+      add(this.paintMat("#1d1d24"), 1.6, 0.06, 1.2, 0, 1.53, -0.25);
+      this.addLightBar(car, 1.62, -0.2);
     }
-    for (const sx of [-0.6, 0.6]) {
-      const hl = shared(new THREE.Mesh(BOX, this.mats["headlight"]!));
-      hl.scale.set(0.35, 0.2, 0.05);
-      hl.position.set(sx, 0.75, 1.91);
-      car.add(hl);
-      const tl = shared(new THREE.Mesh(BOX, this.mats["taillight"]!));
-      tl.scale.set(0.35, 0.2, 0.05);
-      tl.position.set(sx, 0.75, -1.91);
-      car.add(tl);
+    for (const sx of [-0.62, 0.62]) {
+      add(this.mats["headlight"]!, 0.42, 0.18, 0.05, sx, 0.78, 2.01);
+      add(this.mats["taillight"]!, 0.42, 0.16, 0.05, sx, 0.8, -2.01);
     }
     car.traverse((o) => {
       if (o instanceof THREE.Mesh) o.castShadow = true;
@@ -1662,6 +1716,12 @@ export class CityScene {
         w.rotation.z = Math.PI / 2;
         w.position.set((side * width) / 2, radius, z);
         car.add(w);
+        const hub = shared(new THREE.Mesh(CYL, this.mats["chrome"]!));
+        hub.scale.set(radius * 0.55, 0.32, radius * 0.55);
+        hub.rotation.z = Math.PI / 2;
+        hub.position.set((side * width) / 2 + side * 0.01, radius, z);
+        hub.userData["noShadow"] = true;
+        car.add(hub);
       }
     }
   }
@@ -3403,6 +3463,7 @@ export class CityScene {
     this.players.update(dt, this.placeKey());
     if (this.world) this.stepWorld(dt);
     this.sky.position.copy(this.camera.position);
+    this.followSun();
     this.updateCars(dt);
     for (const j of this.fountainJets) j.scale.y = 1.4 + Math.sin(this.clock * 6) * 0.3;
     for (const o of this.spireOrbs) {
@@ -3419,6 +3480,31 @@ export class CityScene {
     const flash = this.siren ? Math.floor(this.clock * 6) % 2 : -1;
     this.sirenRed.emissiveIntensity = flash === 0 ? 3 : 0.2;
     this.sirenBlue.emissiveIntensity = flash === 1 ? 3 : 0.2;
+  }
+
+  /** In Horizon World the shadow box follows you, so shadows near you stay crisp. */
+  private followSun() {
+    const follow = this.world && this.mode !== "build";
+    const sc = this.sun.shadow.camera;
+    if (follow !== this.sunFollow) {
+      this.sunFollow = follow;
+      const size = follow ? 95 : half() + 120;
+      sc.left = sc.bottom = -size;
+      sc.right = sc.top = size;
+      sc.far = follow ? 700 : 900;
+      this.sun.shadow.normalBias = follow ? 0.06 : 0.4;
+      sc.updateProjectionMatrix();
+      if (!follow) {
+        this.sun.position.copy(this.sunDir).multiplyScalar(400);
+        this.sun.target.position.set(0, 0, 0);
+      }
+    }
+    if (!follow) return;
+    // snap to whole metres so the shadows don't shimmer as you move
+    const fx = Math.round(this.camera.position.x);
+    const fz = Math.round(this.camera.position.z);
+    this.sun.target.position.set(fx, 0, fz);
+    this.sun.position.set(fx, 0, fz).addScaledVector(this.sunDir, 350);
   }
 
   private stepBuild(dt: number) {
@@ -3648,6 +3734,7 @@ export class CityScene {
       if (o instanceof THREE.Mesh && !o.userData["shared"]) o.geometry.dispose();
     });
     for (const m of Object.values(this.mats)) m.dispose();
+    this.scene.environment?.dispose();
     this.blinker.dispose();
     this.sirenRed.dispose();
     this.sirenBlue.dispose();
