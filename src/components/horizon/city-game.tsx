@@ -48,7 +48,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ITEMS, basketTotal, isOneOff, type ItemId } from "@/lib/horizon/city/shop";
 import { WORLD_GRID, makeWorld } from "@/lib/horizon/city/world";
 import { LOBBIES, LOBBY_CAP, SAYINGS, useLobby } from "@/lib/horizon/city/lobby";
-import { LAND_INFO, TREASURES_PER_LAND, type LandId } from "@/lib/horizon/city/lands";
+import { LAND_INFO, TREASURES_PER_LAND, WISHES, type LandId } from "@/lib/horizon/city/lands";
 import { AvatarEditor } from "@/components/horizon/city-avatar-editor";
 import { DEFAULT_LOOK, cleanLook, type Look } from "@/lib/horizon/city/avatar";
 import { cn } from "@/lib/utils";
@@ -105,8 +105,16 @@ interface WorldSave {
   plush: number;
   /** Lands you've been to (the first visit pays an explorer bonus). */
   lands: LandId[];
+  /** Things you've bought (snacks, plushies) and what's packed in your suitcase. */
+  items: ItemId[];
+  packed: ItemId[];
 }
 const START_CASH = 250;
+const SUITCASE_SIZE = 6;
+const cleanItems = (x: unknown): ItemId[] =>
+  Array.isArray(x)
+    ? x.filter((i): i is ItemId => typeof i === "string" && i in ITEMS).slice(0, 50)
+    : [];
 const worldKey = (uid: string | null | undefined) => `horizon-world:v1:${uid ?? "guest"}`;
 const PERKS: Perk[] = ["jetpack", "skateboard", "dog", "suitcase"];
 
@@ -115,7 +123,16 @@ function loadWorld(uid: string | null | undefined): WorldSave {
     const raw = JSON.parse(
       localStorage.getItem(worldKey(uid)) ?? "null",
     ) as Partial<WorldSave> | null;
-    if (!raw) return { cash: START_CASH, perks: [], car: false, plush: 0, lands: [] };
+    if (!raw)
+      return {
+        cash: START_CASH,
+        perks: [],
+        car: false,
+        plush: 0,
+        lands: [],
+        items: [],
+        packed: [],
+      };
     return {
       cash: Math.max(0, Math.floor(Number(raw.cash) || 0)),
       perks: Array.isArray(raw.perks) ? raw.perks.filter((x): x is Perk => PERKS.includes(x)) : [],
@@ -124,9 +141,11 @@ function loadWorld(uid: string | null | undefined): WorldSave {
       lands: Array.isArray(raw.lands)
         ? raw.lands.filter((x): x is LandId => typeof x === "string" && x in LAND_INFO)
         : [],
+      items: cleanItems(raw.items),
+      packed: cleanItems(raw.packed).slice(0, SUITCASE_SIZE),
     };
   } catch {
-    return { cash: START_CASH, perks: [], car: false, plush: 0, lands: [] };
+    return { cash: START_CASH, perks: [], car: false, plush: 0, lands: [], items: [], packed: [] };
   }
 }
 
@@ -288,6 +307,7 @@ export default function CityGame({
     | "exchange"
     | "lobby"
     | "places"
+    | "bag"
     | { lift: number; current: number }
     | { pay: ItemId[] }
   >(null);
@@ -483,6 +503,10 @@ export default function CityGame({
   // flight instruments
   useEffect(() => {
     if (mode !== "fly") return;
+    if (walletRef.current.packed.length)
+      toast(
+        `Your suitcase is in the hold with ${walletRef.current.packed.length} thing(s) packed.`,
+      );
     const id = window.setInterval(() => setFlight(sceneRef.current?.flightInfo ?? null), 150);
     return () => window.clearInterval(id);
   }, [mode]);
@@ -509,13 +533,13 @@ export default function CityGame({
       );
       return;
     }
-    const next = { ...w, perks: [...w.perks] };
+    const next = { ...w, perks: [...w.perks], items: [...w.items] };
     for (const id of buying) {
       const e = ITEMS[id].effect;
       if ("perk" in e && !next.perks.includes(e.perk)) next.perks.push(e.perk);
       if ("car" in e) next.car = true;
-      if ("boost" in e) s?.boost(e.boost);
-      if ("keepsake" in e) next.plush += 1;
+      if (world && !isOneOff(id)) next.items = [...next.items, id];
+      else if ("boost" in e) s?.boost(e.boost);
     }
     if (world) {
       next.cash -= total;
@@ -760,6 +784,25 @@ export default function CityGame({
             <MapPin className="h-4 w-4" /> Places
           </button>
         )}
+        {world &&
+          (wallet.items.length > 0 ||
+            wallet.packed.length > 0 ||
+            wallet.perks.includes("suitcase")) && (
+            <button
+              onClick={() => {
+                if (document.pointerLockElement) document.exitPointerLock();
+                setPanel("bag");
+              }}
+              className="pointer-events-auto flex items-center gap-1 rounded-full bg-black/55 px-3 py-1.5 text-sm font-bold backdrop-blur hover:bg-black/70"
+            >
+              <Luggage className="h-4 w-4" /> My things
+              {wallet.packed.length > 0 && (
+                <span className="rounded-full bg-sun/40 px-1.5 text-xs">
+                  {wallet.packed.length}
+                </span>
+              )}
+            </button>
+          )}
         {world && (
           <button
             onClick={() => {
@@ -856,6 +899,35 @@ export default function CityGame({
           className="pointer-events-none absolute inset-x-0 top-28 mx-auto w-fit max-w-sm rounded-2xl bg-white px-4 py-2 text-center text-sm text-zinc-900 shadow-xl"
         >
           <b>{talk.name}:</b> {talk.line}
+          {world &&
+            (() => {
+              const wish = WISHES[talk.name];
+              if (!wish || !wallet.packed.includes(wish.item)) return null;
+              return (
+                <button
+                  onClick={() => {
+                    const w = walletRef.current;
+                    const i = w.packed.indexOf(wish.item);
+                    if (i < 0) return;
+                    const packed = [...w.packed];
+                    packed.splice(i, 1);
+                    saveWallet({ ...w, packed, cash: w.cash + wish.reward });
+                    setGain({ n: wish.reward, key: Date.now() });
+                    setTalk({
+                      name: talk.name,
+                      line: "Thank you so much! You're the best!",
+                      key: Date.now(),
+                    });
+                    toast.success(
+                      `+$${wish.reward} for bringing ${talk.name} ${/^[aeiou]/i.test(ITEMS[wish.item].name) ? "an" : "a"} ${ITEMS[wish.item].name.toLowerCase()}!`,
+                    );
+                  }}
+                  className="pointer-events-auto mt-2 block w-full rounded-full bg-gradient-active px-4 py-1.5 font-bold text-white"
+                >
+                  Give {ITEMS[wish.item].name.toLowerCase()} from your suitcase (+${wish.reward})
+                </button>
+              );
+            })()}
         </div>
       )}
       {mode === "ride" && (
@@ -943,6 +1015,100 @@ export default function CityGame({
               </span>
             </button>
           ))}
+        </Panel>
+      )}
+      {panel === "bag" && (
+        <Panel title="My things" onClose={() => setPanel(null)}>
+          {(() => {
+            const has = wallet.perks.includes("suitcase");
+            const move = (from: "items" | "packed", i: number) => {
+              const w = walletRef.current;
+              const a = [...w[from]];
+              const [it] = a.splice(i, 1);
+              if (!it) return;
+              const to = from === "items" ? "packed" : "items";
+              saveWallet({ ...w, [from]: a, [to]: [...w[to], it] });
+            };
+            const use = (i: number) => {
+              const w = walletRef.current;
+              const it = w.items[i];
+              if (!it) return;
+              const e = ITEMS[it].effect;
+              const items = [...w.items];
+              items.splice(i, 1);
+              saveWallet({ ...w, items });
+              if ("boost" in e) {
+                sceneRef.current?.boost(e.boost);
+                toast(`Yum! You're faster for ${e.boost} seconds.`);
+              } else toast("Yum!");
+            };
+            return (
+              <>
+                <p className="text-xs font-bold uppercase tracking-wide text-white/50">
+                  Bought in the shops
+                </p>
+                {wallet.items.length === 0 && (
+                  <p className="text-sm text-white/60">
+                    Nothing yet. Snacks and plushies you buy end up here.
+                  </p>
+                )}
+                <ul className="space-y-1">
+                  {wallet.items.map((it, i) => (
+                    <li key={i} className="flex items-center gap-2 text-sm">
+                      <span className="flex-1">{ITEMS[it].name}</span>
+                      {"boost" in ITEMS[it].effect || "snack" in ITEMS[it].effect ? (
+                        <button
+                          onClick={() => use(i)}
+                          className="rounded-full bg-white/10 px-2.5 py-0.5 hover:bg-white/20"
+                        >
+                          Eat
+                        </button>
+                      ) : null}
+                      {has && (
+                        <button
+                          onClick={() => move("items", i)}
+                          disabled={wallet.packed.length >= SUITCASE_SIZE}
+                          className="rounded-full bg-sun/30 px-2.5 py-0.5 hover:bg-sun/50 disabled:opacity-40"
+                        >
+                          Pack
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs font-bold uppercase tracking-wide text-white/50">
+                  In your suitcase ({wallet.packed.length}/{SUITCASE_SIZE})
+                </p>
+                {!has ? (
+                  <p className="text-sm text-white/60">
+                    Buy a suitcase at a shopping centre to pack things and take them on a plane.
+                  </p>
+                ) : wallet.packed.length === 0 ? (
+                  <p className="text-sm text-white/60">
+                    Empty. Pack something to take to the islands!
+                  </p>
+                ) : (
+                  <ul className="space-y-1">
+                    {wallet.packed.map((it, i) => (
+                      <li key={i} className="flex items-center gap-2 text-sm">
+                        <span className="flex-1">{ITEMS[it].name}</span>
+                        <button
+                          onClick={() => move("packed", i)}
+                          className="rounded-full bg-white/10 px-2.5 py-0.5 hover:bg-white/20"
+                        >
+                          Unpack
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-xs text-white/60">
+                  Someone in each land wants something from the city. Pack it, fly over, and talk to
+                  them to hand it over for a reward.
+                </p>
+              </>
+            );
+          })()}
         </Panel>
       )}
       {panel === "places" && (
@@ -1109,7 +1275,11 @@ export default function CityGame({
               return <Icon className="h-5 w-5" />;
             })()}
             {action.label}
-            {!touch && <kbd className="rounded bg-white/20 px-1.5 text-xs">E</kbd>}
+            {!touch && (
+              <span className="ml-1 flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-xs font-black text-black">
+                Press <kbd className="rounded border border-black/30 px-1">E</kbd> or click
+              </span>
+            )}
           </button>
         </div>
       )}

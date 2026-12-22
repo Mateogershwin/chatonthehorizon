@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { makeAvatar, randomLook } from "./avatar";
 import type { RoomPerson } from "./interiors";
+import type { ItemId } from "./shop";
 
 export type LandId = "island" | "snow" | "desert" | "crystal";
 
@@ -37,6 +38,25 @@ export const LAND_INFO: Record<LandId, { name: string; x: number; z: number; tre
   snow: { name: "Snowy Peaks", x: -150, z: -950, treasure: "snowflake" },
   desert: { name: "Desert Canyon", x: -950, z: 200, treasure: "gold nugget" },
   crystal: { name: "Crystal Grove", x: 800, z: 800, treasure: "crystal" },
+};
+
+/**
+ * Each land has someone who'd love something from the city's shops. Pack it in your suitcase,
+ * fly it over and give it to them for a reward.
+ */
+export const WISHES: Record<string, { item: ItemId; reward: number; ask: string }> = {
+  Coral: {
+    item: "icecream",
+    reward: 80,
+    ask: "I'd love an ice cream! There's none on the island.",
+  },
+  Frost: {
+    item: "sandwich",
+    reward: 90,
+    ask: "I'm so hungry. A sandwich from the city would be amazing.",
+  },
+  Sandy: { item: "cola", reward: 90, ask: "It's so hot! Could you bring me a cold Glome Cola?" },
+  Lumen: { item: "plush", reward: 150, ask: "I collect Glome plushies. Do you have one?" },
 };
 
 /** Cash for each treasure, and for finding all of them on one visit. */
@@ -202,6 +222,7 @@ export function makeLands(): { group: THREE.Group; solids: LandSolid[]; lands: L
         block(mat("#f4f4f4"), 5, 6, 5, 110, 18, -70);
         block(mat("#ffe9a8", 1.5), 3, 3, 3, 110, 24, -70);
         local(-25, 44, 501, "Coral", [
+          WISHES["Coral"]!.ask + " Pack one in your suitcase and fly it over!",
           "Welcome to Sunny Island! Mind the crabs.",
           "There are pretty seashells all over the beach. Find all 6!",
           "The lighthouse keeps the planes safe at night.",
@@ -257,6 +278,7 @@ export function makeLands(): { group: THREE.Group; solids: LandSolid[]; lands: L
           solids.push({ x: info.x + x, z: info.z + z, hw: 1.2, hd: 1.2, h: 3 });
         }
         local(-50, 50, 601, "Frost", [
+          WISHES["Frost"]!.ask + " Pack one in your suitcase and fly it over!",
           "Brrr! Welcome to Snowy Peaks.",
           "Snowflakes sparkle all over the place up here. Can you find 6?",
           "The cabin has hot chocolate. Well, it will one day.",
@@ -308,6 +330,7 @@ export function makeLands(): { group: THREE.Group; solids: LandSolid[]; lands: L
         block(mat("#d8c49a"), 6, 34, 6, 70, 0, -55);
         block(mat("#ffcf4a", 1), 3, 3, 3, 70, 34, -55);
         local(-20, 48, 701, "Sandy", [
+          WISHES["Sandy"]!.ask + " Pack one in your suitcase and fly it over!",
           "Welcome to Desert Canyon! Drink lots of water.",
           "People say gold nuggets are hidden all around here. 6 of them!",
           "The oasis is the best place to cool off.",
@@ -365,6 +388,7 @@ export function makeLands(): { group: THREE.Group; solids: LandSolid[]; lands: L
         dome.position.set(80, 6, 60);
         g.add(dome);
         local(-30, 45, 801, "Lumen", [
+          WISHES["Lumen"]!.ask + " Pack one in your suitcase and fly it over!",
           "Welcome to Crystal Grove. It glows best at night!",
           "Little crystals are scattered about. Collect all 6.",
           "The observatory is for watching the stars.",

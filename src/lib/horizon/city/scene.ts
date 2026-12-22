@@ -1935,17 +1935,18 @@ export class CityScene {
     }
     if (pl.type === "roof") return { id: "lift", label: "Take the lift" };
     if (this.world) {
-      const plane = this.nearPlane();
-      if (plane) return { id: "plane", label: "Fly the plane" };
       const a = this.airport;
-      if (a && Math.hypot(this.pos.x - a.layout.door.x, this.pos.z - (a.layout.door.z - 1.5)) < 4)
-        return { id: "terminal", label: "Go into the airport" };
+      // the baggage job comes first: its plane is parked right where "Fly the plane" shows
       const j = this.job;
       if (j?.kind === "baggage" && a) {
         const t = j.carrying ? j.targets[1]! : j.targets[0]!;
-        if (Math.hypot(this.pos.x - t.x, this.pos.z - t.z) < 3)
+        if (Math.hypot(this.pos.x - t.x, this.pos.z - t.z) < (j.carrying ? 7 : 3.5))
           return { id: "luggage", label: j.carrying ? "Load the suitcase" : "Pick up a suitcase" };
       }
+      const plane = this.nearPlane();
+      if (plane) return { id: "plane", label: "Fly the plane" };
+      if (a && Math.hypot(this.pos.x - a.layout.door.x, this.pos.z - (a.layout.door.z - 1.5)) < 4)
+        return { id: "terminal", label: "Go into the airport" };
     }
     const car = this.closestCar();
     if (car) {
@@ -2836,7 +2837,7 @@ export class CityScene {
       const d = Math.hypot(me.x - t.x, me.z - t.z);
       text = j.carrying
         ? `Take the suitcase to the plane · ${Math.round(d)} m`
-        : `Pick up suitcase ${j.done + 1} of ${j.total} at the airport · ${Math.round(d)} m`;
+        : `Pick up suitcase ${j.done + 1} of ${j.total} from the pile behind the airport (walk through the terminal) · ${Math.round(d)} m`;
     }
     this.jobTick -= dt;
     if (text !== j.last && this.jobTick <= 0) {

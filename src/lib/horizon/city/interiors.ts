@@ -745,16 +745,19 @@ function productMesh(item: ItemId, color: string): THREE.Object3D {
   };
   switch (item) {
     case "icecream": {
-      const cone = new THREE.Mesh(
-        new THREE.ConeGeometry(0.09, 0.25, 8),
-        new THREE.MeshStandardMaterial({ color: "#d9a05a" }),
-      );
+      // chunky cartoon cone: a pointy waffle cone, a big pink scoop and a cherry on top
+      const flat = (color: string) =>
+        new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.7 });
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.32, 5), flat("#f2b45a"));
       cone.rotation.x = Math.PI;
-      cone.position.y = 0.125;
+      cone.position.y = 0.16;
       g.add(cone);
-      const scoop = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mat);
-      scoop.position.y = 0.28;
+      const scoop = new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 0), flat("#ff7ab8"));
+      scoop.position.y = 0.38;
       g.add(scoop);
+      const cherry = new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 0), flat("#e0201a"));
+      cherry.position.y = 0.55;
+      g.add(cherry);
       break;
     }
     case "cola": {
