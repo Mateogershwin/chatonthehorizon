@@ -1903,272 +1903,239 @@ function RunicSigil() {
 }
 
 // ---------- 50-day anniversary art (ids an_) ----------
-const AN_INK = "#5a2a00";
+// Flat and hand-inked: one ink line, seven flat colours, no gradients or glows, and uneven shapes on purpose.
+// Each one uses the avatar as part of the picture (the sun, a cake, a balloon...) instead of framing it with a ring.
+const AN = {
+  ink: "#2a1830",
+  cream: "#fff0d2",
+  sand: "#efc894",
+  sun: "#ffb02e",
+  orange: "#f5752b",
+  red: "#dd4438",
+  teal: "#2b8c88",
+  plum: "#8d4f9f",
+};
 
-/** A chunky "50" drawn as strokes (no font needed), centred on 0,0 and about 44 wide by 30 tall. */
-function Fifty({ fill = "url(#hzg-an-gold)", edge = AN_INK, w = 6.4 }: { fill?: string; edge?: string; w?: number }) {
-  const five = "M-5 -11.5 H-17 L-18.4 -0.8 Q-15 -3.4 -11.4 -3.4 Q-3.8 -3.4 -3.8 4 Q-3.8 11.5 -11.8 11.5 Q-17 11.5 -19.6 7.8";
-  const zero = "M12 -11.5 C18 -11.5 20 -6 20 0 C20 6 18 11.5 12 11.5 C6 11.5 4 6 4 0 C4 -6 6 -11.5 12 -11.5 Z";
+/** "50" in quick brush handwriting, about 21 wide and 17 tall, centred on 0,0. */
+function Scrawl50({ colour = AN.ink, w = 2.6 }: { colour?: string; w?: number }) {
   return (
-    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-      {[five, zero].map((d) => (
-        <path key={d} d={d} stroke={edge} strokeWidth={w + 3} />
-      ))}
-      {[five, zero].map((d) => (
-        <path key={d} d={d} stroke={fill} strokeWidth={w} />
-      ))}
-      {[five, zero].map((d) => (
-        <path key={d} d={d} stroke="#fff" strokeOpacity=".65" strokeWidth={w * 0.18} transform="translate(-1 -1.4)" />
-      ))}
+    <g fill="none" stroke={colour} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M-1.6 -8.2 L-8.4 -7.4 L-9.2 -0.6 C-5.6 -2.6 -1 -1.4 -1.2 3 C-1.4 7.8 -7 9 -10.2 6.2" />
+      <path d="M7 -7.8 C2.6 -7 2 0 2.8 4 C3.8 9 9.4 8.4 10.4 2.6 C11.2 -2.6 10.4 -8.4 5.8 -8" />
     </g>
   );
 }
 
-/** Shared gradients. Strokes are measured in user units so thin or flat strokes still get their colour. */
-function AnDefs() {
+/** Dawn Rooster: perched on the avatar, crowing in day fifty, with its tail hanging down the side. */
+function DawnRooster() {
   return (
-    <defs>
-      <linearGradient id="hzg-an-gold" gradientUnits="userSpaceOnUse" x1="0" y1="-15" x2="0" y2="15">
-        <stop offset="0" stopColor="#fff6c8" />
-        <stop offset=".45" stopColor="#ffd23b" />
-        <stop offset="1" stopColor="#ff8a00" />
-      </linearGradient>
-      <radialGradient id="hzg-an-sun" cx=".5" cy=".4">
-        <stop offset="0" stopColor="#fffbe0" />
-        <stop offset=".5" stopColor="#ffd23b" />
-        <stop offset="1" stopColor="#ff7a00" />
-      </radialGradient>
-    </defs>
-  );
-}
-
-const anStar = (x: number, y: number, r: number) =>
-  `M${x} ${y - r} L${x + r * 0.28} ${y - r * 0.28} L${x + r} ${y} L${x + r * 0.28} ${y + r * 0.28} L${x} ${y + r} L${x - r * 0.28} ${y + r * 0.28} L${x - r} ${y} L${x - r * 0.28} ${y - r * 0.28} Z`;
-
-function AnTwinkles({ at }: { at: [number, number, number][] }) {
-  return at.map(([x, y, r], i) => (
-    <path key={i} d={anStar(x, y, r)} fill="#fff" className="hz-ny-twinkle" style={{ animationDelay: `${(i * -0.55).toFixed(2)}s` }} />
-  ));
-}
-
-/** Golden Fifty: a big gold 50 standing over the avatar between two laurel branches. */
-function GoldenFifty() {
-  const leaves = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ a: i * 13.5 - 22, big: 1 - i * 0.045 }));
-  const branch = (
-    <>
-      <path d={`M${pt(50, 50, 55, (-50 * Math.PI) / 180)} A55 55 0 0 1 ${pt(50, 50, 55, (34 * Math.PI) / 180)}`} fill="none" stroke="#a86a00" strokeWidth="1.8" strokeLinecap="round" />
-      {leaves.map(({ a, big }, i) => (
-        <g key={i} transform={`rotate(${(a - 26).toFixed(1)} 50 50) translate(105 50) scale(${big.toFixed(2)})`}>
-          <path d="M0 3 Q9 1 11 -10 Q1 -9 0 3 Z" fill="url(#hzg-an-leaf)" stroke="#8a5200" strokeWidth=".7" />
-          <path d="M0 3 Q-8 0 -8 -9 Q0 -7 0 3 Z" fill="#ffb92e" stroke="#8a5200" strokeWidth=".7" />
+    <Art k="an-rooster">
+      <g stroke={AN.ink} strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
+        <g className="hz-an-tail">
+          <path d="M80 -6 C101 -18 122 6 114 53 C110 31 101 12 78 5 Z" fill={AN.teal} />
+          <path d="M80 -8 C98 -26 125 -14 124 22 C115 4 102 -3 80 2 Z" fill={AN.plum} />
+          <path d="M79 -9 C89 -27 111 -29 119 -9 C107 -13 94 -9 81 0 Z" fill={AN.orange} />
+          <path d="M80 1 C94 5 105 19 104 36 C98 23 89 13 77 8 Z" fill={AN.sun} />
         </g>
-      ))}
-    </>
-  );
-  return (
-    <Art k="an-fifty">
-      <AnDefs />
-      <defs>
-        <linearGradient id="hzg-an-leaf" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#fff0a8" />
-          <stop offset="1" stopColor="#f2a100" />
-        </linearGradient>
-      </defs>
-      {branch}
-      <g transform="translate(100 0) scale(-1 1)">{branch}</g>
-      <g className="hz-an-pop">
-        <g transform="translate(50 -7)" className="hz-art-glow">
-          <Fifty />
+        <path d="M62 8 L60.4 14.6 M60.4 14.6 L55 15.6 M60.4 14.6 L64 17 M71 8.4 L71.6 15.4 M71.6 15.4 L66.6 17.6 M71.6 15.4 L76 18" fill="none" stroke={AN.ink} strokeWidth="4.4" />
+        <path d="M62 8 L60.4 14.6 M60.4 14.6 L55 15.6 M60.4 14.6 L64 17 M71 8.4 L71.6 15.4 M71.6 15.4 L66.6 17.6 M71.6 15.4 L76 18" fill="none" stroke={AN.sun} strokeWidth="2" />
+        <path d="M48 -8 C46 3 54 11 66 11 C78 11 86 3 87 -9 C80 -4 74 -6 69 -11 C64 -16 63 -23 55 -23 C47 -23 48 -14 48 -8 Z" fill={AN.cream} />
+        <path d="M51 3 C56 8 78 9 84.6 -1.6 C83 6 76 10.2 66 10.2 C59 10.2 53.6 7.6 51 3 Z" fill={AN.sand} stroke="none" />
+        <path d="M62 -7 C70 -9 77 -5 80 1.4 L74.4 0.8 L74 5 L68.4 2.8 L66 6 C61 3 59.6 -3 62 -7 Z" fill={AN.orange} />
+        <g className="hz-an-crow">
+          <path d="M50 -22 C46 -28 52 -31 54 -26.6 C54 -33 61 -32.6 59.6 -26 C64 -29 67 -23.4 61.6 -19.6 Z" fill={AN.red} />
+          <path d="M49 -21 L37.6 -25.4 L46.4 -16 L39 -11.6 L49.6 -11.4 Z" fill={AN.sun} />
+          <path d="M48.6 -11 C45 -6 47.6 -1.6 50.6 -3 C53.4 -4.4 52.6 -8.6 51 -11 Z" fill={AN.red} />
+          <path d="M53 -17.4 Q55.4 -20.4 58 -17.6" fill="none" />
         </g>
       </g>
-      <AnTwinkles at={[[22, -14, 4.5], [79, -18, 5], [50, 13, 3]]} />
+      <g className="hz-an-shout" fill="none" stroke={AN.sun} strokeWidth="2.6" strokeLinecap="round">
+        <path d="M30.6 -18.4 L20 -20.6" />
+        <path d="M32 -25.6 L24.6 -31" />
+        <path d="M31.4 -11.4 L23 -8" />
+      </g>
     </Art>
   );
 }
 
-/** Fiftieth Sunrise: Horizon's sun coming up from behind the avatar, with drifting dawn clouds. */
+/** Fiftieth Sunrise: the avatar is the sun, rising out of a choppy sea with a paper boat riding the swell. */
 function FiftiethSunrise() {
-  const cloud = "M-15 5 Q-20 5 -20 0.5 Q-20 -4 -14.5 -4 Q-13 -10 -6 -9.6 Q-2 -14 4 -11 Q8 -10 9 -6 Q16 -7 17 -1 Q17.5 5 11 5 Z";
-  return [
-    <Art key="an-sun-back" k="an-sun-back" z={0}>
-      <AnDefs />
-      <Behind>
-        <g className="hz-an-rays">
-          {Array.from({ length: 16 }, (_, i) => (
-            <path
-              key={i}
-              d={i % 2 ? "M-2.6 -25 L0 -39 L2.6 -25 Z" : "M-3.4 -25 L0 -46 L3.4 -25 Z"}
-              transform={`translate(50 8) rotate(${i * 22.5})`}
-              fill={i % 2 ? "#ff9a3d" : "#ffd23b"}
-            />
-          ))}
+  // [angle, length, half width]: uneven on purpose, like cut paper.
+  const rays = [[-182, 17, 4], [-167, 10, 3], [-151, 19, 4.4], [-135, 12, 3.2], [-120, 21, 4.2], [-104, 13, 3.6], [-89, 23, 4.6], [-73, 12, 3], [-58, 20, 4.4], [-42, 13, 3.6], [-27, 18, 4], [-11, 11, 3.2], [5, 16, 4]];
+  return (
+    <Art k="an-sunrise">
+      <g className="hz-an-rays" stroke={AN.ink} strokeWidth="1.5" strokeLinejoin="round">
+        {rays.map(([a, len, w], i) => (
+          <path
+            key={a}
+            d={`M54 ${-w!} L${54 + len! * 0.9} ${(-w! * 0.35).toFixed(1)} L${54 + len!} ${(w! * 0.5).toFixed(1)} L54 ${w! * 0.9} Z`}
+            transform={`translate(50 50) rotate(${a})`}
+            fill={[AN.orange, AN.sun, AN.cream][i % 3]}
+          />
+        ))}
+      </g>
+      <clipPath id="hzc-an-sea">
+        <circle cx="50" cy="50" r="58" />
+      </clipPath>
+      <g clipPath="url(#hzc-an-sea)" stroke={AN.ink} strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
+        <g className="hz-an-swell">
+          <path d="M-24 80 C-16 70 -9 70 -4 77 C3 68 12 67 17 76 C24 69 33 69 38 77 C46 69 54 68 59 77 C66 69 76 68 81 76 C88 68 97 68 103 76 C110 70 118 71 124 80 V130 H-24 Z" fill={AN.plum} />
         </g>
-        <circle cx="50" cy="8" r="23" fill="url(#hzg-an-sun)" className="hz-art-glow" />
-      </Behind>
-    </Art>,
-    <Art key="an-sun-front" k="an-sun-front">
-      <defs>
-        <linearGradient id="hzg-an-cloud" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff4e6" />
-          <stop offset="1" stopColor="#ff9fb8" />
-        </linearGradient>
-      </defs>
-      <g className="hz-an-drift">
-        <path d={cloud} transform="translate(8 14)" fill="url(#hzg-an-cloud)" stroke="#c8577d" strokeWidth=".8" />
-        <path d={cloud} transform="translate(-6 34) scale(.6)" fill="url(#hzg-an-cloud)" stroke="#c8577d" strokeWidth="1" />
+        <g transform="translate(-3 14) scale(.82)">
+          <g className="hz-an-boat">
+          <path d="M21 69 L31 52 L41 67.4 Z" fill={AN.cream} />
+          <path d="M31 52 L33 68.4 L41 67.4 Z" fill={AN.sand} />
+          <path d="M14 67.4 L49 65.6 L41.6 78 L22 79 Z" fill={AN.cream} />
+          <path d="M14 67.4 L31 72.6 L49 65.6 L41.6 78 L22 79 Z" fill={AN.red} />
+          </g>
+        </g>
+        <g className="hz-an-swell rev">
+          <path d="M-24 91 C-14 79 -4 79 2 88 C10 79 21 78 28 87 C36 79 47 79 53 88 C61 79 72 78 79 87 C87 79 98 79 104 88 C110 81 118 81 124 90 V130 H-24 Z" fill={AN.teal} />
+          <path d="M-8 91 Q-3 86.6 1 92 M20 91 Q26 86 30 92 M45 92 Q50 87 55 93 M71 91 Q77 86 81 92" fill="none" stroke={AN.cream} strokeWidth="1.6" />
+          <path d="M10 99.6 h9 M36 101 h12 M62 99.6 h8" fill="none" stroke={AN.cream} strokeWidth="1.6" />
+        </g>
       </g>
-      <g className="hz-an-drift rev">
-        <path d={cloud} transform="translate(93 17) scale(-1 1)" fill="url(#hzg-an-cloud)" stroke="#c8577d" strokeWidth=".8" />
-        <path d={cloud} transform="translate(107 38) scale(.55)" fill="url(#hzg-an-cloud)" stroke="#c8577d" strokeWidth="1" />
-      </g>
-    </Art>,
-  ];
+      <path d="M-2.6 74.6 A58 58 0 0 0 102.6 74.6" fill="none" stroke={AN.ink} strokeWidth="1.9" strokeLinecap="round" />
+    </Art>
+  );
 }
 
-/** Anniversary Cake: a two-tier cake worn like a hat, with lit 5 and 0 candles. */
-function AnniversaryCake() {
-  const drips = (x0: number, x1: number, y: number, n: number) => {
-    const s = (x1 - x0) / n;
-    let d = `M${x0} ${y - 5} H${x1} V${y}`;
-    for (let i = n - 1; i >= 0; i--) d += ` q${-s / 2} ${i % 2 ? 8 : 5} ${-s} 0`;
-    return `${d} Z`;
-  };
+/** Fifty Tallies: ten chalk bundles of five scratched around the avatar, with the last one still being drawn. */
+function FiftyTallies() {
+  const j = (n: number, amt: number) => (seeded(n * 17 + 3) - 0.5) * amt;
   return (
-    <Art k="an-cake" className="hz-art-bob">
-      <AnDefs />
-      <g transform="rotate(-6 50 10)">
-        <ellipse cx="50" cy="15" rx="37" ry="5" fill="#e9eef7" stroke="#8b94a8" strokeWidth="1" />
-        <path d="M21 -1 H79 V13 Q50 19 21 13 Z" fill="#ff9ac1" stroke="#a8335f" strokeWidth="1.2" />
-        <path d={drips(21, 79, 2, 8)} fill="#fff7ea" stroke="#d9b48a" strokeWidth=".7" />
-        <path d="M33 -14 H67 V-2 H33 Z" fill="#8a5cff" stroke="#46239c" strokeWidth="1.2" />
-        <path d={drips(33, 67, -11, 6)} fill="#fff7ea" stroke="#d9b48a" strokeWidth=".7" />
-        {[27, 38.5, 50, 61.5, 73].map((x, i) => (
-          <circle key={x} cx={x} cy="12" r="2.1" fill={["#ffd23b", "#5fd4ff", "#ff8a00", "#7dff9a", "#ffd23b"][i]} stroke="#fff" strokeWidth=".5" />
-        ))}
-        <g transform="translate(50 -23) scale(.52)">
-          <Fifty fill="#ffd23b" w={5.6} />
+    <Art k="an-tallies">
+      <g fill="none" strokeLinecap="round">
+        {Array.from({ length: 10 }, (_, g) => {
+          const last = g === 9;
+          const a = 78 + g * 32.6;
+          const strokes = [0, 1, 2, 3].map((k) => {
+            const n = g * 7 + k;
+            return `M${(-7.6 + k * 5 + j(n, 1.8)).toFixed(1)} ${(-7.6 + j(n + 90, 3)).toFixed(1)} L${(-7.8 + k * 5 + j(n + 40, 2.4)).toFixed(1)} ${(7.4 + j(n + 60, 3)).toFixed(1)}`;
+          });
+          const slash = `M${(-12 + j(g, 2)).toFixed(1)} ${(4.6 + j(g + 9, 3)).toFixed(1)} L${(12 + j(g + 5, 2)).toFixed(1)} ${(-4.8 + j(g + 3, 3)).toFixed(1)}`;
+          return (
+            <g key={g} transform={`rotate(${a.toFixed(1)} 50 50) translate(113 50) rotate(90)`}>
+              <path d={`${strokes.join(" ")} ${slash}`} stroke={AN.ink} strokeWidth="4.6" />
+              <path d={strokes.join(" ")} stroke={last ? AN.sun : AN.cream} strokeWidth="2" />
+              <path d={slash} stroke={last ? AN.sun : AN.orange} strokeWidth="2.3" pathLength={1} className={last ? "hz-an-draw" : undefined} />
+            </g>
+          );
+        })}
+      </g>
+    </Art>
+  );
+}
+
+/** Iced: the avatar is the cake. Thick icing runs down over the top, with a bent candle and a cherry. */
+function IcedCake() {
+  const icing =
+    "M-4.4 39 C-3 12 20 -6 47 -5.6 C80 -6 102 12 104.4 38 C105.4 48 96 49.6 94.6 40 C93.4 31 89 27.4 86 29 C82 31 86 43 80 43.6 C73.6 44 77 28 71 21.6 C67 17.6 62 18 61.4 23 C60.6 32 52.4 32.6 52 24 C51.6 16.4 44 14 39 16.4 C33 19.4 36.4 35 29.4 35.6 C22.6 36 26.4 24 20.4 25 C13.4 26.6 15.4 47.4 8 48.6 C1.4 49.4 -4.6 47 -4.4 39 Z";
+  const sprinkles: [number, number, number, string][] = [[9, 24, 40, AN.teal], [21, 12, -20, AN.red], [33, 5, 65, AN.plum], [45, 7, 10, AN.orange], [70, 7, -35, AN.teal], [81, 17, 30, AN.orange], [92, 28, 80, AN.plum], [3, 38, 95, AN.orange], [58, 11, 80, AN.red]];
+  return (
+    <Art k="an-iced">
+      <g stroke={AN.ink} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+        {/* Paper doily peeking out underneath. */}
+        <Behind>
+          {Array.from({ length: 13 }, (_, i) => {
+            const [x, y] = pt(50, 50, 52, ((8 + i * 13.7) * Math.PI) / 180).split(" ");
+            return <circle key={i} cx={x} cy={y} r={i % 2 ? 7.4 : 8.2} fill={AN.cream} />;
+          })}
+          {Array.from({ length: 13 }, (_, i) => {
+            const [x, y] = pt(50, 50, 55, ((8 + i * 13.7) * Math.PI) / 180).split(" ");
+            return <circle key={i} cx={x} cy={y} r="1.5" fill={AN.red} stroke="none" />;
+          })}
+        </Behind>
+        {/* The candle leans, as they always do. */}
+        <path d="M60.4 1 C60 -7 63.4 -11 62.4 -18.6 L68.6 -19.4 C70 -11 66.6 -6 67.4 1.6 Z" fill={AN.cream} />
+        <path d="M61 -5.4 L67 -8.8 M62.6 -11.6 L68.4 -15" stroke={AN.red} strokeWidth="2.8" strokeLinecap="butt" />
+        <path d="M65.4 -19.4 L65.8 -22.4" />
+        <g className="hz-hk-flicker">
+          <path d="M66.2 -34.6 C71.6 -29 71.4 -22.6 66 -22 C60.4 -22 60.4 -27 63.4 -29.4 C64.6 -30.4 65.8 -32 66.2 -34.6 Z" fill={AN.orange} />
+          <path d="M66.4 -28.6 C68.6 -26 68 -23.4 66 -23.4 C63.8 -23.6 64.4 -26.4 66.4 -28.6 Z" fill={AN.sun} stroke="none" />
         </g>
-        {[44.2, 56.2].map((x, i) => (
-          <g key={x} transform={`translate(${x} -31)`}>
-            <g className="hz-hk-flicker hz-an-flame" style={{ animationDelay: `${i * -0.7}s` }}>
-              <path d="M0 -9 Q4.4 -3 2.8 0 Q0 2.6 -2.8 0 Q-4.4 -3 0 -9 Z" fill="#ff8a00" />
-              <path d="M0 -5 Q2 -1.6 1.2 0 Q0 1.2 -1.2 0 Q-2 -1.6 0 -5 Z" fill="#fff3a0" />
+        <path d={icing} fill={AN.cream} />
+        <path d="M1 41 C1.6 46 7 46.6 8.6 41 C9.6 36 11 27 16.6 23.4 C11 32 14 46.6 7.4 47.6 C2.6 48 0 45.6 1 41 Z M26.4 31 C28 34 31.6 32.6 31.8 27 C32 22 34 17 38 16.2 C33.6 20.6 35.6 34 29.4 34.8 C26.6 35 26 33 26.4 31 Z M54 27.6 C55.6 30 58.6 29 59 24 C59.4 20 61 18 64 18.2 C60 21 61.4 31 56.4 31 C54.4 31 53.6 29.4 54 27.6 Z M77 39 C78.4 42 81.4 40.6 81.6 36 C81.8 32 83 29 86.4 28.6 C83 32 85.4 42.4 80 42.8 C77.4 42.8 76.6 41 77 39 Z" fill={AN.sand} stroke="none" />
+        {sprinkles.map(([x, y, r, c]) => (
+          <path key={`${x}-${y}`} d="M-2.6 0 L2.6 0" transform={`translate(${x} ${y}) rotate(${r})`} stroke={c} strokeWidth="2.6" />
+        ))}
+        <path d="M31 -12 C31 -20 37 -24 43 -23" fill="none" strokeWidth="4.2" />
+        <path d="M31 -12 C31 -20 37 -24 43 -23" fill="none" stroke={AN.teal} strokeWidth="1.8" />
+        <path d="M22 -7.4 C21.4 -14.6 28 -15.4 31 -12.6 C35.4 -15 40.4 -12 39 -5.4 C37.6 1.4 32 2.4 29.6 2 C25.4 2.2 22.4 -1.6 22 -7.4 Z" fill={AN.red} />
+        <path d="M26 -9.4 Q26 -11.6 28 -11.6" fill="none" stroke={AN.cream} />
+      </g>
+    </Art>
+  );
+}
+
+/** Balloon Ride: the avatar is the window in a striped hot-air balloon, with the basket swinging below. */
+function BalloonRide() {
+  const shape = "M50 -21 C90 -22 116 6 114 43 C112 75 82 90 66 107 L35 107.6 C19 90 -12 76 -14 43 C-15 6 11 -21 50 -21 Z";
+  return (
+    <Art k="an-balloon">
+      <defs>
+        <clipPath id="hzc-an-balloon">
+          <path d={shape} />
+        </clipPath>
+      </defs>
+      <g stroke={AN.ink} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+        <Behind>
+          <path d={shape} fill={AN.red} />
+          <g clipPath="url(#hzc-an-balloon)" strokeWidth="1.4">
+            <path d="M50 -23 C12 -14 -6 14 -4 44 C-2 74 26 92 40 110 L46 110 C32 92 16 72 16 44 C16 14 32 -12 50 -23 Z" fill={AN.cream} />
+            <path d="M50 -23 C88 -14 106 14 104 44 C102 74 74 92 61 110 L55 110 C68 92 84 72 84 44 C84 14 68 -12 50 -23 Z" fill={AN.cream} />
+            <path d="M50 -23 C36 -10 34 0 34 10 H66 C66 0 64 -10 50 -23 Z" fill={AN.sun} />
+            {/* One flat band of shade down the right side. */}
+            <path d="M98 -4 C122 26 112 66 70 98 L66 110 H130 V-20 Z" fill={AN.ink} opacity=".2" stroke="none" />
+          </g>
+          <path d={shape} fill="none" />
+        </Behind>
+        <circle cx="50" cy="50" r="50.6" fill="none" strokeWidth="2.2" />
+        <path d="M36 101.6 C44 104.6 57 104.6 65 101 L64 108.6 C56 111 45 111 37 109 Z" fill={AN.plum} />
+        <g className="hz-an-basket">
+          <path d="M39 110 L42 118 M62 109.6 L59 118 M50.4 111 V118" fill="none" stroke={AN.sand} strokeWidth="1.4" />
+          <path d="M39 117.4 C46 119.4 55 119.4 62 117 L59.4 131 C54 132.6 47 132.6 42 131.4 Z" fill={AN.sand} />
+          <path d="M40.4 122.4 C47 124.4 54 124.4 61 122 M41.4 127 C47 128.8 54 128.8 60 126.6 M46.4 119.4 L47.4 132 M54.6 119.4 L54 132" fill="none" strokeWidth="1" />
+          <path d="M62 118 L69.4 113.6 M69 114 L72 131" fill="none" stroke={AN.sand} />
+          <path d="M69.2 114 L92 111.6 L87.6 118.6 L93.6 124.6 L71 127 Z" fill={AN.cream} />
+          <g transform="translate(79.6 119.4) rotate(-6) scale(.52)">
+            <Scrawl50 colour={AN.red} w={3.6} />
+          </g>
+        </g>
+      </g>
+    </Art>
+  );
+}
+
+/** Day 50 Page: a desk calendar torn down to today, with the last few days blowing away over the avatar. */
+function CalendarPages() {
+  // [x, y, turn, size, colour of the header strip]
+  const loose: [number, number, number, number, string][] = [[-10, 40, -24, 0.94, AN.teal], [8, 4, 17, 0.86, AN.plum], [41, -13, -11, 0.76, AN.orange], [74, -10, 24, 0.66, AN.teal], [100, 9, -16, 0.54, AN.plum]];
+  return (
+    <Art k="an-calendar">
+      <g stroke={AN.ink} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+        {loose.map(([x, y, r, s, c], i) => (
+          <g key={x} transform={`translate(${x} ${y}) rotate(${r}) scale(${s})`}>
+            <g className="hz-an-flutter" style={{ animationDelay: `${(i * -0.7).toFixed(1)}s` }}>
+              <path d="M-11 -12 C-4 -14.6 4 -10 11.4 -12.6 C13.4 -4 9.4 4 12 11.6 C6 14.4 -3 9.6 -10 13 C-12.6 5 -8.6 -4 -11 -12 Z" fill={AN.cream} />
+              <path d="M-11 -12 C-4 -14.6 4 -10 11.4 -12.6 C12.2 -10 12 -8.4 11.6 -6 C4 -4.4 -4 -8.6 -10.4 -6 Z" fill={c} />
+              <path d="M-5.4 0.6 C-2 -0.6 2 2 6 0.6 M-5.4 5.6 C-2 4.4 0 6.4 3 5.6" fill="none" strokeWidth="1.5" />
             </g>
           </g>
         ))}
-      </g>
-    </Art>
-  );
-}
-
-/** Foil Balloons: shiny 5 and 0 balloons tied to either side, bobbing out of step. */
-function FoilBalloons() {
-  const round = (x: number, y: number, r: number, col: string) => (
-    <g>
-      <ellipse cx={x} cy={y} rx={r} ry={r * 1.15} fill={col} stroke="#0003" strokeWidth=".8" />
-      <path d={`M${x - 1.8} ${y + r * 1.15 + 2.4} L${x} ${y + r * 1.15 - 0.6} L${x + 1.8} ${y + r * 1.15 + 2.4} Z`} fill={col} />
-      <ellipse cx={x - r * 0.35} cy={y - r * 0.45} rx={r * 0.2} ry={r * 0.34} fill="#fff" opacity=".75" transform={`rotate(25 ${x - r * 0.35} ${y - r * 0.45})`} />
-    </g>
-  );
-  const digit = (d: string) => (
-    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-      <path d={d} stroke={AN_INK} strokeWidth="13" />
-      <path d={d} stroke="url(#hzg-an-foil)" strokeWidth="10.4" />
-      <path d={d} stroke="#fff" strokeOpacity=".7" strokeWidth="1.8" transform="translate(-2 -2.4)" />
-    </g>
-  );
-  const string = (d: string) => <path d={d} fill="none" stroke="#f3e7ff" strokeOpacity=".85" strokeWidth=".9" />;
-  return (
-    <Art k="an-balloons">
-      <defs>
-        <linearGradient id="hzg-an-foil" gradientUnits="userSpaceOnUse" x1="-10" y1="-18" x2="10" y2="18">
-          <stop offset="0" stopColor="#fff1b0" />
-          <stop offset=".35" stopColor="#ffc52e" />
-          <stop offset=".6" stopColor="#ffe88a" />
-          <stop offset="1" stopColor="#f08a00" />
-        </linearGradient>
-      </defs>
-      <g className="hz-an-float">
-        {string("M16 -8 Q10 30 6 66")}
-        {string("M-14 38 Q-4 52 6 66")}
-        {string("M-1 23 Q0 46 6 66")}
-        {round(16, -13, 9, "#ff5fa2")}
-        {round(-15, 30, 7.5, "#8a5cff")}
-        <g transform="translate(-3 5) rotate(-10)">{digit("M8 -13 H-6 L-7.5 -1 Q-4 -3.6 0 -3.6 Q8.5 -3.6 8.5 4.6 Q8.5 13 -0.5 13 Q-6 13 -9 9")}</g>
-      </g>
-      <g className="hz-an-float rev">
-        {string("M84 -8 Q90 30 96 62")}
-        {string("M114 36 Q105 48 96 62")}
-        {string("M103 23 Q101 44 96 62")}
-        {round(84, -13, 9, "#5fd4ff")}
-        {round(115, 28, 7.5, "#ff8a3d")}
-        <g transform="translate(103 5) rotate(10)">{digit("M0 -13 C6.8 -13 8.8 -7 8.8 0 C8.8 7 6.8 13 0 13 C-6.8 13 -8.8 7 -8.8 0 C-8.8 -7 -6.8 -13 0 -13 Z")}</g>
-      </g>
-    </Art>
-  );
-}
-
-/** Fifty Dawns: fifty beads, one for each day, warming from night to gold and lighting up in turn. */
-function FiftyDawns() {
-  const stops = [[58, 43, 143], [138, 92, 255], [255, 95, 162], [255, 138, 0], [255, 226, 122]];
-  const colour = (t: number) => {
-    const f = Math.min(t, 0.9999) * (stops.length - 1);
-    const i = Math.floor(f);
-    return `rgb(${stops[i]!.map((v, c) => Math.round(v + (stops[i + 1]![c]! - v) * (f - i))).join(",")})`;
-  };
-  return (
-    <Art k="an-dawns" z={0}>
-      <AnDefs />
-      <circle cx="50" cy="50" r="58" fill="none" stroke="#1b1236" strokeWidth="9" />
-      <circle cx="50" cy="50" r="62.6" fill="none" stroke="#ffd23b" strokeOpacity=".7" strokeWidth=".9" />
-      <circle cx="50" cy="50" r="53.4" fill="none" stroke="#ffd23b" strokeOpacity=".5" strokeWidth=".7" />
-      {/* Days 1 to 49 run clockwise from the top; day 50 is the sun they lead up to. */}
-      {Array.from({ length: 49 }, (_, i) => {
-        const a = ((i + 1) / 50) * Math.PI * 2 - Math.PI / 2;
-        const [x, y] = pt(50, 50, 58, a).split(" ");
-        const col = colour(i / 48);
-        return <circle key={i} cx={x} cy={y} r="2.7" fill={col} className="hz-an-bead" style={{ color: col, animationDelay: `${(i * 0.1 - 5).toFixed(1)}s` }} />;
-      })}
-      <g className="hz-au-pulse">
-        {Array.from({ length: 12 }, (_, i) => (
-          <path key={i} d="M-1.8 -10.5 L0 -16 L1.8 -10.5 Z" transform={`translate(50 -8) rotate(${i * 30})`} fill="#ffd23b" />
-        ))}
-      </g>
-      <circle cx="50" cy="-8" r="10" fill="url(#hzg-an-sun)" stroke={AN_INK} strokeWidth="1" className="hz-art-glow" />
-      <g transform="translate(50 -8) scale(.34)">
-        <Fifty fill="#fff" w={6} />
-      </g>
-    </Art>
-  );
-}
-
-/** Day 50 Rosette: a pleated prize ribbon pinned to the bottom left (the status dot is on the right). */
-function DayFiftyRosette() {
-  const pleats = (r: number, n: number, col: string, alt: string) =>
-    Array.from({ length: n }, (_, i) => {
-      const a = (i / n) * Math.PI * 2;
-      const b = ((i + 1) / n) * Math.PI * 2;
-      const m = (a + b) / 2;
-      return <path key={i} d={`M0 0 L${pt(0, 0, r, a)} L${pt(0, 0, r * 1.09, m)} L${pt(0, 0, r, b)} Z`} fill={i % 2 ? col : alt} />;
-    });
-  return (
-    <Art k="an-rosette">
-      <AnDefs />
-      <g transform="translate(11 84)">
-        <g className="hz-an-tails">
-          <path d="M-9 10 L-17 38 L-9.5 34 L-4 40 L2 12 Z" fill="#7b2ff7" stroke="#3b0f8a" strokeWidth=".9" strokeLinejoin="round" />
-          <path d="M9 10 L17 38 L9.5 34 L4 40 L-2 12 Z" fill="#ff7a00" stroke="#8a3600" strokeWidth=".9" strokeLinejoin="round" />
-        </g>
-        <circle r="24.5" fill="#0004" />
-        {pleats(22, 24, "#ff8a00", "#ffb347")}
-        {pleats(17.4, 20, "#7b2ff7", "#a874ff")}
-        <circle r="14" fill="#fff8e6" stroke="#ffd23b" strokeWidth="2" />
-        <circle r="11.6" fill="none" stroke="#c98a00" strokeWidth=".6" strokeDasharray="1 1.6" />
-        <g transform="scale(.5)">
-          <Fifty w={6} />
+        <g transform="translate(13 86) rotate(-9)">
+          <path d="M-19 -15 L21.4 -16 L23 21.4 L-17 23.4 Z" fill={AN.plum} />
+          <path d="M-21 -18 L20 -18.6 L21 10.4 L11.6 20 L-20 20.4 Z" fill={AN.cream} />
+          <path d="M21 10.4 L11.6 20 C12.4 16 12 13.4 11.4 10.6 C14.6 11.4 17.6 11.4 21 10.4 Z" fill={AN.sand} />
+          <path d="M-21 -18 L20 -18.6 L20.3 -8.6 L-20.7 -7.8 Z" fill={AN.red} />
+          <path d="M-11.4 -22.6 V-14 M9.4 -23 V-14.6" fill="none" strokeWidth="4.6" />
+          <path d="M-11.4 -22.4 V-14.4 M9.4 -22.8 V-15" fill="none" stroke={AN.sand} strokeWidth="1.8" />
+          <g transform="translate(-1.6 5.6) scale(1.16)">
+            <Scrawl50 w={3} />
+          </g>
+          <path d="M-15.6 13.4 C-20 -1 0 -8.4 12 -3.4 C20 1 14 15.4 0 16.6 C-8 17.2 -14 15 -16.6 10" fill="none" stroke={AN.red} strokeWidth="1.7" pathLength={1} className="hz-an-draw" />
         </g>
       </g>
-      <AnTwinkles at={[[-10, 66, 4], [31, 72, 4.5], [30, 103, 3.4]]} />
     </Art>
   );
 }
@@ -2284,12 +2251,12 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   xm_baubles: () => <HangingBaubles key="xb" />,
   xm_snowman: (s) => [<SnowmanBuddy key="xsn" />, rise("❄", 4, s * 0.13, "#e6f4ff", 33)],
   xm_gingerbread: () => <GingerbreadPal key="xg" />,
-  an_fifty: () => <GoldenFifty key="anf" />,
+  an_rooster: () => <DawnRooster key="anr" />,
   an_sunrise: () => <FiftiethSunrise key="ans" />,
-  an_cake: () => <AnniversaryCake key="anc" />,
-  an_balloons: () => <FoilBalloons key="anb" />,
-  an_dawns: () => <FiftyDawns key="and" />,
-  an_rosette: () => <DayFiftyRosette key="anr" />,
+  an_tallies: () => <FiftyTallies key="ant" />,
+  an_iced: () => <IcedCake key="ani" />,
+  an_balloon: () => <BalloonRide key="anb" />,
+  an_calendar: () => <CalendarPages key="anc" />,
   ny_fireworks: () => <MidnightFireworks key="nf" />,
   ny_partyhat: (s) => [<PartyHat key="nh" />, orb(6, ["#ffd36e", "#ff5fa2", "#5fd4ff"], 7, s * 0.12, false, 56)],
   ny_clock: () => <MidnightClock key="nc" />,

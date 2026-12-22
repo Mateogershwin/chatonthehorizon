@@ -143,12 +143,13 @@ export const DECORATIONS: Decoration[] = [
   { id: "ny_confetti", name: "Confetti Shower", ring: "conic-gradient(#ffd36e,#ff5fa2,#5fd4ff,#b48cff,#7dff9a,#ffd36e)", anim: spin(5) },
   { id: "ny_sparkler", name: "Sparkler", ring: "conic-gradient(#15131c,#fff3a0,#ffb300,#15131c)", anim: pulse(1.2) },
   // Horizon's 50-day anniversary (ids start with "an_"): only available from ANNIV_STARTS to ANNIV_ENDS
-  { id: "an_fifty", name: "Golden Fifty", ring: "conic-gradient(#8a5200,#ffd23b,#fff6c8,#ff8a00,#ffd23b,#8a5200)", anim: spin(6) },
-  { id: "an_sunrise", name: "Fiftieth Sunrise", ring: "linear-gradient(#ffd23b,#ff7a00 35%,#ff5fa2 65%,#5a2ca0)", anim: "" },
-  { id: "an_dawns", name: "Fifty Dawns", ring: "conic-gradient(#1b1236,#3a2b8f,#1b1236)", anim: "" },
-  { id: "an_cake", name: "Anniversary Cake", ring: "repeating-conic-gradient(#ff9ac1 0 15deg,#fff7ea 15deg 30deg)", anim: spin(14) },
-  { id: "an_balloons", name: "Foil Balloons", ring: "conic-gradient(#ff5fa2,#ffd23b,#5fd4ff,#8a5cff,#ff5fa2)", anim: spin(8) },
-  { id: "an_rosette", name: "Day 50 Rosette", ring: "conic-gradient(#7b2ff7,#ff8a00,#7b2ff7,#ff8a00,#7b2ff7)", anim: spin(10) },
+  // No ring: the art is built around the avatar itself.
+  { id: "an_rooster", name: "Dawn Rooster", ring: "none", anim: "" },
+  { id: "an_sunrise", name: "Fiftieth Sunrise", ring: "none", anim: "" },
+  { id: "an_balloon", name: "Balloon Ride", ring: "none", anim: "" },
+  { id: "an_calendar", name: "Day 50 Page", ring: "none", anim: "" },
+  { id: "an_iced", name: "Iced", ring: "none", anim: "" },
+  { id: "an_tallies", name: "Fifty Tallies", ring: "none", anim: "" },
   // Admin only (ids start with "ad_"): only Horizon admins can wear these
   { id: "ad_aegis", name: "Aegis Shield", ring: "conic-gradient(#b3122e,#c9d2e3,#ff4d4d,#c9d2e3,#b3122e)", anim: spin(5) },
   { id: "ad_radar", name: "Overwatch Radar", ring: "conic-gradient(#0f2a1e,#3dff9a,#0f2a1e,#9dffcb,#0f2a1e)", anim: spin(3.2) },
@@ -395,9 +396,9 @@ set("deco", ["ny_partyhat", "ny_tiara"], "Epic", 900);
 set("deco", ["ny_fireworks", "ny_clock"], "Legendary", 1500);
 // 50-day anniversary: free for HorizonPLUS members, 40 Glomes each for everyone else.
 // Same prices as docs/database/anniversary_decorations.sql.
-set("deco", ["an_balloons", "an_rosette"], "Rare", 40);
-set("deco", ["an_cake", "an_dawns"], "Epic", 40);
-set("deco", ["an_fifty", "an_sunrise"], "Legendary", 40);
+set("deco", ["an_iced", "an_tallies"], "Rare", 40);
+set("deco", ["an_balloon", "an_calendar"], "Epic", 40);
+set("deco", ["an_rooster", "an_sunrise"], "Legendary", 40);
 set("mat", ["glass"], "Rare", 800);
 set("mat", ["obsidian"], "Epic", 1500);
 set("mat", ["holo"], "Legendary", 2500);

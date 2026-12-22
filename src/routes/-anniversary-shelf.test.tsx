@@ -58,19 +58,19 @@ describe("anniversary shelf", () => {
   it("lets members without PLUS buy with Glomes", async () => {
     show("2026-12-26T00:01:00Z");
     fireEvent.click(buttons("Buy")[0]!);
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("buy_item", { _item: "deco:an_fifty" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("buy_item", { _item: "deco:an_rooster" }));
   });
   it("lets PLUS members claim free, never charging them", async () => {
     state.plus = true;
     show("2026-12-26T00:01:00Z");
     expect(buttons("Buy")).toHaveLength(0);
     fireEvent.click(buttons("Claim free")[0]!);
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("claim_anniversary_item", { _item: "deco:an_fifty" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("claim_anniversary_item", { _item: "deco:an_rooster" }));
     expect(rpc).not.toHaveBeenCalledWith("buy_item", expect.anything());
   });
   it("is gone after 1 January, and not in the main grid either", () => {
     show("2027-01-02T00:00:00Z");
     expect(screen.queryByText(/50 days of Horizon/)).toBeNull();
-    expect(screen.queryByText("Golden Fifty")).toBeNull();
+    expect(screen.queryByText("Dawn Rooster")).toBeNull();
   });
 });

@@ -5,11 +5,11 @@
 
 -- 1) Prices for people without PLUS.
 INSERT INTO public.shop_items (id, kind, price, rarity, exclusive) VALUES
-  ('deco:an_balloons', 'deco', 40, 'Rare', false),
-  ('deco:an_rosette', 'deco', 40, 'Rare', false),
-  ('deco:an_cake', 'deco', 40, 'Epic', false),
-  ('deco:an_dawns', 'deco', 40, 'Epic', false),
-  ('deco:an_fifty', 'deco', 40, 'Legendary', false),
+  ('deco:an_iced', 'deco', 40, 'Rare', false),
+  ('deco:an_tallies', 'deco', 40, 'Rare', false),
+  ('deco:an_balloon', 'deco', 40, 'Epic', false),
+  ('deco:an_calendar', 'deco', 40, 'Epic', false),
+  ('deco:an_rooster', 'deco', 40, 'Legendary', false),
   ('deco:an_sunrise', 'deco', 40, 'Legendary', false)
 ON CONFLICT (id) DO NOTHING;
 
