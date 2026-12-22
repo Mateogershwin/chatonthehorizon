@@ -40,11 +40,13 @@ import {
   X,
   Sparkles,
   Building,
+  Globe2,
 } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { ITEMS, basketTotal, isOneOff, type ItemId } from "@/lib/horizon/city/shop";
 import { WORLD_GRID, makeWorld } from "@/lib/horizon/city/world";
+import { LOBBIES, LOBBY_CAP, SAYINGS, useLobby } from "@/lib/horizon/city/lobby";
 import { AvatarEditor } from "@/components/horizon/city-avatar-editor";
 import { DEFAULT_LOOK, cleanLook, type Look } from "@/lib/horizon/city/avatar";
 import { cn } from "@/lib/utils";
@@ -224,8 +226,9 @@ export default function CityGame({
   onBack: () => void;
   variant?: "city" | "world";
 }) {
-  const { uid } = useHorizon();
+  const { uid, me } = useHorizon();
   const world = variant === "world";
+  const myName = me?.display_name || me?.username || "Player";
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<CityScene | null>(null);
   // the map size has to be set before the city is made or loaded
@@ -238,7 +241,7 @@ export default function CityGame({
   const walletRef = useRef(wallet);
   walletRef.current = wallet;
   const [panel, setPanel] = useState<
-    null | "jobs" | "exchange" | { lift: number; current: number } | { pay: ItemId[] }
+    null | "jobs" | "exchange" | "lobby" | { lift: number; current: number } | { pay: ItemId[] }
   >(null);
   const [basket, setBasket] = useState<ItemId[]>([]);
   const [jobText, setJobText] = useState<string | null>(null);
@@ -265,6 +268,22 @@ export default function CityGame({
   lookRef.current = look;
   const toolRef = useRef(tool);
   toolRef.current = tool;
+
+  // online lobby (Horizon World only)
+  const [lobby, setLobby] = useState<string | null>(world ? LOBBIES[0]! : null);
+  const net = useLobby({
+    lobby,
+    uid,
+    name: myName,
+    look,
+    scene: sceneRef,
+    onFull: () =>
+      setLobby((cur) => {
+        const next = LOBBIES[(LOBBIES.indexOf(cur ?? "1") + 1) % LOBBIES.length]!;
+        toast(`Lobby ${cur} is full, so you've moved to lobby ${next}.`);
+        return next;
+      }),
+  });
 
   const saveWallet = useCallback(
     (next: WorldSave) => {
@@ -672,6 +691,19 @@ export default function CityGame({
             <Eye className="h-4 w-4" /> {thirdPerson ? "First person" : "Third person"}
           </button>
         )}
+        {world && (
+          <button
+            onClick={() => {
+              if (document.pointerLockElement) document.exitPointerLock();
+              setPanel("lobby");
+            }}
+            title="Online lobby"
+            className="pointer-events-auto flex items-center gap-1 rounded-full bg-black/55 px-3 py-1.5 text-sm font-bold backdrop-blur hover:bg-black/70"
+          >
+            <Globe2 className="h-4 w-4 text-emerald-300" />
+            {lobby ? `Lobby ${lobby} · ${Math.max(1, net.people.length)} online` : "Offline"}
+          </button>
+        )}
         {world && wallet.car && mode === "walk" && (
           <button
             onClick={() => sceneRef.current?.callCar()}
@@ -842,6 +874,68 @@ export default function CityGame({
               </span>
             </button>
           ))}
+        </Panel>
+      )}
+      {panel === "lobby" && (
+        <Panel title="Online lobby" onClose={() => setPanel(null)}>
+          <p className="text-sm text-white/70">
+            Up to {LOBBY_CAP} people share each lobby. Everyone you see with a name tag is a real
+            Horizon player.
+          </p>
+          <div className="grid grid-cols-3 gap-1.5">
+            {LOBBIES.map((l) => (
+              <button
+                key={l}
+                onClick={() => setLobby(l)}
+                className={cn(
+                  "rounded-xl py-2 text-sm font-bold",
+                  lobby === l ? "bg-sun/40" : "bg-white/10 hover:bg-white/25",
+                )}
+              >
+                Lobby {l}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => setLobby(null)}
+            className={cn(
+              "w-full rounded-xl py-2 text-sm font-bold",
+              lobby === null ? "bg-sun/40" : "bg-white/10 hover:bg-white/25",
+            )}
+          >
+            Play on my own (offline)
+          </button>
+          {lobby && (
+            <>
+              <p className="text-xs font-bold uppercase tracking-wide text-white/50">
+                Here now {net.status === "joining" && "(joining…)"}
+                {net.status === "error" && "(couldn't connect)"}
+              </p>
+              <ul className="flex flex-wrap gap-1.5 text-sm">
+                {(net.people.length ? net.people : [myName]).map((n, i) => (
+                  <li key={i} className="rounded-full bg-white/10 px-2.5 py-0.5">
+                    {n}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs font-bold uppercase tracking-wide text-white/50">Say</p>
+              <div className="flex flex-wrap gap-1.5">
+                {SAYINGS.map((t, i) => (
+                  <button
+                    key={t}
+                    onClick={() => {
+                      net.say(i);
+                      toast(`You: ${t}`);
+                      setPanel(null);
+                    }}
+                    className="rounded-full bg-white/10 px-3 py-1 text-sm hover:bg-white/25"
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </Panel>
       )}
       {panel === "exchange" && (

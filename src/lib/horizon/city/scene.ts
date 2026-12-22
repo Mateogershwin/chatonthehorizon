@@ -34,6 +34,7 @@ import {
   type RoomPerson,
 } from "./interiors";
 import { ITEMS, basketTotal, type ItemId } from "./shop";
+import { Players, type NetState } from "./players";
 import { Crowd, type Npc } from "./npcs";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
@@ -403,6 +404,8 @@ export class CityScene {
   /** How far through their lines each indoor person is. */
   private chatter = new Map<RoomPerson, number>();
   private me: THREE.Group;
+  /** Real people in your lobby (Horizon World). */
+  readonly players = new Players();
   private look: AvatarLook = DEFAULT_LOOK;
   /** See yourself from behind (true) or look through your own eyes. */
   thirdPerson = true;
@@ -574,6 +577,7 @@ export class CityScene {
       (x, z) => this.groundAt(x, z),
     );
     this.scene.add(this.crowd.group);
+    this.scene.add(this.players.group);
     this.me = makeAvatar(this.look);
     this.me.visible = false;
     this.scene.add(this.me);
@@ -2096,6 +2100,71 @@ export class CityScene {
     this.talkingTo = null;
   }
 
+  /** Where you are, as a key other players compare with theirs ("street", a room or a roof). */
+  placeKey(): string {
+    const pl = this.place;
+    if (pl.type === "street") return "street";
+    if (pl.type === "roof") return `roof:${pl.tile}`;
+    return `room:${pl.room.kind}:${pl.tile}:${pl.floor ?? 0}`;
+  }
+
+  /** What to send to other players in your lobby, or null in build mode. */
+  netState(): NetState | null {
+    const place = this.placeKey();
+    if (this.mode === "drive" && this.drive) {
+      const m = this.drive.mesh;
+      return {
+        x: m.position.x,
+        y: m.position.y,
+        z: m.position.z,
+        yaw: m.rotation.y,
+        kind: "drive",
+        place,
+        moving: true,
+      };
+    }
+    if (this.mode === "fly" && this.flight) {
+      const m = this.flight.mesh;
+      return {
+        x: m.position.x,
+        y: m.position.y,
+        z: m.position.z,
+        yaw: m.rotation.y,
+        kind: "fly",
+        place,
+        moving: true,
+      };
+    }
+    if (this.mode === "ride" && this.ride) {
+      const c = this.ride.cabin.getWorldPosition(new THREE.Vector3());
+      return {
+        x: c.x,
+        y: c.y - 0.6,
+        z: c.z,
+        yaw: this.lookYaw,
+        kind: "walk",
+        place,
+        moving: false,
+      };
+    }
+    if (this.mode === "walk") {
+      const m = this.me;
+      const moving = this.mode === "walk" && Math.abs(this.walkPhase - this.lastNetPhase) > 0.01;
+      this.lastNetPhase = this.walkPhase;
+      return {
+        x: m.position.x,
+        y: m.position.y,
+        z: m.position.z,
+        yaw: m.rotation.y,
+        kind: "walk",
+        place,
+        moving,
+      };
+    }
+    return null;
+  }
+  private lastNetPhase = 0;
+
   /** Prices are Horizon cash in Horizon World and coins in your own city. */
   private price(n: number) {
     return this.world ? `$${n}` : `${n} coins`;
@@ -3193,6 +3262,7 @@ export class CityScene {
       }
     }
     this.crowd.update(dt, this.mode === "walk" ? this.pos : null);
+    this.players.update(dt, this.placeKey());
     if (this.world) this.stepWorld(dt);
     this.sky.position.copy(this.camera.position);
     this.updateCars(dt);
@@ -3450,6 +3520,7 @@ export class CityScene {
       t.glow.dispose();
     }
     disposeRooms(this.rooms);
+    this.players.clear();
     this.cancelJob();
     this.renderer.dispose();
   }
