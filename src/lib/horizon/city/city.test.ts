@@ -155,3 +155,25 @@ describe("people indoors", () => {
     expect(ROOM_LINES.jobs.some((l) => /siren/i.test(l))).toBe(false);
   });
 });
+
+describe("lobby messages", () => {
+  it("round-trip a position and refuse junk", async () => {
+    const { packState, readState } = await import("./lobby");
+    const s = {
+      x: 1.234,
+      y: 0,
+      z: -5,
+      yaw: 1,
+      kind: "drive" as const,
+      place: "street",
+      moving: true,
+    };
+    const r = readState(packState("abc", s));
+    expect(r?.id).toBe("abc");
+    expect(r?.state.kind).toBe("drive");
+    expect(r?.state.x).toBeCloseTo(1.23);
+    expect(readState({ id: "x", s: [NaN, 0, 0, 0, 0, 0], p: "street" })).toBeNull();
+    expect(readState({ id: "x", s: [0, 0, 0, 0, 9, 0], p: "street" })).toBeNull();
+    expect(readState({ id: "x", s: [0, 0, 0, 0, 0, 0], p: "<b>" })).toBeNull();
+  });
+});
