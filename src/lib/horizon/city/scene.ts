@@ -35,6 +35,7 @@ import {
 } from "./interiors";
 import { ITEMS, basketTotal, type ItemId } from "./shop";
 import { Players, type NetState } from "./players";
+import { TREASURE_BONUS, TREASURE_PAY, makeLands, type Land, type LandId } from "./lands";
 import { Crowd, type Npc } from "./npcs";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
@@ -86,6 +87,8 @@ export interface SceneEvents {
   onBasket?: (items: ItemId[]) => void;
   /** You're at the till with these: take payment, then call clearBasket(). */
   onPay?: (items: ItemId[]) => void;
+  /** You arrived in one of the lands past the city. */
+  onLand?: (id: LandId, name: string, treasure: string) => void;
 }
 
 export interface SceneOptions {
@@ -419,7 +422,11 @@ export class CityScene {
   /** Tallest point of each tile's building, for planes and jetpacks. */
   private heights = new Map<number, number>();
   /** Solid things off the grid (the airport terminal), as boxes on the ground. */
-  private extraSolids: { x: number; z: number; hw: number; hd: number }[] = [];
+  private extraSolids: { x: number; z: number; hw: number; hd: number; h?: number }[] = [];
+  /** Lands past the city (Horizon World), the one you're in, and treasures found there. */
+  private lands: Land[] = [];
+  private inLand: Land | null = null;
+  private found = 0;
   private airport: ReturnType<typeof makeAirport> | null = null;
   private planes: { mesh: THREE.Group; home: { x: number; z: number; yaw: number } }[] = [];
   private flight: Flight | null = null;
@@ -722,7 +729,7 @@ export class CityScene {
     const r = rand(42);
     for (let i = 0; i < 46; i++) {
       const a = (i / 46) * Math.PI * 2 + r() * 0.1;
-      const d = 700 + r() * 350;
+      const d = this.world ? 1300 + r() * 250 : 700 + r() * 350;
       const h = 60 + r() * 160;
       const hill = new THREE.Mesh(
         new THREE.ConeGeometry(120 + r() * 140, h, 6 + Math.floor(r() * 3)),
@@ -1954,6 +1961,8 @@ export class CityScene {
       return { id: "door", label: `Go into the ${PIECE[t.kind].name.toLowerCase()}` };
     }
     if (this.nearWheel()) return { id: "ferris", label: "Ride the Ferris wheel" };
+    const local = this.landPerson();
+    if (local) return { id: "talk", label: `Talk to ${local.name}` };
     const npc = this.crowd.closest(this.pos, 2.6);
     if (npc) return { id: "talk", label: `Talk to ${npc.name}` };
     return null;
@@ -2077,7 +2086,7 @@ export class CityScene {
         break;
       }
       case "talk": {
-        const who = pl.type === "room" ? this.roomPerson() : null;
+        const who = pl.type === "room" ? this.roomPerson() : this.landPerson();
         if (who) {
           const n = this.chatter.get(who) ?? 0;
           this.chatter.set(who, n + 1);
@@ -2309,6 +2318,72 @@ export class CityScene {
     sc.right = sc.top = half() + 120;
     sc.updateProjectionMatrix();
     this.bake();
+    const lands = makeLands();
+    this.scene.add(lands.group);
+    this.extraSolids.push(...lands.solids);
+    this.lands = lands.lands;
+  }
+
+  /** Finds the lands you're in, spins and collects treasures. */
+  private stepLands(dt: number) {
+    const me =
+      this.mode === "drive" && this.drive
+        ? this.drive.mesh.position
+        : this.mode === "fly" && this.flight
+          ? this.flight.mesh.position
+          : this.pos;
+    for (const l of this.lands)
+      for (const t of l.treasures) {
+        t.rotation.y += dt * 2;
+        t.position.y = (t.userData["base"] as number) + Math.sin(this.clock * 3 + t.id) * 0.15;
+      }
+    const here =
+      this.lands.find((l) => Math.hypot(me.x - l.center.x, me.z - l.center.z) < l.radius) ?? null;
+    if (here && here !== this.inLand) {
+      if (this.inLand) for (const t of this.inLand.treasures) t.visible = true;
+      this.found = 0;
+      this.inLand = here;
+      this.events.onLand?.(here.id, here.name, here.treasure);
+    }
+    const cur = this.inLand;
+    if (!cur) return;
+    // far away again: the treasures come back for next time
+    if (!here && Math.hypot(me.x - cur.center.x, me.z - cur.center.z) > cur.radius + 150) {
+      for (const t of cur.treasures) t.visible = true;
+      this.found = 0;
+      this.inLand = null;
+      return;
+    }
+    if (this.mode !== "walk" && this.mode !== "drive") return;
+    const reach = this.mode === "drive" ? 3 : 1.7;
+    for (const t of cur.treasures) {
+      if (!t.visible) continue;
+      const wp = t.getWorldPosition(new THREE.Vector3());
+      if (Math.hypot(wp.x - me.x, wp.z - me.z) > reach || me.y > 4) continue;
+      t.visible = false;
+      this.found += 1;
+      const total = cur.treasures.length;
+      this.beep(1320, 0.1, "triangle", 0.05);
+      this.events.onCash?.(TREASURE_PAY, `for a ${cur.treasure} (${this.found}/${total})`);
+      if (this.found === total)
+        this.events.onCash?.(TREASURE_BONUS, `for finding every ${cur.treasure} on ${cur.name}!`);
+    }
+  }
+
+  /** Someone out in the lands standing near you. */
+  private landPerson() {
+    const l = this.inLand;
+    if (!l) return null;
+    let best: (typeof l.people)[number] | null = null;
+    let bestD = 2.4;
+    for (const p of l.people) {
+      const d = Math.hypot(this.pos.x - p.pos.x, this.pos.z - p.pos.z);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return best;
   }
 
   /** Merges the still parts of every building into one mesh per material per chunk. */
@@ -2365,7 +2440,13 @@ export class CityScene {
   private heightAt(wx: number, wz: number) {
     if (!this.solidAt(wx, wz)) return 0;
     const t = worldToTile(wx, wz);
-    if (!inGrid(t.x, t.y)) return 14; // airport buildings
+    if (!inGrid(t.x, t.y)) {
+      // airport buildings and things out in the lands
+      let h = 0;
+      for (const b of this.extraSolids)
+        if (Math.abs(wx - b.x) < b.hw && Math.abs(wz - b.z) < b.hd) h = Math.max(h, b.h ?? 14);
+      return h;
+    }
     return this.heights.get(idx(t.x, t.y)) ?? 0;
   }
 
@@ -2609,9 +2690,18 @@ export class CityScene {
    * Takes you straight to a place: "airport", or the closest building of a kind (in front of its
    * door, facing it). Returns false if there isn't one.
    */
-  travelTo(where: "airport" | Kind): boolean {
+  travelTo(where: "airport" | Kind | `land:${LandId}`): boolean {
     let spot: { x: number; z: number; face: { x: number; z: number } } | null = null;
-    if (where === "airport") {
+    if (where.startsWith("land:")) {
+      const l = this.lands.find((x) => `land:${x.id}` === where);
+      if (!l) return false;
+      const a = l.arrive;
+      spot = {
+        x: a.x,
+        z: a.z,
+        face: { x: a.x - Math.sin(l.arriveYaw), z: a.z - Math.cos(l.arriveYaw) },
+      };
+    } else if (where === "airport") {
       const a = this.airport;
       if (!a) return false;
       const d = a.layout.door;
@@ -2692,6 +2782,7 @@ export class CityScene {
   private stepWorld(dt: number) {
     for (const room of this.rooms) if (room.spin) room.spin.rotation.y += dt * 0.4;
     this.stepPerks(dt);
+    this.stepLands(dt);
     const j = this.job;
     if (!j) return;
     const me =
@@ -2941,7 +3032,7 @@ export class CityScene {
   }
 
   private carBlocked(x: number, z: number, h: number, kind: VehicleKind) {
-    const lim = half() + 300;
+    const lim = this.world ? 1580 : half() + 300;
     if (Math.abs(x) > lim || Math.abs(z) > lim) return true;
     const len = kind === "fire" ? 3.2 : 1.9;
     const wide = kind === "fire" ? 1.1 : 0.85;

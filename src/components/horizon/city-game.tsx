@@ -48,6 +48,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ITEMS, basketTotal, isOneOff, type ItemId } from "@/lib/horizon/city/shop";
 import { WORLD_GRID, makeWorld } from "@/lib/horizon/city/world";
 import { LOBBIES, LOBBY_CAP, SAYINGS, useLobby } from "@/lib/horizon/city/lobby";
+import { LAND_INFO, TREASURES_PER_LAND, type LandId } from "@/lib/horizon/city/lands";
 import { AvatarEditor } from "@/components/horizon/city-avatar-editor";
 import { DEFAULT_LOOK, cleanLook, type Look } from "@/lib/horizon/city/avatar";
 import { cn } from "@/lib/utils";
@@ -102,6 +103,8 @@ interface WorldSave {
   perks: Perk[];
   car: boolean;
   plush: number;
+  /** Lands you've been to (the first visit pays an explorer bonus). */
+  lands: LandId[];
 }
 const START_CASH = 250;
 const worldKey = (uid: string | null | undefined) => `horizon-world:v1:${uid ?? "guest"}`;
@@ -112,20 +115,42 @@ function loadWorld(uid: string | null | undefined): WorldSave {
     const raw = JSON.parse(
       localStorage.getItem(worldKey(uid)) ?? "null",
     ) as Partial<WorldSave> | null;
-    if (!raw) return { cash: START_CASH, perks: [], car: false, plush: 0 };
+    if (!raw) return { cash: START_CASH, perks: [], car: false, plush: 0, lands: [] };
     return {
       cash: Math.max(0, Math.floor(Number(raw.cash) || 0)),
       perks: Array.isArray(raw.perks) ? raw.perks.filter((x): x is Perk => PERKS.includes(x)) : [],
       car: !!raw.car,
       plush: Math.max(0, Math.floor(Number(raw.plush) || 0)),
+      lands: Array.isArray(raw.lands)
+        ? raw.lands.filter((x): x is LandId => typeof x === "string" && x in LAND_INFO)
+        : [],
     };
   } catch {
-    return { cash: START_CASH, perks: [], car: false, plush: 0 };
+    return { cash: START_CASH, perks: [], car: false, plush: 0, lands: [] };
   }
 }
 
 /** Places you can jump straight to in Horizon World. */
-const PLACES: { id: "airport" | Kind; name: string; icon: string; blurb: string }[] = [
+const EXPLORER_BONUS = 150;
+const LAND_ICONS: Record<LandId, string> = {
+  island: "🏝️",
+  snow: "🏔️",
+  desert: "🏜️",
+  crystal: "💎",
+};
+
+const PLACES: {
+  id: "airport" | Kind | `land:${LandId}`;
+  name: string;
+  icon: string;
+  blurb: string;
+}[] = [
+  ...(Object.keys(LAND_INFO) as LandId[]).map((id) => ({
+    id: `land:${id}` as const,
+    name: LAND_INFO[id].name,
+    icon: LAND_ICONS[id],
+    blurb: `Find ${TREASURES_PER_LAND} ${LAND_INFO[id].treasure}s`,
+  })),
   { id: "airport", name: "Airport", icon: "✈️", blurb: "Fly planes, carry luggage" },
   { id: "jobs", name: "Job Centre", icon: "💼", blurb: "Pick a job, earn cash" },
   { id: "exchange", name: "Glome Exchange", icon: "🔆", blurb: "Swap cash for Glomes" },
@@ -398,6 +423,15 @@ export default function CityGame({
             setPanel({ lift: floors, current });
           },
           onBasket: (items) => setBasket(items),
+          onLand: (id, name, treasure) => {
+            const w = walletRef.current;
+            if (!w.lands.includes(id)) {
+              saveWallet({ ...w, cash: w.cash + EXPLORER_BONUS, lands: [...w.lands, id] });
+              setGain({ n: EXPLORER_BONUS, key: Date.now() });
+              toast.success(`You discovered ${name}! +$${EXPLORER_BONUS} explorer bonus`);
+            } else toast(`Welcome to ${name}!`);
+            toast(`Find all ${TREASURES_PER_LAND} ${treasure}s hidden here for cash.`);
+          },
           onPay: (items) => {
             if (document.pointerLockElement) document.exitPointerLock();
             setPanel({ pay: items });
@@ -919,7 +953,8 @@ export default function CityGame({
                 key={pl.id}
                 onClick={() => {
                   if (sceneRef.current?.travelTo(pl.id)) {
-                    toast(`You're at the ${pl.name.toLowerCase()}.`);
+                    if (!pl.id.startsWith("land:"))
+                      toast(`You're at the ${pl.name.toLowerCase()}.`);
                     setPanel(null);
                   } else toast.error(`There's no ${pl.name.toLowerCase()} here.`);
                 }}
