@@ -14,6 +14,7 @@ import {
   Archive,
   ChevronsDown,
   Building2,
+  Globe2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -91,7 +92,7 @@ export function isMissingMinigames(e: unknown) {
 export function MinigamesPage() {
   const { uid } = useHorizon();
   const [playing, setPlaying] = useState<GameId | null>(null);
-  const [city, setCity] = useState(false);
+  const [city, setCity] = useState<"city" | "world" | null>(null);
   const stats = useQuery({
     queryKey: ["minigame-stats", uid],
     staleTime: 15_000,
@@ -109,11 +110,11 @@ export function MinigamesPage() {
       <Suspense
         fallback={
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black text-white">
-            Loading Horizon City…
+            Loading {city === "world" ? "Horizon World" : "Horizon City"}…
           </div>
         }
       >
-        <CityGame onBack={() => setCity(false)} />
+        <CityGame key={city} variant={city} onBack={() => setCity(null)} />
       </Suspense>
     );
   }
@@ -149,7 +150,27 @@ export function MinigamesPage() {
         </p>
       )}
       <button
-        onClick={() => setCity(true)}
+        onClick={() => setCity("world")}
+        className="flex w-full flex-col gap-3 rounded-3xl border border-border bg-gradient-to-br from-emerald-400/25 via-sky-500/20 to-amber-400/30 p-5 text-left transition hover:scale-[1.01] hover:border-sun/60 md:flex-row md:items-center"
+      >
+        <Globe2 className="h-12 w-12 shrink-0 text-sun" />
+        <span className="flex-1">
+          <span className="flex items-center gap-2 font-display text-xl font-extrabold">
+            Horizon World{" "}
+            <span className="rounded-full bg-sun/25 px-2 py-0.5 text-xs">NEW · HUGE 3D</span>
+          </span>
+          <span className="mt-1 block text-sm text-muted-foreground">
+            A massive ready-made city. Do jobs for cash, fly planes from the airport, carry luggage,
+            ride every skyscraper lift, shop at the shopping centres and swap cash for Glomes at the
+            Exchange.
+          </span>
+        </span>
+        <span className="inline-flex items-center justify-center gap-1 rounded-full bg-gradient-active px-6 py-2 text-sm font-bold">
+          <Play className="h-4 w-4" /> Explore
+        </span>
+      </button>
+      <button
+        onClick={() => setCity("city")}
         className="flex w-full flex-col gap-3 rounded-3xl border border-border bg-gradient-to-br from-sky-400/25 via-violet-500/20 to-orange-400/30 p-5 text-left transition hover:scale-[1.01] hover:border-sun/60 md:flex-row md:items-center"
       >
         <Building2 className="h-12 w-12 shrink-0 text-sun" />
