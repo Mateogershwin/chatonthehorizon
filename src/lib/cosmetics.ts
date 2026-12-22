@@ -22,9 +22,10 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   name: "Name style",
 };
 
-export type Collection = "relic" | "ny" | "xmas" | "hk" | "mn" | "mk" | "owner" | "admin" | "classic";
+export type Collection = "anniv" | "relic" | "ny" | "xmas" | "hk" | "mn" | "mk" | "owner" | "admin" | "classic";
 export const COLLECTIONS: { id: Collection | "all"; name: string }[] = [
   { id: "all", name: "Everything" },
+  { id: "anniv", name: "50-day anniversary" },
   { id: "relic", name: "Auction relics" },
   { id: "ny", name: "New Year" },
   { id: "xmas", name: "Christmas" },
@@ -141,6 +142,13 @@ export const DECORATIONS: Decoration[] = [
   { id: "ny_tiara", name: "2027 Tiara", ring: "conic-gradient(#c9d2e3,#ffd36e,#fff,#ffd36e,#c9d2e3)", anim: spin(6) },
   { id: "ny_confetti", name: "Confetti Shower", ring: "conic-gradient(#ffd36e,#ff5fa2,#5fd4ff,#b48cff,#7dff9a,#ffd36e)", anim: spin(5) },
   { id: "ny_sparkler", name: "Sparkler", ring: "conic-gradient(#15131c,#fff3a0,#ffb300,#15131c)", anim: pulse(1.2) },
+  // Horizon's 50-day anniversary (ids start with "an_"): only available from ANNIV_STARTS to ANNIV_ENDS
+  { id: "an_fifty", name: "Golden Fifty", ring: "conic-gradient(#8a5200,#ffd23b,#fff6c8,#ff8a00,#ffd23b,#8a5200)", anim: spin(6) },
+  { id: "an_sunrise", name: "Fiftieth Sunrise", ring: "linear-gradient(#ffd23b,#ff7a00 35%,#ff5fa2 65%,#5a2ca0)", anim: "" },
+  { id: "an_dawns", name: "Fifty Dawns", ring: "conic-gradient(#1b1236,#3a2b8f,#1b1236)", anim: "" },
+  { id: "an_cake", name: "Anniversary Cake", ring: "repeating-conic-gradient(#ff9ac1 0 15deg,#fff7ea 15deg 30deg)", anim: spin(14) },
+  { id: "an_balloons", name: "Foil Balloons", ring: "conic-gradient(#ff5fa2,#ffd23b,#5fd4ff,#8a5cff,#ff5fa2)", anim: spin(8) },
+  { id: "an_rosette", name: "Day 50 Rosette", ring: "conic-gradient(#7b2ff7,#ff8a00,#7b2ff7,#ff8a00,#7b2ff7)", anim: spin(10) },
   // Admin only (ids start with "ad_"): only Horizon admins can wear these
   { id: "ad_aegis", name: "Aegis Shield", ring: "conic-gradient(#b3122e,#c9d2e3,#ff4d4d,#c9d2e3,#b3122e)", anim: spin(5) },
   { id: "ad_radar", name: "Overwatch Radar", ring: "conic-gradient(#0f2a1e,#3dff9a,#0f2a1e,#9dffcb,#0f2a1e)", anim: spin(3.2) },
@@ -385,6 +393,11 @@ set("name", ["xm_icing"], "Epic", 800);
 set("deco", ["ny_confetti", "ny_sparkler"], "Rare", 500);
 set("deco", ["ny_partyhat", "ny_tiara"], "Epic", 900);
 set("deco", ["ny_fireworks", "ny_clock"], "Legendary", 1500);
+// 50-day anniversary: free for HorizonPLUS members, 40 Glomes each for everyone else.
+// Same prices as docs/database/anniversary_decorations.sql.
+set("deco", ["an_balloons", "an_rosette"], "Rare", 40);
+set("deco", ["an_cake", "an_dawns"], "Epic", 40);
+set("deco", ["an_fifty", "an_sunrise"], "Legendary", 40);
 set("mat", ["glass"], "Rare", 800);
 set("mat", ["obsidian"], "Epic", 1500);
 set("mat", ["holo"], "Legendary", 2500);
@@ -399,6 +412,19 @@ const EXCLUSIVE = new Set(["deco:crown", "deco:halo", "frame:eclipse", "plate:so
 export const XMAS_ENDS = new Date("2027-01-07T00:00:00Z");
 export const isLimited = (kind: ItemKind, id: string) => id.startsWith("xm_") && catalog(kind).some((it) => it.id === id);
 export const limitedOnSale = (now: number = Date.now()) => now < XMAS_ENDS.getTime();
+
+/**
+ * Horizon's 50-day anniversary: 7 November 2026 was day 1, so day 50 is 26 December 2026. The collection
+ * can be claimed or bought for one week (UK time) and never comes back. Owned items stay usable.
+ * The database enforces the same dates (docs/database/anniversary_decorations.sql).
+ */
+export const ANNIV_STARTS = new Date("2026-12-26T00:00:00Z");
+export const ANNIV_ENDS = new Date("2027-01-02T00:00:00Z");
+export const isAnniversary = (kind: ItemKind, id: string) => kind === "deco" && id.startsWith("an_");
+export function anniversaryPhase(now: number = Date.now()): "soon" | "open" | "over" {
+  if (now < ANNIV_STARTS.getTime()) return "soon";
+  return now < ANNIV_ENDS.getTime() ? "open" : "over";
+}
 
 export const itemKey = (kind: ItemKind, id: string) => `${kind}:${id}`;
 
@@ -508,6 +534,7 @@ export function collectionOf(kind: ItemKind, id: string): Collection {
   if (isAdminOnly(kind, id)) return "admin";
   if (isRelic(kind, id)) return "relic";
   if (itemInfo(kind, id).exclusive) return "owner";
+  if (isAnniversary(kind, id)) return "anniv";
   if (id.startsWith("ny_")) return "ny";
   if (id.startsWith("xm_")) return "xmas";
   if (id.startsWith("hk_")) return "hk";

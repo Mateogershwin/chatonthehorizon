@@ -1902,6 +1902,277 @@ function RunicSigil() {
   ];
 }
 
+// ---------- 50-day anniversary art (ids an_) ----------
+const AN_INK = "#5a2a00";
+
+/** A chunky "50" drawn as strokes (no font needed), centred on 0,0 and about 44 wide by 30 tall. */
+function Fifty({ fill = "url(#hzg-an-gold)", edge = AN_INK, w = 6.4 }: { fill?: string; edge?: string; w?: number }) {
+  const five = "M-5 -11.5 H-17 L-18.4 -0.8 Q-15 -3.4 -11.4 -3.4 Q-3.8 -3.4 -3.8 4 Q-3.8 11.5 -11.8 11.5 Q-17 11.5 -19.6 7.8";
+  const zero = "M12 -11.5 C18 -11.5 20 -6 20 0 C20 6 18 11.5 12 11.5 C6 11.5 4 6 4 0 C4 -6 6 -11.5 12 -11.5 Z";
+  return (
+    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+      {[five, zero].map((d) => (
+        <path key={d} d={d} stroke={edge} strokeWidth={w + 3} />
+      ))}
+      {[five, zero].map((d) => (
+        <path key={d} d={d} stroke={fill} strokeWidth={w} />
+      ))}
+      {[five, zero].map((d) => (
+        <path key={d} d={d} stroke="#fff" strokeOpacity=".65" strokeWidth={w * 0.18} transform="translate(-1 -1.4)" />
+      ))}
+    </g>
+  );
+}
+
+/** Shared gradients. Strokes are measured in user units so thin or flat strokes still get their colour. */
+function AnDefs() {
+  return (
+    <defs>
+      <linearGradient id="hzg-an-gold" gradientUnits="userSpaceOnUse" x1="0" y1="-15" x2="0" y2="15">
+        <stop offset="0" stopColor="#fff6c8" />
+        <stop offset=".45" stopColor="#ffd23b" />
+        <stop offset="1" stopColor="#ff8a00" />
+      </linearGradient>
+      <radialGradient id="hzg-an-sun" cx=".5" cy=".4">
+        <stop offset="0" stopColor="#fffbe0" />
+        <stop offset=".5" stopColor="#ffd23b" />
+        <stop offset="1" stopColor="#ff7a00" />
+      </radialGradient>
+    </defs>
+  );
+}
+
+const anStar = (x: number, y: number, r: number) =>
+  `M${x} ${y - r} L${x + r * 0.28} ${y - r * 0.28} L${x + r} ${y} L${x + r * 0.28} ${y + r * 0.28} L${x} ${y + r} L${x - r * 0.28} ${y + r * 0.28} L${x - r} ${y} L${x - r * 0.28} ${y - r * 0.28} Z`;
+
+function AnTwinkles({ at }: { at: [number, number, number][] }) {
+  return at.map(([x, y, r], i) => (
+    <path key={i} d={anStar(x, y, r)} fill="#fff" className="hz-ny-twinkle" style={{ animationDelay: `${(i * -0.55).toFixed(2)}s` }} />
+  ));
+}
+
+/** Golden Fifty: a big gold 50 standing over the avatar between two laurel branches. */
+function GoldenFifty() {
+  const leaves = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ a: i * 13.5 - 22, big: 1 - i * 0.045 }));
+  const branch = (
+    <>
+      <path d={`M${pt(50, 50, 55, (-50 * Math.PI) / 180)} A55 55 0 0 1 ${pt(50, 50, 55, (34 * Math.PI) / 180)}`} fill="none" stroke="#a86a00" strokeWidth="1.8" strokeLinecap="round" />
+      {leaves.map(({ a, big }, i) => (
+        <g key={i} transform={`rotate(${(a - 26).toFixed(1)} 50 50) translate(105 50) scale(${big.toFixed(2)})`}>
+          <path d="M0 3 Q9 1 11 -10 Q1 -9 0 3 Z" fill="url(#hzg-an-leaf)" stroke="#8a5200" strokeWidth=".7" />
+          <path d="M0 3 Q-8 0 -8 -9 Q0 -7 0 3 Z" fill="#ffb92e" stroke="#8a5200" strokeWidth=".7" />
+        </g>
+      ))}
+    </>
+  );
+  return (
+    <Art k="an-fifty">
+      <AnDefs />
+      <defs>
+        <linearGradient id="hzg-an-leaf" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fff0a8" />
+          <stop offset="1" stopColor="#f2a100" />
+        </linearGradient>
+      </defs>
+      {branch}
+      <g transform="translate(100 0) scale(-1 1)">{branch}</g>
+      <g className="hz-an-pop">
+        <g transform="translate(50 -7)" className="hz-art-glow">
+          <Fifty />
+        </g>
+      </g>
+      <AnTwinkles at={[[22, -14, 4.5], [79, -18, 5], [50, 13, 3]]} />
+    </Art>
+  );
+}
+
+/** Fiftieth Sunrise: Horizon's sun coming up from behind the avatar, with drifting dawn clouds. */
+function FiftiethSunrise() {
+  const cloud = "M-15 5 Q-20 5 -20 0.5 Q-20 -4 -14.5 -4 Q-13 -10 -6 -9.6 Q-2 -14 4 -11 Q8 -10 9 -6 Q16 -7 17 -1 Q17.5 5 11 5 Z";
+  return [
+    <Art key="an-sun-back" k="an-sun-back" z={0}>
+      <AnDefs />
+      <Behind>
+        <g className="hz-an-rays">
+          {Array.from({ length: 16 }, (_, i) => (
+            <path
+              key={i}
+              d={i % 2 ? "M-2.6 -25 L0 -39 L2.6 -25 Z" : "M-3.4 -25 L0 -46 L3.4 -25 Z"}
+              transform={`translate(50 8) rotate(${i * 22.5})`}
+              fill={i % 2 ? "#ff9a3d" : "#ffd23b"}
+            />
+          ))}
+        </g>
+        <circle cx="50" cy="8" r="23" fill="url(#hzg-an-sun)" className="hz-art-glow" />
+      </Behind>
+    </Art>,
+    <Art key="an-sun-front" k="an-sun-front">
+      <defs>
+        <linearGradient id="hzg-an-cloud" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff4e6" />
+          <stop offset="1" stopColor="#ff9fb8" />
+        </linearGradient>
+      </defs>
+      <g className="hz-an-drift">
+        <path d={cloud} transform="translate(8 14)" fill="url(#hzg-an-cloud)" stroke="#c8577d" strokeWidth=".8" />
+        <path d={cloud} transform="translate(-6 34) scale(.6)" fill="url(#hzg-an-cloud)" stroke="#c8577d" strokeWidth="1" />
+      </g>
+      <g className="hz-an-drift rev">
+        <path d={cloud} transform="translate(93 17) scale(-1 1)" fill="url(#hzg-an-cloud)" stroke="#c8577d" strokeWidth=".8" />
+        <path d={cloud} transform="translate(107 38) scale(.55)" fill="url(#hzg-an-cloud)" stroke="#c8577d" strokeWidth="1" />
+      </g>
+    </Art>,
+  ];
+}
+
+/** Anniversary Cake: a two-tier cake worn like a hat, with lit 5 and 0 candles. */
+function AnniversaryCake() {
+  const drips = (x0: number, x1: number, y: number, n: number) => {
+    const s = (x1 - x0) / n;
+    let d = `M${x0} ${y - 5} H${x1} V${y}`;
+    for (let i = n - 1; i >= 0; i--) d += ` q${-s / 2} ${i % 2 ? 8 : 5} ${-s} 0`;
+    return `${d} Z`;
+  };
+  return (
+    <Art k="an-cake" className="hz-art-bob">
+      <AnDefs />
+      <g transform="rotate(-6 50 10)">
+        <ellipse cx="50" cy="15" rx="37" ry="5" fill="#e9eef7" stroke="#8b94a8" strokeWidth="1" />
+        <path d="M21 -1 H79 V13 Q50 19 21 13 Z" fill="#ff9ac1" stroke="#a8335f" strokeWidth="1.2" />
+        <path d={drips(21, 79, 2, 8)} fill="#fff7ea" stroke="#d9b48a" strokeWidth=".7" />
+        <path d="M33 -14 H67 V-2 H33 Z" fill="#8a5cff" stroke="#46239c" strokeWidth="1.2" />
+        <path d={drips(33, 67, -11, 6)} fill="#fff7ea" stroke="#d9b48a" strokeWidth=".7" />
+        {[27, 38.5, 50, 61.5, 73].map((x, i) => (
+          <circle key={x} cx={x} cy="12" r="2.1" fill={["#ffd23b", "#5fd4ff", "#ff8a00", "#7dff9a", "#ffd23b"][i]} stroke="#fff" strokeWidth=".5" />
+        ))}
+        <g transform="translate(50 -23) scale(.52)">
+          <Fifty fill="#ffd23b" w={5.6} />
+        </g>
+        {[44.2, 56.2].map((x, i) => (
+          <g key={x} transform={`translate(${x} -31)`}>
+            <g className="hz-hk-flicker hz-an-flame" style={{ animationDelay: `${i * -0.7}s` }}>
+              <path d="M0 -9 Q4.4 -3 2.8 0 Q0 2.6 -2.8 0 Q-4.4 -3 0 -9 Z" fill="#ff8a00" />
+              <path d="M0 -5 Q2 -1.6 1.2 0 Q0 1.2 -1.2 0 Q-2 -1.6 0 -5 Z" fill="#fff3a0" />
+            </g>
+          </g>
+        ))}
+      </g>
+    </Art>
+  );
+}
+
+/** Foil Balloons: shiny 5 and 0 balloons tied to either side, bobbing out of step. */
+function FoilBalloons() {
+  const round = (x: number, y: number, r: number, col: string) => (
+    <g>
+      <ellipse cx={x} cy={y} rx={r} ry={r * 1.15} fill={col} stroke="#0003" strokeWidth=".8" />
+      <path d={`M${x - 1.8} ${y + r * 1.15 + 2.4} L${x} ${y + r * 1.15 - 0.6} L${x + 1.8} ${y + r * 1.15 + 2.4} Z`} fill={col} />
+      <ellipse cx={x - r * 0.35} cy={y - r * 0.45} rx={r * 0.2} ry={r * 0.34} fill="#fff" opacity=".75" transform={`rotate(25 ${x - r * 0.35} ${y - r * 0.45})`} />
+    </g>
+  );
+  const digit = (d: string) => (
+    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} stroke={AN_INK} strokeWidth="13" />
+      <path d={d} stroke="url(#hzg-an-foil)" strokeWidth="10.4" />
+      <path d={d} stroke="#fff" strokeOpacity=".7" strokeWidth="1.8" transform="translate(-2 -2.4)" />
+    </g>
+  );
+  const string = (d: string) => <path d={d} fill="none" stroke="#f3e7ff" strokeOpacity=".85" strokeWidth=".9" />;
+  return (
+    <Art k="an-balloons">
+      <defs>
+        <linearGradient id="hzg-an-foil" gradientUnits="userSpaceOnUse" x1="-10" y1="-18" x2="10" y2="18">
+          <stop offset="0" stopColor="#fff1b0" />
+          <stop offset=".35" stopColor="#ffc52e" />
+          <stop offset=".6" stopColor="#ffe88a" />
+          <stop offset="1" stopColor="#f08a00" />
+        </linearGradient>
+      </defs>
+      <g className="hz-an-float">
+        {string("M16 -8 Q10 30 6 66")}
+        {string("M-14 38 Q-4 52 6 66")}
+        {string("M-1 23 Q0 46 6 66")}
+        {round(16, -13, 9, "#ff5fa2")}
+        {round(-15, 30, 7.5, "#8a5cff")}
+        <g transform="translate(-3 5) rotate(-10)">{digit("M8 -13 H-6 L-7.5 -1 Q-4 -3.6 0 -3.6 Q8.5 -3.6 8.5 4.6 Q8.5 13 -0.5 13 Q-6 13 -9 9")}</g>
+      </g>
+      <g className="hz-an-float rev">
+        {string("M84 -8 Q90 30 96 62")}
+        {string("M114 36 Q105 48 96 62")}
+        {string("M103 23 Q101 44 96 62")}
+        {round(84, -13, 9, "#5fd4ff")}
+        {round(115, 28, 7.5, "#ff8a3d")}
+        <g transform="translate(103 5) rotate(10)">{digit("M0 -13 C6.8 -13 8.8 -7 8.8 0 C8.8 7 6.8 13 0 13 C-6.8 13 -8.8 7 -8.8 0 C-8.8 -7 -6.8 -13 0 -13 Z")}</g>
+      </g>
+    </Art>
+  );
+}
+
+/** Fifty Dawns: fifty beads, one for each day, warming from night to gold and lighting up in turn. */
+function FiftyDawns() {
+  const stops = [[58, 43, 143], [138, 92, 255], [255, 95, 162], [255, 138, 0], [255, 226, 122]];
+  const colour = (t: number) => {
+    const f = Math.min(t, 0.9999) * (stops.length - 1);
+    const i = Math.floor(f);
+    return `rgb(${stops[i]!.map((v, c) => Math.round(v + (stops[i + 1]![c]! - v) * (f - i))).join(",")})`;
+  };
+  return (
+    <Art k="an-dawns" z={0}>
+      <AnDefs />
+      <circle cx="50" cy="50" r="58" fill="none" stroke="#1b1236" strokeWidth="9" />
+      <circle cx="50" cy="50" r="62.6" fill="none" stroke="#ffd23b" strokeOpacity=".7" strokeWidth=".9" />
+      <circle cx="50" cy="50" r="53.4" fill="none" stroke="#ffd23b" strokeOpacity=".5" strokeWidth=".7" />
+      {/* Days 1 to 49 run clockwise from the top; day 50 is the sun they lead up to. */}
+      {Array.from({ length: 49 }, (_, i) => {
+        const a = ((i + 1) / 50) * Math.PI * 2 - Math.PI / 2;
+        const [x, y] = pt(50, 50, 58, a).split(" ");
+        const col = colour(i / 48);
+        return <circle key={i} cx={x} cy={y} r="2.7" fill={col} className="hz-an-bead" style={{ color: col, animationDelay: `${(i * 0.1 - 5).toFixed(1)}s` }} />;
+      })}
+      <g className="hz-au-pulse">
+        {Array.from({ length: 12 }, (_, i) => (
+          <path key={i} d="M-1.8 -10.5 L0 -16 L1.8 -10.5 Z" transform={`translate(50 -8) rotate(${i * 30})`} fill="#ffd23b" />
+        ))}
+      </g>
+      <circle cx="50" cy="-8" r="10" fill="url(#hzg-an-sun)" stroke={AN_INK} strokeWidth="1" className="hz-art-glow" />
+      <g transform="translate(50 -8) scale(.34)">
+        <Fifty fill="#fff" w={6} />
+      </g>
+    </Art>
+  );
+}
+
+/** Day 50 Rosette: a pleated prize ribbon pinned to the bottom left (the status dot is on the right). */
+function DayFiftyRosette() {
+  const pleats = (r: number, n: number, col: string, alt: string) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * Math.PI * 2;
+      const b = ((i + 1) / n) * Math.PI * 2;
+      const m = (a + b) / 2;
+      return <path key={i} d={`M0 0 L${pt(0, 0, r, a)} L${pt(0, 0, r * 1.09, m)} L${pt(0, 0, r, b)} Z`} fill={i % 2 ? col : alt} />;
+    });
+  return (
+    <Art k="an-rosette">
+      <AnDefs />
+      <g transform="translate(11 84)">
+        <g className="hz-an-tails">
+          <path d="M-9 10 L-17 38 L-9.5 34 L-4 40 L2 12 Z" fill="#7b2ff7" stroke="#3b0f8a" strokeWidth=".9" strokeLinejoin="round" />
+          <path d="M9 10 L17 38 L9.5 34 L4 40 L-2 12 Z" fill="#ff7a00" stroke="#8a3600" strokeWidth=".9" strokeLinejoin="round" />
+        </g>
+        <circle r="24.5" fill="#0004" />
+        {pleats(22, 24, "#ff8a00", "#ffb347")}
+        {pleats(17.4, 20, "#7b2ff7", "#a874ff")}
+        <circle r="14" fill="#fff8e6" stroke="#ffd23b" strokeWidth="2" />
+        <circle r="11.6" fill="none" stroke="#c98a00" strokeWidth=".6" strokeDasharray="1 1.6" />
+        <g transform="scale(.5)">
+          <Fifty w={6} />
+        </g>
+      </g>
+      <AnTwinkles at={[[-10, 66, 4], [31, 72, 4.5], [30, 103, 3.4]]} />
+    </Art>
+  );
+}
+
 const EXTRAS: Record<string, (s: number) => ReactNode> = {
   neon: (s) => orb(5, ["#0ff", "#f0f"], 4, s * 0.16),
   circuit: (s) => orb(4, ["#0f8"], 6, s * 0.14, true),
@@ -2013,6 +2284,12 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   xm_baubles: () => <HangingBaubles key="xb" />,
   xm_snowman: (s) => [<SnowmanBuddy key="xsn" />, rise("❄", 4, s * 0.13, "#e6f4ff", 33)],
   xm_gingerbread: () => <GingerbreadPal key="xg" />,
+  an_fifty: () => <GoldenFifty key="anf" />,
+  an_sunrise: () => <FiftiethSunrise key="ans" />,
+  an_cake: () => <AnniversaryCake key="anc" />,
+  an_balloons: () => <FoilBalloons key="anb" />,
+  an_dawns: () => <FiftyDawns key="and" />,
+  an_rosette: () => <DayFiftyRosette key="anr" />,
   ny_fireworks: () => <MidnightFireworks key="nf" />,
   ny_partyhat: (s) => [<PartyHat key="nh" />, orb(6, ["#ffd36e", "#ff5fa2", "#5fd4ff"], 7, s * 0.12, false, 56)],
   ny_clock: () => <MidnightClock key="nc" />,

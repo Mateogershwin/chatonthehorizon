@@ -15,7 +15,7 @@ import { StatusList } from "@/components/horizon/status-picker";
 import { ItemTile, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HUser } from "@/lib/horizon/data";
-import { canSeeItem, canUseItem, catalog, isAdminOnly, isRelic, isUnreleased, itemInfo, type ItemKind } from "@/lib/cosmetics";
+import { anniversaryPhase, canSeeItem, canUseItem, catalog, isAdminOnly, isAnniversary, isRelic, isUnreleased, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { ThemePicker } from "@/components/horizon/theme-picker";
@@ -95,6 +95,10 @@ function SettingsPage() {
         toast("This relic is one of a kind. Win it in the Mythical Vault", {
           action: { label: "Mythical Vault", onClick: () => navigate({ to: "/app/community", search: { tab: "auctions" } }) },
         });
+        return;
+      }
+      if (isAnniversary(kind, id) && anniversaryPhase() !== "open") {
+        toast(anniversaryPhase() === "soon" ? "This one opens on 26 December, Horizon's 50th day" : "This one was only out for Horizon's 50-day anniversary");
         return;
       }
       const { price } = itemInfo(kind, id);

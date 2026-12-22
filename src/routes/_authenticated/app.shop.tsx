@@ -12,9 +12,9 @@ import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
 import { GlomeIcon, PlusTag } from "@/components/horizon/cosmetics";
 import { ItemPreview, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
-import { activeBadges, errMsg, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
+import { activeBadges, errMsg, hasPlus, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
 import { useShopVersion } from "@/lib/horizon/shop-rows";
-import { canSeeItem, catalog, collectionOf, isDropReleased, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
+import { ANNIV_ENDS, ANNIV_STARTS, anniversaryPhase, canSeeItem, catalog, collectionOf, isDropReleased, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 import { findBadge, PlusBadgeIcon, plusTierFor, SHOP_BADGES, shopBadgeOnSale, type ShopBadgeShelf } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { GiftGlomesDialog, glomeGiftAmount } from "@/components/horizon/gift-glomes";
@@ -63,6 +63,17 @@ function ShopPage() {
     if (await equip(kind, id)) toast.success("Unlocked and equipped!");
   }
 
+  /** HorizonPLUS members get the anniversary decorations free. The database checks the membership and the dates. */
+  async function claim(id: string) {
+    const { error } = await supabase.rpc("claim_anniversary_item" as never, { _item: itemKey("deco", id) } as never);
+    if (error) {
+      toast.error(error.code === "PGRST202" ? "Free PLUS claims aren't switched on yet. Check back soon!" : errMsg(error));
+      return;
+    }
+    await qc.invalidateQueries({ queryKey: ["items", uid] });
+    if (await equip("deco", id)) toast.success("Claimed free with PLUS and equipped!");
+  }
+
   return (
     <>
       <HomeSidebar />
@@ -98,12 +109,13 @@ function ShopPage() {
           {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
 
             <>
+              <AnniversaryShelf kind={tab} onBuy={buy} onClaim={claim} onGetPlus={() => setTab("plus")} />
               <NewYearShelf kind={tab} onBuy={buy} onGift={(item, label, price) => setGift({ item, label, price })} />
               <ChristmasShelf kind={tab} onBuy={buy} />
               <p className="mb-4 text-sm text-muted-foreground">Premium {KIND_LABEL[tab].toLowerCase()}s. Free ones live in Settings.</p>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
                 {catalog(tab)
-                  .filter((it) => { const i = itemInfo(tab, it.id); return i.price > 0 && !i.hidden && !isLimited(tab, it.id) && collectionOf(tab, it.id) !== "ny"; })
+                  .filter((it) => { const i = itemInfo(tab, it.id); return i.price > 0 && !i.hidden && !isLimited(tab, it.id) && !["ny", "anniv"].includes(collectionOf(tab, it.id)); })
                   .map((it) => {
                     const info = itemInfo(tab, it.id);
                     const has = isOwner || owned.data?.includes(itemKey(tab, it.id));
@@ -165,6 +177,101 @@ function ShopPage() {
       </MainPanel>
       <GiftDialog gift={gift} onClose={() => setGift(null)} />
     </>
+  );
+}
+
+/**
+ * Horizon's 50-day anniversary: free with HorizonPLUS, or bought with Glomes, for one week only.
+ * Shown as a teaser before it opens and gone from the shop afterwards.
+ */
+function AnniversaryShelf({
+  kind,
+  onBuy,
+  onClaim,
+  onGetPlus,
+}: {
+  kind: ItemKind;
+  onBuy: (kind: ItemKind, id: string) => void;
+  onClaim: (id: string) => void;
+  onGetPlus: () => void;
+}) {
+  const { uid, me, isOwner } = useHorizon();
+  const owned = useOwnedItems(uid);
+  const equip = useEquip();
+  useShopVersion();
+  const phase = anniversaryPhase();
+  const items = catalog(kind).filter((it) => collectionOf(kind, it.id) === "anniv");
+  if (!items.length || phase === "over") return null;
+  const plus = hasPlus(me);
+  const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Europe/London" });
+  const opens = day(ANNIV_STARTS);
+  const lastDay = day(new Date(ANNIV_ENDS.getTime() - 1));
+  return (
+    <section className="hz-an-shelf mb-6 rounded-2xl border border-[#ffb347]/50 p-4 text-white">
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 className="font-display text-lg font-extrabold">🌅 50 days of Horizon</h2>
+        <span className="rounded-full bg-[#ffd23b] px-2 py-0.5 text-[10px] font-extrabold tracking-widest text-[#3a1a00]">ANNIVERSARY EXCLUSIVE</span>
+        <span className="text-sm text-white/80">
+          {phase === "soon" ? `Opens ${opens}, our 50th day. Here until ${lastDay}` : `Here until ${lastDay}`}, then gone for good. Anything you get is yours to keep.
+        </span>
+        {!plus && !isOwner && (
+          <button onClick={onGetPlus} className="text-sm font-bold text-[#ffd23b] underline underline-offset-2">
+            Free with HorizonPLUS
+          </button>
+        )}
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+        {items.map((it) => {
+          const info = itemInfo(kind, it.id);
+          const has = isOwner || owned.data?.includes(itemKey(kind, it.id));
+          const equipped = me[KIND_COLUMN[kind]] === it.id;
+          return (
+            <div key={it.id} className="flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-black/35 p-4 text-center">
+              <span className={cn("text-[10px] font-extrabold tracking-widest", RARITY_CLASS[info.rarity])}>{info.rarity.toUpperCase()} · DAY 50</span>
+              <div className="flex min-h-[96px] w-full items-center justify-center">
+                <ItemPreview kind={kind} id={it.id} user={me} />
+              </div>
+              <b className="text-sm">{it.name}</b>
+              <span className="flex items-center gap-1 text-sm font-bold text-sun">
+                {isOwner || plus ? (
+                  <>
+                    <s className="text-white/50">
+                      <GlomeIcon /> {info.price}
+                    </s>{" "}
+                    {isOwner ? "FREE" : "FREE WITH PLUS"}
+                  </>
+                ) : (
+                  <>
+                    <GlomeIcon /> {info.price}
+                  </>
+                )}
+              </span>
+              {equipped ? (
+                <Button size="sm" variant="panel" onClick={() => equip(kind, null)}>
+                  Unequip
+                </Button>
+              ) : has ? (
+                <Button size="sm" onClick={() => equip(kind, it.id)}>
+                  Equip
+                </Button>
+              ) : phase === "soon" ? (
+                <Button size="sm" variant="panel" disabled>
+                  Opens {opens}
+                </Button>
+              ) : info.hidden ? (
+                <Button size="sm" variant="panel" disabled>
+                  Off sale
+                </Button>
+              ) : (
+                <Button size="sm" variant="sun" onClick={() => (plus ? onClaim(it.id) : onBuy(kind, it.id))}>
+                  {plus ? "Claim free" : "Buy"}
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
