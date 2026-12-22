@@ -177,3 +177,25 @@ describe("lobby messages", () => {
     expect(readState({ id: "x", s: [0, 0, 0, 0, 0, 0], p: "<b>" })).toBeNull();
   });
 });
+
+describe("Horizon World lands", () => {
+  it("sit outside the city with reachable treasures", async () => {
+    const { makeLands, TREASURES_PER_LAND } = await import("./lands");
+    const { lands, solids } = makeLands();
+    expect(lands).toHaveLength(4);
+    for (const l of lands) {
+      expect(Math.hypot(l.center.x, l.center.z) - l.radius).toBeGreaterThan(300);
+      expect(Math.abs(l.center.x) + l.radius).toBeLessThan(1580);
+      expect(Math.abs(l.center.z) + l.radius).toBeLessThan(1580);
+      expect(l.treasures).toHaveLength(TREASURES_PER_LAND);
+      expect(l.people.length).toBeGreaterThan(0);
+      for (const t of l.treasures) {
+        const x = l.center.x + t.position.x;
+        const z = l.center.z + t.position.z;
+        expect(solids.some((s) => Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd)).toBe(
+          false,
+        );
+      }
+    }
+  });
+});
