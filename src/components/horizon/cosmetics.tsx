@@ -11,6 +11,14 @@ import {
   seeded,
   type Decoration,
 } from "@/lib/cosmetics";
+import {
+  AlleyCatHeadset,
+  BushPilotHeadset,
+  HorizonHeadset,
+  MixtapeHeadset,
+  PondRadioHeadset,
+  ScrapyardHeadset,
+} from "@/components/horizon/headsets";
 import { badgeForUser, findBadge } from "@/lib/badges";
 import { adjustTransform, useCommunityCosmetic } from "@/lib/community-cosmetics";
 import { activeBadges, type HUser, type Presence, type TagServer } from "@/lib/horizon/data";
@@ -1903,6 +1911,12 @@ function RunicSigil() {
 }
 
 const EXTRAS: Record<string, (s: number) => ReactNode> = {
+  hs_horizon: () => <HorizonHeadset key="hs" />,
+  hs_pond: () => <PondRadioHeadset key="hs" />,
+  hs_alleycat: () => <AlleyCatHeadset key="hs" />,
+  hs_pilot: () => <BushPilotHeadset key="hs" />,
+  hs_mixtape: () => <MixtapeHeadset key="hs" />,
+  hs_scrapyard: () => <ScrapyardHeadset key="hs" />,
   neon: (s) => orb(5, ["#0ff", "#f0f"], 4, s * 0.16),
   circuit: (s) => orb(4, ["#0f8"], 6, s * 0.14, true),
   glitch: (s) => orb(3, ["#f0f", "#0ff"], 1.4, s * 0.16),

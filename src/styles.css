@@ -934,8 +934,124 @@
     linear-gradient(135deg, #15131c, #231a3a 60%, #2b2140);
   background-size: 90px 90px, 120px 120px, 70px 70px, auto;
 }
+/* Headsets: small, occasional movements rather than constant glows. */
+.hz-hs-rise,
+.hz-hs-reel,
+.hz-hs-swing,
+.hz-hs-twitch,
+.hz-hs-aerial,
+.hz-hs-fly {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.hz-hs-rise {
+  animation: hz-hs-rise 7s ease-in-out infinite;
+}
+.hz-hs-reel {
+  animation: hz-spin 3.2s linear infinite;
+}
+.hz-hs-swing {
+  transform-origin: 0% 0%;
+  animation: hz-hs-swing 3.6s ease-in-out infinite;
+}
+.hz-hs-twitch {
+  transform-origin: 60% 100%;
+  animation: hz-hs-twitch 5s ease-in-out infinite;
+}
+.hz-hs-aerial {
+  transform-origin: 0% 100%;
+  animation: hz-hs-twitch 4s ease-in-out infinite;
+}
+.hz-hs-led {
+  animation: hz-hs-led 2s steps(1) infinite;
+}
+.hz-hs-glint {
+  animation: hz-hs-glint 4.5s ease-in-out infinite;
+}
+.hz-hs-blink {
+  opacity: 0;
+  animation: hz-hs-blink 4.8s steps(1) infinite;
+}
+.hz-hs-blink.late {
+  animation-delay: 0.08s;
+}
+.hz-hs-fly {
+  animation: hz-hs-fly 6s ease-in-out infinite;
+}
+@keyframes hz-hs-rise {
+  0%,
+  100% {
+    transform: translateY(5px);
+  }
+  45%,
+  60% {
+    transform: translateY(0);
+  }
+}
+@keyframes hz-hs-swing {
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes hz-hs-twitch {
+  0%,
+  80%,
+  88%,
+  100% {
+    transform: rotate(0);
+  }
+  84%,
+  92% {
+    transform: rotate(7deg);
+  }
+}
+@keyframes hz-hs-led {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes hz-hs-glint {
+  0%,
+  70%,
+  100% {
+    transform: translateX(0);
+  }
+  85% {
+    transform: translateX(3px);
+  }
+}
+@keyframes hz-hs-blink {
+  0%,
+  92%,
+  97% {
+    opacity: 0;
+  }
+  93% {
+    opacity: 1;
+  }
+}
+@keyframes hz-hs-fly {
+  20% {
+    transform: translate(9px, 3px);
+  }
+  45% {
+    transform: translate(3px, -1px);
+  }
+  70% {
+    transform: translate(-8px, 3px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .hz-art-bob,
+  .hz-hs-rise,
+  .hz-hs-reel,
+  .hz-hs-swing,
+  .hz-hs-twitch,
+  .hz-hs-aerial,
+  .hz-hs-led,
+  .hz-hs-glint,
+  .hz-hs-blink,
+  .hz-hs-fly,
   .hz-art-sway,
   .hz-art-jitter,
   .hz-art-goggles,

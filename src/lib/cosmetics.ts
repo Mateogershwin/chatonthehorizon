@@ -22,11 +22,12 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   name: "Name style",
 };
 
-export type Collection = "relic" | "ny" | "xmas" | "hk" | "mn" | "mk" | "owner" | "admin" | "classic";
+export type Collection = "relic" | "ny" | "xmas" | "hk" | "mn" | "mk" | "headset" | "owner" | "admin" | "classic";
 export const COLLECTIONS: { id: Collection | "all"; name: string }[] = [
   { id: "all", name: "Everything" },
   { id: "relic", name: "Auction relics" },
   { id: "ny", name: "New Year" },
+  { id: "headset", name: "Headsets" },
   { id: "xmas", name: "Christmas" },
   { id: "hk", name: "Hollow Knight" },
   { id: "mn", name: "Minions" },
@@ -49,6 +50,13 @@ const spin = (s: number) => `hz-spin ${s}s linear infinite`;
 const pulse = (s: number) => `hz-pulse ${s}s infinite`;
 
 export const DECORATIONS: Decoration[] = [
+  // Headsets (art in components/horizon/headsets.tsx). No ring: the headset is the whole decoration.
+  { id: "hs_horizon", name: "Horizon Headset", ring: "none", anim: "" },
+  { id: "hs_pond", name: "Pond Radio", ring: "none", anim: "" },
+  { id: "hs_alleycat", name: "Alley Cat", ring: "none", anim: "" },
+  { id: "hs_pilot", name: "Bush Pilot", ring: "none", anim: "" },
+  { id: "hs_mixtape", name: "Mixtape", ring: "none", anim: "" },
+  { id: "hs_scrapyard", name: "Scrapyard Radio", ring: "none", anim: "" },
   { id: "neon", name: "Neon Glow", ring: "conic-gradient(#0ff,#f0f,#0ff)", anim: spin(3) },
   { id: "circuit", name: "Cyber Circuit", ring: "repeating-conic-gradient(#0f8 0 14deg,transparent 14deg 28deg)", anim: spin(8), emoji: "⚙️" },
   { id: "glitch", name: "Glitch Matrix", ring: "conic-gradient(#f0f,#0ff,#222,#f0f)", anim: "hz-glitch 1.2s steps(5) infinite", emoji: "👾" },
@@ -352,6 +360,10 @@ set("frame", ["gold", "solar", "phoenix"], "Legendary", 1400);
 set("deco", ["hk_thorns", "hk_spores", "hk_silk"], "Rare", 500);
 set("deco", ["hk_lantern", "hk_antlers", "hk_wisp"], "Epic", 900);
 set("deco", ["hk_mothwing", "hk_spire"], "Legendary", 1500);
+// Headsets. Admins' browsers add the shop rows by themselves (see syncMissingShopRows).
+set("deco", ["hs_mixtape", "hs_scrapyard"], "Rare", 500);
+set("deco", ["hs_alleycat", "hs_pilot", "hs_pond"], "Epic", 900);
+set("deco", ["hs_horizon"], "Legendary", 1500);
 // Christmas collection: limited, on sale until XMAS_ENDS. Must have matching shop_items rows.
 set("deco", ["xm_wreath"], "Rare", 500);
 set("deco", ["xm_santa", "xm_antlers"], "Epic", 900);
@@ -510,6 +522,7 @@ export function collectionOf(kind: ItemKind, id: string): Collection {
   if (itemInfo(kind, id).exclusive) return "owner";
   if (id.startsWith("ny_")) return "ny";
   if (id.startsWith("xm_")) return "xmas";
+  if (id.startsWith("hs_")) return "headset";
   if (id.startsWith("hk_")) return "hk";
   if (id.startsWith("mn_")) return "mn";
   if (id.startsWith("mk_")) return "mk";

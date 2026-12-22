@@ -58,6 +58,16 @@ describe("Horizon cosmetics", () => {
     }
   });
 
+  it("sells six headsets in their own collection", () => {
+    const ids = DECORATIONS.filter((d) => collectionOf("deco", d.id) === "headset").map((d) => d.id);
+    expect(ids).toEqual(["hs_horizon", "hs_pond", "hs_alleycat", "hs_pilot", "hs_mixtape", "hs_scrapyard"]);
+    for (const id of ids) {
+      expect(itemInfo("deco", id).price).toBeGreaterThan(0);
+      expect(canUseItem("deco", id, { isOwner: false, owned: [] })).toBe(false);
+      expect(canUseItem("deco", id, { isOwner: false, owned: [`deco:${id}`] })).toBe(true);
+    }
+  });
+
   it("prices HorizonPLUS at 2000 Glomes", () => {
     expect(PLUS_PRICE).toBe(2000);
   });
