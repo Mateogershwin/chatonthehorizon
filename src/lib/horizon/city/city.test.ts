@@ -146,3 +146,12 @@ describe("Horizon World shop", () => {
     expect(isOneOff("icecream")).toBe(false);
   });
 });
+
+describe("people indoors", () => {
+  it("talk about the place they're in", async () => {
+    const { ROOM_LINES, roomLines } = await import("./interiors");
+    for (const lines of Object.values(ROOM_LINES)) expect(lines.length).toBeGreaterThan(0);
+    expect(roomLines("jobs", 81).every((l) => ROOM_LINES.jobs.includes(l))).toBe(true);
+    expect(ROOM_LINES.jobs.some((l) => /siren/i.test(l))).toBe(false);
+  });
+});
