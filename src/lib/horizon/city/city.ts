@@ -4,8 +4,17 @@
  * Money comes in every few seconds from the people who live and work in the city.
  */
 
-/** Tiles along each side of the city. */
-export const GRID = 20;
+/** Tiles along each side of a player's own city. */
+export const CITY_GRID = 20;
+/**
+ * Tiles along each side of the map being played right now: CITY_GRID for your own city,
+ * bigger for the ready-made Horizon World. Only one map is open at a time, so this is set
+ * (with setGrid) when a game opens.
+ */
+export let GRID = CITY_GRID;
+export function setGrid(size: number) {
+  GRID = size;
+}
 /** Size of one tile in metres (3D units). */
 export const TILE = 10;
 /** Seconds between paydays. */
@@ -33,7 +42,10 @@ export type Kind =
   | "stadium"
   | "pond"
   | "ferris"
-  | "carpark";
+  | "carpark"
+  | "mall"
+  | "exchange"
+  | "jobs";
 
 /** Groups for the build bar. */
 export type Group = "roads" | "homes" | "work" | "services" | "fun";
@@ -63,6 +75,8 @@ export interface PieceDef {
   solid: boolean;
   /** Only one allowed per city. */
   unique?: boolean;
+  /** Only found in the ready-made Horizon World, not in the build bar. */
+  worldOnly?: boolean;
 }
 
 export const PIECES: PieceDef[] = [
@@ -295,6 +309,45 @@ export const PIECES: PieceDef[] = [
     joy: 15,
     needsRoad: true,
     solid: true,
+  },
+  {
+    kind: "mall",
+    group: "work",
+    name: "Shopping Centre",
+    blurb: "Shops for everything.",
+    cost: 3000,
+    pop: 0,
+    jobs: 60,
+    joy: 10,
+    needsRoad: true,
+    solid: true,
+    worldOnly: true,
+  },
+  {
+    kind: "exchange",
+    group: "services",
+    name: "Glome Exchange",
+    blurb: "Swap Horizon cash for Glomes.",
+    cost: 3000,
+    pop: 0,
+    jobs: 10,
+    joy: 5,
+    needsRoad: true,
+    solid: true,
+    worldOnly: true,
+  },
+  {
+    kind: "jobs",
+    group: "services",
+    name: "Job Centre",
+    blurb: "Pick up jobs and earn cash.",
+    cost: 1000,
+    pop: 0,
+    jobs: 10,
+    joy: 2,
+    needsRoad: true,
+    solid: true,
+    worldOnly: true,
   },
 ];
 

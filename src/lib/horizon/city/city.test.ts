@@ -114,3 +114,35 @@ describe("Horizon City rules", () => {
     expect(s.income).toBeGreaterThan(0);
   });
 });
+
+describe("Horizon World map", () => {
+  it("is big, full and every home or workplace touches a road", async () => {
+    const { makeWorld, WORLD_GRID } = await import("./world");
+    const { setGrid, CITY_GRID } = await import("./city");
+    setGrid(WORLD_GRID);
+    try {
+      const w = makeWorld();
+      expect(w.tiles.length).toBe(WORLD_GRID * WORLD_GRID);
+      expect(w.tiles.every((t) => t)).toBe(true);
+      const s = cityStats(w);
+      expect(s.unconnected).toBe(0);
+      expect(s.pop).toBeGreaterThan(2000);
+      const kinds = new Set(w.tiles.map((t) => t!.kind));
+      for (const k of ["mall", "exchange", "jobs", "spire", "stadium", "ferris", "fire", "police"])
+        expect(kinds.has(k as never)).toBe(true);
+      // the same every time
+      expect(makeWorld()).toEqual(w);
+    } finally {
+      setGrid(CITY_GRID);
+    }
+  });
+});
+
+describe("Horizon World shop", () => {
+  it("adds up a basket and knows one-off buys", async () => {
+    const { basketTotal, isOneOff, ITEMS } = await import("./shop");
+    expect(basketTotal(["icecream", "cola"])).toBe(ITEMS.icecream.price + ITEMS.cola.price);
+    expect(isOneOff("jetpack")).toBe(true);
+    expect(isOneOff("icecream")).toBe(false);
+  });
+});

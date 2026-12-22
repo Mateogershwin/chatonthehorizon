@@ -25,12 +25,26 @@ import {
   DoorOpen,
   DoorClosed,
   ArrowUpFromLine,
-  ArrowDownToLine,
   FerrisWheel,
   MessageCircle,
   Shirt,
   Eye,
+  Plane,
+  Luggage,
+  ShoppingBasket,
+  Hand,
+  Store,
+  Banknote,
+  Plus,
+  Minus,
+  X,
+  Sparkles,
+  Building,
 } from "lucide-react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
+import { ITEMS, basketTotal, isOneOff, type ItemId } from "@/lib/horizon/city/shop";
+import { WORLD_GRID, makeWorld } from "@/lib/horizon/city/world";
 import { AvatarEditor } from "@/components/horizon/city-avatar-editor";
 import { DEFAULT_LOOK, cleanLook, type Look } from "@/lib/horizon/city/avatar";
 import { cn } from "@/lib/utils";
@@ -46,6 +60,8 @@ import {
   parseCity,
   payday,
   place,
+  setGrid,
+  CITY_GRID,
   starterTown,
   tileAt,
   type City,
@@ -59,7 +75,82 @@ import {
   type Tool,
   type Action,
   type ActionId,
+  type JobKind,
+  type Perk,
 } from "@/lib/horizon/city/scene";
+
+// The Exchange rpcs come from docs/database/horizon_world_exchange.sql, not in the generated types yet.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as unknown as SupabaseClient<any>;
+
+const missingSql = (e: unknown) => {
+  const err = e as { code?: string; message?: string } | null;
+  if (!err) return false;
+  if (err.code === "PGRST202" || err.code === "42883" || err.code === "42P01") return true;
+  return (
+    /world_/.test(err.message ?? "") && /could not find|does not exist/i.test(err.message ?? "")
+  );
+};
+
+/** What you own in Horizon World, saved on this device. */
+interface WorldSave {
+  cash: number;
+  perks: Perk[];
+  car: boolean;
+  plush: number;
+}
+const START_CASH = 250;
+const worldKey = (uid: string | null | undefined) => `horizon-world:v1:${uid ?? "guest"}`;
+const PERKS: Perk[] = ["jetpack", "skateboard", "dog", "suitcase"];
+
+function loadWorld(uid: string | null | undefined): WorldSave {
+  try {
+    const raw = JSON.parse(
+      localStorage.getItem(worldKey(uid)) ?? "null",
+    ) as Partial<WorldSave> | null;
+    if (!raw) return { cash: START_CASH, perks: [], car: false, plush: 0 };
+    return {
+      cash: Math.max(0, Math.floor(Number(raw.cash) || 0)),
+      perks: Array.isArray(raw.perks) ? raw.perks.filter((x): x is Perk => PERKS.includes(x)) : [],
+      car: !!raw.car,
+      plush: Math.max(0, Math.floor(Number(raw.plush) || 0)),
+    };
+  } catch {
+    return { cash: START_CASH, perks: [], car: false, plush: 0 };
+  }
+}
+
+const JOBS: { id: JobKind; name: string; pay: string; blurb: string; icon: typeof Sun }[] = [
+  {
+    id: "delivery",
+    name: "Parcel delivery",
+    pay: "$80 a drop + $60 bonus",
+    blurb: "Take 3 parcels to the glowing doors around the city. Drive or walk!",
+    icon: Briefcase,
+  },
+  {
+    id: "fire",
+    name: "Firefighter",
+    pay: "$250",
+    blurb:
+      "A building is on fire! Get a fire truck from a fire station, park near the flames and spray.",
+    icon: Siren,
+  },
+  {
+    id: "pilot",
+    name: "Pilot",
+    pay: "$60 a ring + $100 bonus",
+    blurb: "Fly a plane from the airport through 6 rings in the sky.",
+    icon: Plane,
+  },
+  {
+    id: "baggage",
+    name: "Baggage handler",
+    pay: "$50 a bag + $60 bonus",
+    blurb: "Carry 4 suitcases from the pile at the airport to the plane.",
+    icon: Luggage,
+  },
+];
 
 const ICONS: Record<string, string> = {
   road: "🛣️",
@@ -87,10 +178,15 @@ const ACTION_ICONS: Record<ActionId, typeof Sun> = {
   car: Car,
   door: DoorOpen,
   exit: DoorClosed,
-  liftUp: ArrowUpFromLine,
-  liftDown: ArrowDownToLine,
   ferris: FerrisWheel,
   talk: MessageCircle,
+  lift: ArrowUpFromLine,
+  pickup: Hand,
+  till: ShoppingBasket,
+  spot: Store,
+  plane: Plane,
+  terminal: DoorOpen,
+  luggage: Luggage,
 };
 
 const lookKey = (uid: string | null | undefined) => `horizon-city:look:v1:${uid ?? "guest"}`;
@@ -121,11 +217,32 @@ function loadCity(uid: string | null | undefined): City {
 }
 
 /** Horizon City: build a city from above, then walk around it in 3D. Saved on this device. */
-export default function CityGame({ onBack }: { onBack: () => void }) {
+export default function CityGame({
+  onBack,
+  variant = "city",
+}: {
+  onBack: () => void;
+  variant?: "city" | "world";
+}) {
   const { uid } = useHorizon();
+  const world = variant === "world";
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<CityScene | null>(null);
-  const cityRef = useRef<City>(loadCity(uid));
+  // the map size has to be set before the city is made or loaded
+  const [firstCity] = useState(() => {
+    setGrid(world ? WORLD_GRID : CITY_GRID);
+    return world ? makeWorld() : loadCity(uid);
+  });
+  const cityRef = useRef<City>(firstCity);
+  const [wallet, setWallet] = useState<WorldSave>(() => loadWorld(uid));
+  const walletRef = useRef(wallet);
+  walletRef.current = wallet;
+  const [panel, setPanel] = useState<
+    null | "jobs" | "exchange" | { lift: number; current: number } | { pay: ItemId[] }
+  >(null);
+  const [basket, setBasket] = useState<ItemId[]>([]);
+  const [jobText, setJobText] = useState<string | null>(null);
+  const [flight, setFlight] = useState<{ kmh: number; alt: number; throttle: number } | null>(null);
   const [, setVersion] = useState(0);
   const [tool, setTool] = useState<Tool>("road");
   const [mode, setMode] = useState<Mode>("build");
@@ -149,17 +266,31 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
   const toolRef = useRef(tool);
   toolRef.current = tool;
 
+  const saveWallet = useCallback(
+    (next: WorldSave) => {
+      walletRef.current = next;
+      setWallet(next);
+      try {
+        localStorage.setItem(worldKey(uid), JSON.stringify(next));
+      } catch {
+        /* still works for this visit */
+      }
+    },
+    [uid],
+  );
+
   const city = cityRef.current;
   const stats = cityStats(city);
   const bump = () => setVersion((v) => v + 1);
 
   const save = useCallback(() => {
+    if (world) return; // Horizon World is the same for everyone and isn't saved
     try {
       localStorage.setItem(saveKey(uid), JSON.stringify(cityRef.current));
     } catch {
       /* storage full or blocked: the city still works for this visit */
     }
-  }, [uid]);
+  }, [uid, world]);
 
   const lastWarn = useRef(0);
   const warn = (msg: string) => {
@@ -199,13 +330,39 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
     setTouch(window.matchMedia?.("(pointer: coarse)").matches ?? false);
     let scene: CityScene;
     try {
-      scene = new CityScene(canvas, cityRef.current, {
-        onTile: (x, y, d) => onTileRef.current(x, y, d),
-        onModeChange: (m) => setMode(m),
-        onAction: (a) => setAction(a),
-        onTalk: (name, line) => setTalk({ name, line, key: Date.now() }),
-        onPlace: (p) => setWhere(p),
-      });
+      scene = new CityScene(
+        canvas,
+        cityRef.current,
+        {
+          onTile: (x, y, d) => onTileRef.current(x, y, d),
+          onModeChange: (m) => setMode(m),
+          onAction: (a) => setAction(a),
+          onTalk: (name, line) => setTalk({ name, line, key: Date.now() }),
+          onPlace: (p) => setWhere(p),
+          onSpot: (id) => {
+            if (id === "jobs" || id === "exchange") setPanel(id);
+            if (document.pointerLockElement) document.exitPointerLock();
+          },
+          onJob: (t) => setJobText(t),
+          onCash: (amount, why) => {
+            const w = walletRef.current;
+            saveWallet({ ...w, cash: w.cash + amount });
+            setGain({ n: amount, key: Date.now() });
+            toast.success(`+$${amount} ${why}`);
+          },
+          onToast: (t) => toast(t),
+          onLift: (floors, current) => {
+            if (document.pointerLockElement) document.exitPointerLock();
+            setPanel({ lift: floors, current });
+          },
+          onBasket: (items) => setBasket(items),
+          onPay: (items) => {
+            if (document.pointerLockElement) document.exitPointerLock();
+            setPanel({ pay: items });
+          },
+        },
+        { world },
+      );
     } catch (e) {
       console.error(e);
       setError("Your browser couldn't start 3D graphics (WebGL). Try another browser or device.");
@@ -214,6 +371,10 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
     sceneRef.current = scene;
     scene.setTool(toolRef.current);
     scene.setLook(lookRef.current);
+    if (world) {
+      scene.setPerks(walletRef.current.perks);
+      scene.setMode("walk");
+    }
     const onLock = () => setLocked(document.pointerLockElement === canvas);
     document.addEventListener("pointerlockchange", onLock);
     // Expose the scene for automated checks and curious tinkerers.
@@ -222,8 +383,81 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
       document.removeEventListener("pointerlockchange", onLock);
       scene.dispose();
       sceneRef.current = null;
+      setGrid(CITY_GRID);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the scene is made once
   }, []);
+
+  // a play session on the server, so the Exchange can tell how long you've been playing
+  const [session, setSession] = useState<string | null>(null);
+  const [exchangeReady, setExchangeReady] = useState(true);
+  useEffect(() => {
+    if (!world || !uid) return;
+    let alive = true;
+    void db.rpc("world_session_start").then(({ data, error }) => {
+      if (!alive) return;
+      if (error) setExchangeReady(!missingSql(error));
+      else setSession(data as string);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [world, uid]);
+
+  // flight instruments
+  useEffect(() => {
+    if (mode !== "fly") return;
+    const id = window.setInterval(() => setFlight(sceneRef.current?.flightInfo ?? null), 150);
+    return () => window.clearInterval(id);
+  }, [mode]);
+
+  /** Pays for what's in your basket at the till. */
+  const pay = (items: ItemId[]) => {
+    const s = sceneRef.current;
+    const w = walletRef.current;
+    // you only need one jetpack (and one set of car keys)
+    const owned = (id: ItemId) => {
+      const e = ITEMS[id].effect;
+      return ("perk" in e && w.perks.includes(e.perk)) || ("car" in e && w.car);
+    };
+    const buying = items.filter(
+      (id, i) => !(isOneOff(id) && (owned(id) || items.indexOf(id) !== i)),
+    );
+    const total = basketTotal(buying);
+    const have = world ? w.cash : cityRef.current.money;
+    if (total > have) {
+      toast.error(
+        world
+          ? `That's $${total} and you have $${have}. Do a job at the Job Centre to earn more.`
+          : `That's ${total} coins and you have ${have}.`,
+      );
+      return;
+    }
+    const next = { ...w, perks: [...w.perks] };
+    for (const id of buying) {
+      const e = ITEMS[id].effect;
+      if ("perk" in e && !next.perks.includes(e.perk)) next.perks.push(e.perk);
+      if ("car" in e) next.car = true;
+      if ("boost" in e) s?.boost(e.boost);
+      if ("keepsake" in e) next.plush += 1;
+    }
+    if (world) {
+      next.cash -= total;
+      saveWallet(next);
+      s?.setPerks(next.perks);
+    } else {
+      cityRef.current.money -= total;
+      save();
+      bump();
+    }
+    s?.clearBasket();
+    setPanel(null);
+    const skipped = items.length - buying.length;
+    toast.success(
+      `Paid ${world ? `$${total}` : `${total} coins`}. Thanks for shopping!` +
+        (skipped ? ` (You already had ${skipped === 1 ? "one of those" : "some of those"}.)` : ""),
+    );
+  };
 
   const onTileRef = useRef(onTile);
   onTileRef.current = onTile;
@@ -289,6 +523,7 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       const s = sceneRef.current;
       if (!s) return;
+      if (world && (e.code === "KeyF" || e.code === "Escape")) return;
       if (e.code === "KeyF") {
         const next = s.mode === "build" ? "walk" : "build";
         s.setMode(next);
@@ -303,7 +538,7 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [world]);
 
   const pickTool = (t: Tool) => {
     setTool(t);
@@ -358,9 +593,22 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
           <ArrowLeft className="h-4 w-4" /> Back
         </button>
         <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-black/55 px-3 py-1.5 text-sm font-bold backdrop-blur">
-          <span className="font-display text-base font-extrabold text-sun">Horizon City</span>
-          <span className="relative flex items-center gap-1" title="Coins">
-            <Coins className="h-4 w-4 text-amber-300" /> {city.money.toLocaleString()}
+          <span className="font-display text-base font-extrabold text-sun">
+            {world ? "Horizon World" : "Horizon City"}
+          </span>
+          <span
+            className="relative flex items-center gap-1"
+            title={world ? "Horizon cash" : "Coins"}
+          >
+            {world ? (
+              <>
+                <Banknote className="h-4 w-4 text-emerald-300" /> ${wallet.cash.toLocaleString()}
+              </>
+            ) : (
+              <>
+                <Coins className="h-4 w-4 text-amber-300" /> {city.money.toLocaleString()}
+              </>
+            )}
             {gain && (
               <span
                 key={gain.key}
@@ -370,18 +618,22 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
               </span>
             )}
           </span>
-          <span className="flex items-center gap-1" title="People living here">
-            <Users className="h-4 w-4 text-sky-300" /> {stats.pop}
-          </span>
-          <span className="flex items-center gap-1" title="Jobs">
-            <Briefcase className="h-4 w-4 text-violet-300" /> {stats.jobs}
-          </span>
-          <span className="flex items-center gap-1" title="Happiness">
-            <Smile className="h-4 w-4 text-emerald-300" /> {stats.joy}%
-          </span>
-          <span className="text-xs font-semibold text-white/70">
-            +{stats.income} every {PAYDAY_SECONDS}s
-          </span>
+          {!world && (
+            <>
+              <span className="flex items-center gap-1" title="People living here">
+                <Users className="h-4 w-4 text-sky-300" /> {stats.pop}
+              </span>
+              <span className="flex items-center gap-1" title="Jobs">
+                <Briefcase className="h-4 w-4 text-violet-300" /> {stats.jobs}
+              </span>
+              <span className="flex items-center gap-1" title="Happiness">
+                <Smile className="h-4 w-4 text-emerald-300" /> {stats.joy}%
+              </span>
+              <span className="text-xs font-semibold text-white/70">
+                +{stats.income} every {PAYDAY_SECONDS}s
+              </span>
+            </>
+          )}
         </div>
         <div className="pointer-events-auto ml-auto flex items-center gap-1 rounded-full bg-black/55 p-1 backdrop-blur">
           {TIMES.map((t) => (
@@ -420,20 +672,30 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
             <Eye className="h-4 w-4" /> {thirdPerson ? "First person" : "Third person"}
           </button>
         )}
-        <button
-          onClick={() => switchMode(mode === "build" ? "walk" : "build")}
-          className="pointer-events-auto flex items-center gap-1 rounded-full bg-gradient-active px-4 py-1.5 text-sm font-bold shadow-lg"
-        >
-          {mode === "build" ? (
-            <>
-              <Footprints className="h-4 w-4" /> Walk around
-            </>
-          ) : (
-            <>
-              <Hammer className="h-4 w-4" /> Back to building
-            </>
-          )}
-        </button>
+        {world && wallet.car && mode === "walk" && (
+          <button
+            onClick={() => sceneRef.current?.callCar()}
+            className="pointer-events-auto flex items-center gap-1 rounded-full bg-black/55 px-3 py-1.5 text-sm font-bold backdrop-blur hover:bg-black/70"
+          >
+            <Car className="h-4 w-4" /> Call my car
+          </button>
+        )}
+        {!world && (
+          <button
+            onClick={() => switchMode(mode === "build" ? "walk" : "build")}
+            className="pointer-events-auto flex items-center gap-1 rounded-full bg-gradient-active px-4 py-1.5 text-sm font-bold shadow-lg"
+          >
+            {mode === "build" ? (
+              <>
+                <Footprints className="h-4 w-4" /> Walk around
+              </>
+            ) : (
+              <>
+                <Hammer className="h-4 w-4" /> Back to building
+              </>
+            )}
+          </button>
+        )}
       </div>
 
       {mode === "build" && stats.unconnected > 0 && (
@@ -449,19 +711,41 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
           {where === "Roof" ? "On the roof" : `Inside: ${where}`}
         </p>
       )}
-      {mode === "walk" && !touch && !locked && !dressing && (
+      {jobText && (
+        <div className="pointer-events-auto relative mx-auto mt-1 flex items-center gap-2 rounded-full bg-sky-600/85 px-4 py-1 text-sm font-bold backdrop-blur">
+          <Briefcase className="h-4 w-4" /> {jobText}
+          <button
+            onClick={() => sceneRef.current?.cancelJob()}
+            className="rounded-full bg-black/30 px-2 text-xs hover:bg-black/50"
+          >
+            Quit job
+          </button>
+        </div>
+      )}
+      {basket.length > 0 && (
+        <p className="pointer-events-none relative mx-auto mt-1 flex items-center gap-2 rounded-full bg-emerald-600/85 px-4 py-1 text-sm font-bold">
+          <ShoppingBasket className="h-4 w-4" /> {basket.length} item
+          {basket.length === 1 ? "" : "s"} · {world ? "$" : ""}
+          {basketTotal(basket)}
+          {world ? "" : " coins"} · take {basket.length === 1 ? "it" : "them"} to the till
+        </p>
+      )}
+      {mode === "walk" && !touch && !locked && !dressing && !panel && (
         <div className="pointer-events-none absolute inset-x-0 top-1/3 mx-auto w-fit rounded-2xl bg-black/60 px-5 py-3 text-center text-sm backdrop-blur">
           <p className="font-bold">Click to look around</p>
           <p className="text-white/75">
-            WASD to walk · Shift to run · Space to jump · E to use doors, cars and rides · V to
-            switch view · Esc then F to build again
+            {world
+              ? "WASD to walk · Shift to run · Space to jump · E to use doors, cars, planes and shops · V to switch view"
+              : "WASD to walk · Shift to run · Space to jump · E to use doors, cars and rides · V to switch view · Esc then F to build again"}
           </p>
         </div>
       )}
       {mode === "walk" && !touch && locked && (
         <div className="pointer-events-none absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80" />
       )}
-      {mode === "walk" && touch && !dressing && <TouchControls scene={sceneRef} />}
+      {mode === "walk" && touch && !dressing && !panel && (
+        <TouchControls scene={sceneRef} jetpack={wallet.perks.includes("jetpack")} />
+      )}
       {dressing && (
         <AvatarEditor look={look} onChange={changeLook} onClose={() => openDressing(false)} />
       )}
@@ -487,10 +771,146 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
           </button>
         </div>
       )}
-      {mode === "drive" && touch && <TouchControls scene={sceneRef} driving />}
+      {(mode === "drive" || mode === "fly") && touch && (
+        <TouchControls scene={sceneRef} driving flying={mode === "fly"} />
+      )}
+
+      {/* flying dashboard */}
+      {mode === "fly" && (
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-x-0 flex flex-col items-center gap-2",
+            touch ? "top-24" : "bottom-6",
+          )}
+        >
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-black/60 p-1.5 backdrop-blur">
+            <span className="px-2 text-center font-display text-xl font-extrabold tabular-nums">
+              {flight?.kmh ?? 0}
+              <span className="ml-1 text-xs font-bold text-white/70">km/h</span>
+            </span>
+            <span className="px-2 text-center font-display text-xl font-extrabold tabular-nums">
+              {flight?.alt ?? 0}
+              <span className="ml-1 text-xs font-bold text-white/70">m up</span>
+            </span>
+            <DriveBtn
+              label="Slower"
+              keyHint={touch ? undefined : "S"}
+              icon={Minus}
+              onClick={() => sceneRef.current?.setThrottle(-0.25)}
+            />
+            <span className="w-12 text-center text-xs font-bold">
+              {Math.round((flight?.throttle ?? 0) * 100)}%
+            </span>
+            <DriveBtn
+              label="Faster"
+              keyHint={touch ? undefined : "W"}
+              icon={Plus}
+              onClick={() => sceneRef.current?.setThrottle(0.25)}
+            />
+            <DriveBtn
+              label="Get out"
+              keyHint={touch ? undefined : "E"}
+              icon={LogOut}
+              onClick={() => sceneRef.current?.doAction()}
+            />
+          </div>
+          {!touch && (
+            <p className="rounded-full bg-black/50 px-3 py-1 text-[11px] text-white/75">
+              W/S for power · A/D to turn · Up/Down arrows to climb and dive · land and stop to get
+              out
+            </p>
+          )}
+        </div>
+      )}
+
+      {panel === "jobs" && (
+        <Panel title="Job Centre" onClose={() => setPanel(null)}>
+          <p className="text-sm text-white/70">Pick a job to earn Horizon cash.</p>
+          {JOBS.map((j) => (
+            <button
+              key={j.id}
+              onClick={() => {
+                sceneRef.current?.startJob(j.id);
+                setPanel(null);
+              }}
+              className="flex w-full items-start gap-3 rounded-2xl bg-white/10 p-3 text-left hover:bg-white/20"
+            >
+              <j.icon className="mt-0.5 h-6 w-6 shrink-0 text-sun" />
+              <span>
+                <b>{j.name}</b> <span className="text-emerald-300">{j.pay}</span>
+                <span className="block text-xs text-white/70">{j.blurb}</span>
+              </span>
+            </button>
+          ))}
+        </Panel>
+      )}
+      {panel === "exchange" && (
+        <ExchangePanel
+          cash={wallet.cash}
+          ready={exchangeReady}
+          session={session}
+          signedIn={!!uid}
+          onClose={() => setPanel(null)}
+          onSpent={(used) =>
+            saveWallet({ ...walletRef.current, cash: walletRef.current.cash - used })
+          }
+        />
+      )}
+      {panel && typeof panel === "object" && "lift" in panel && (
+        <Panel title="Lift" onClose={() => setPanel(null)}>
+          <p className="text-sm text-white/70">Which floor?</p>
+          <div className="grid grid-cols-4 gap-1.5">
+            {Array.from({ length: panel.lift + 2 }, (_, n) => (
+              <button
+                key={n}
+                onClick={() => {
+                  sceneRef.current?.goFloor(n);
+                  setPanel(null);
+                }}
+                disabled={n === panel.current}
+                className={cn(
+                  "rounded-xl py-2 text-sm font-bold",
+                  n === panel.current ? "bg-sun/40" : "bg-white/10 hover:bg-white/25",
+                  (n === 0 || n === panel.lift + 1) && "col-span-2",
+                )}
+              >
+                {n === 0 ? "Lobby" : n === panel.lift + 1 ? "Roof" : n}
+              </button>
+            ))}
+          </div>
+        </Panel>
+      )}
+      {panel && typeof panel === "object" && "pay" in panel && (
+        <Panel title="Till" onClose={() => setPanel(null)}>
+          <ul className="space-y-1 text-sm">
+            {panel.pay.map((id, i) => (
+              <li key={i} className="flex justify-between gap-4">
+                <span>
+                  {ITEMS[id].name}
+                  <span className="block text-xs text-white/60">{ITEMS[id].blurb}</span>
+                </span>
+                <b>{world ? `$${ITEMS[id].price}` : `${ITEMS[id].price} coins`}</b>
+              </li>
+            ))}
+          </ul>
+          <p className="flex justify-between border-t border-white/15 pt-2 font-bold">
+            <span>Total</span>
+            <span>{world ? `$${basketTotal(panel.pay)}` : `${basketTotal(panel.pay)} coins`}</span>
+          </p>
+          <p className="text-xs text-white/60">
+            You have {world ? `$${wallet.cash}` : `${city.money} coins`}.
+          </p>
+          <button
+            onClick={() => pay(panel.pay)}
+            className="w-full rounded-full bg-gradient-active py-2 font-bold"
+          >
+            Pay
+          </button>
+        </Panel>
+      )}
 
       {/* what you can do here: get in a car, go through a door, take the lift, ride, chat */}
-      {mode === "walk" && action && !dressing && (
+      {mode === "walk" && action && !dressing && !panel && (
         <div className="absolute inset-x-0 bottom-48 flex justify-center md:bottom-24">
           <button
             onClick={() => sceneRef.current?.doAction()}
@@ -594,7 +1014,7 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
             ))}
           </div>
           <div className="pointer-events-auto flex max-w-full items-stretch gap-1 overflow-x-auto rounded-2xl bg-black/60 p-1.5 backdrop-blur">
-            {PIECES.filter((p) => p.group === group).map((p) => (
+            {PIECES.filter((p) => p.group === group && !p.worldOnly).map((p) => (
               <button
                 key={p.kind}
                 onClick={() => pickTool(p.kind)}
@@ -683,6 +1103,107 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
   );
 }
 
+function Panel({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/40 p-4">
+      <div className="max-h-[85dvh] w-full max-w-sm space-y-3 overflow-y-auto rounded-3xl border border-white/15 bg-zinc-900/95 p-5">
+        <div className="flex items-center justify-between">
+          <p className="font-display text-xl font-extrabold">{title}</p>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-full p-1 hover:bg-white/10"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Swap Horizon cash for Glomes. The server decides how many you can have (playtime and a daily cap). */
+function ExchangePanel({
+  cash,
+  ready,
+  session,
+  signedIn,
+  onClose,
+  onSpent,
+}: {
+  cash: number;
+  ready: boolean;
+  session: string | null;
+  signedIn: boolean;
+  onClose: () => void;
+  onSpent: (cash: number) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [today, setToday] = useState<{ earned_today: number; day_cap: number } | null>(null);
+  useEffect(() => {
+    if (!ready || !signedIn) return;
+    void db.rpc("my_world_exchange_stats").then(({ data }) => {
+      if (data) setToday(data as { earned_today: number; day_cap: number });
+    });
+  }, [ready, signedIn]);
+  const amount = Math.floor(cash / 100) * 100;
+  const go = async () => {
+    if (!session || amount < 100) return;
+    setBusy(true);
+    const { data, error } = await db.rpc("world_exchange", { _session: session, _cash: amount });
+    setBusy(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    const r = data as { glomes: number; cash_used: number; earned_today: number; day_cap: number };
+    setToday({ earned_today: r.earned_today, day_cap: r.day_cap });
+    if (r.glomes > 0) {
+      onSpent(r.cash_used);
+      toast.success(`You got ${r.glomes} Glome${r.glomes === 1 ? "" : "s"} for $${r.cash_used}!`);
+    } else if (r.earned_today >= r.day_cap) {
+      toast("You've had all your Exchange Glomes for today. Come back tomorrow!");
+    } else {
+      toast("Play a little longer first: you can swap 2 Glomes for each minute you play.");
+    }
+  };
+  return (
+    <Panel title="Glome Exchange" onClose={onClose}>
+      <p className="flex items-center gap-2 text-sm">
+        <Sparkles className="h-4 w-4 text-sun" /> $100 Horizon cash = 1 Glome
+      </p>
+      <p className="text-xs text-white/60">
+        Up to 2 Glomes for each minute you play, and up to {today?.day_cap ?? 60} a day.
+        {today && ` You've swapped ${today.earned_today} today.`}
+      </p>
+      {!signedIn ? (
+        <p className="rounded-2xl bg-white/10 p-3 text-sm">Sign in to swap cash for Glomes.</p>
+      ) : !ready ? (
+        <p className="rounded-2xl bg-white/10 p-3 text-sm">
+          The Exchange is almost ready. It opens once horizon_world_exchange.sql has been run.
+        </p>
+      ) : (
+        <button
+          onClick={go}
+          disabled={busy || amount < 100 || !session}
+          className="w-full rounded-full bg-gradient-active py-2 font-bold disabled:opacity-50"
+        >
+          {amount < 100 ? "You need at least $100" : busy ? "Swapping…" : `Swap $${amount}`}
+        </button>
+      )}
+    </Panel>
+  );
+}
+
 function IconBtn({
   label,
   onClick,
@@ -735,9 +1256,13 @@ function DriveBtn({
 function TouchControls({
   scene,
   driving = false,
+  flying = false,
+  jetpack = false,
 }: {
   scene: React.RefObject<CityScene | null>;
   driving?: boolean;
+  flying?: boolean;
+  jetpack?: boolean;
 }) {
   const baseRef = useRef<HTMLDivElement>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
@@ -786,17 +1311,28 @@ function TouchControls({
       </div>
       {!driving && (
         <button
-          onPointerDown={() => scene.current?.jump()}
+          onPointerDown={() => {
+            scene.current?.jump();
+            if (scene.current && jetpack) scene.current.jetHeld = true;
+          }}
+          onPointerUp={() => {
+            if (scene.current) scene.current.jetHeld = false;
+          }}
+          onPointerCancel={() => {
+            if (scene.current) scene.current.jetHeld = false;
+          }}
           className="absolute bottom-10 right-8 flex h-20 w-20 touch-none items-center justify-center rounded-full border-2 border-white/30 bg-black/40 backdrop-blur"
-          aria-label="Jump"
+          aria-label={jetpack ? "Jump (hold to fly)" : "Jump"}
         >
           <ChevronsUp className="h-8 w-8" />
         </button>
       )}
       <p className="pointer-events-none absolute inset-x-0 bottom-44 text-center text-xs text-white/70">
-        {driving
-          ? "Stick up to drive, down to brake and reverse, left and right to steer"
-          : "Drag the screen to look around · push the stick all the way to run"}
+        {flying
+          ? "Stick left and right to turn, up and down to dive and climb"
+          : driving
+            ? "Stick up to drive, down to brake and reverse, left and right to steer"
+            : "Drag the screen to look around · push the stick all the way to run"}
       </p>
     </>
   );

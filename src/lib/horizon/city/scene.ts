@@ -21,11 +21,40 @@ import {
   type Tile,
 } from "./city";
 import { DEFAULT_LOOK, makeAvatar, walkPose, type Look as AvatarLook } from "./avatar";
-import { ROOM_FOR, ROOM_NAMES, buildRooms, disposeRooms, type Room } from "./interiors";
+import {
+  FLOOR_FOR,
+  ROOM_FOR,
+  ROOM_NAMES,
+  buildRooms,
+  disposeRooms,
+  hitsFurniture,
+  restock,
+  type Product,
+  type Room,
+  type RoomPerson,
+} from "./interiors";
+import { ITEMS, basketTotal, type ItemId } from "./shop";
 import { Crowd, type Npc } from "./npcs";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import {
+  animateFire,
+  makeAirport,
+  makeDog,
+  makeFire,
+  makeJetpack,
+  makeMarker,
+  makePlane,
+  makeRing,
+  makeSkateboard,
+  makeSportsCar,
+  makeSuitcase,
+  mat as propMat,
+} from "./world-props";
 
-export type Mode = "build" | "walk" | "drive" | "ride";
-export type VehicleKind = "car" | "fire" | "police";
+export type Mode = "build" | "walk" | "drive" | "ride" | "fly";
+export type VehicleKind = "car" | "fire" | "police" | "sports";
+export type JobKind = "delivery" | "fire" | "pilot" | "baggage";
+export type Perk = "jetpack" | "skateboard" | "dog" | "suitcase";
 export type TimeOfDay = "day" | "sunset" | "night";
 
 /** What the build cursor is doing: building a piece, or bulldozing. */
@@ -42,17 +71,82 @@ export interface SceneEvents {
   onTalk?: (name: string, line: string) => void;
   /** You went into or out of a building, or up on a roof. */
   onPlace?: (where: string | null) => void;
+  /** You used something in a room: a shop counter ("shop:pets"), the job board, the exchange. */
+  onSpot?: (id: string) => void;
+  /** Job progress line for the screen, or null when there's no job. */
+  onJob?: (text: string | null) => void;
+  /** You earned Horizon cash. */
+  onCash?: (amount: number, why: string) => void;
+  /** A short message to show. */
+  onToast?: (text: string) => void;
+  /** You pressed the lift button: pick a floor (0 = lobby, floors + 1 = roof). */
+  onLift?: (floors: number, current: number) => void;
+  /** What you're carrying round the shop changed. */
+  onBasket?: (items: ItemId[]) => void;
+  /** You're at the till with these: take payment, then call clearBasket(). */
+  onPay?: (items: ItemId[]) => void;
 }
 
-export type ActionId = "car" | "door" | "exit" | "liftUp" | "liftDown" | "ferris" | "talk";
+export interface SceneOptions {
+  /** The ready-made Horizon World: airport, planes, jobs. */
+  world?: boolean;
+}
+
+interface Job {
+  kind: JobKind;
+  done: number;
+  total: number;
+  targets: THREE.Vector3[];
+  marker: THREE.Object3D;
+  /** Pilot rings, fire effect, the suitcase you're carrying... */
+  extras: THREE.Object3D[];
+  carrying?: boolean;
+  /** Seconds spent spraying the fire. */
+  hose?: number;
+  last?: string;
+}
+
+interface Flight {
+  mesh: THREE.Group;
+  speed: number;
+  pitch: number;
+  roll: number;
+  yaw: number;
+  throttle: number;
+  home: { x: number; z: number; yaw: number };
+}
+
+export type ActionId =
+  | "car"
+  | "door"
+  | "exit"
+  | "lift"
+  | "pickup"
+  | "till"
+  | "ferris"
+  | "talk"
+  | "spot"
+  | "plane"
+  | "terminal"
+  | "luggage";
 export interface Action {
   id: ActionId;
   label: string;
+  spot?: string;
 }
 
 type Place =
   | { type: "street" }
-  | { type: "room"; room: Room; tile: number; door: THREE.Vector3; out: number }
+  | {
+      type: "room";
+      room: Room;
+      tile: number;
+      door: THREE.Vector3;
+      out: number;
+      /** 0 for the ground floor; upstairs, `lobby` is the building's ground floor room. */
+      floor?: number;
+      lobby?: Room;
+    }
   | {
       type: "roof";
       room: Room;
@@ -63,7 +157,8 @@ type Place =
       half: number;
     };
 
-const HALF = (GRID * TILE) / 2;
+/** Half the map's width in metres (the map size can change, see setGrid). */
+const half = () => (GRID * TILE) / 2;
 const EYE = 1.7;
 const WALK_SPEED = 7;
 const RUN_SPEED = 14;
@@ -71,12 +166,12 @@ const PLAYER_R = 0.4;
 
 /** World position of the middle of a tile. */
 export const tileCenter = (x: number, y: number) =>
-  new THREE.Vector3(x * TILE - HALF + TILE / 2, 0, y * TILE - HALF + TILE / 2);
+  new THREE.Vector3(x * TILE - half() + TILE / 2, 0, y * TILE - half() + TILE / 2);
 
 /** Tile under a world position. */
 export const worldToTile = (wx: number, wz: number) => ({
-  x: Math.floor((wx + HALF) / TILE),
-  y: Math.floor((wz + HALF) / TILE),
+  x: Math.floor((wx + half()) / TILE),
+  y: Math.floor((wz + half()) / TILE),
 });
 
 /** Tiny seeded random numbers, so each building always looks the same. */
@@ -303,6 +398,10 @@ export class CityScene {
   private rooms: Room[] = [];
   private crowd: Crowd;
   private talkingTo: Npc | null = null;
+  /** Things picked up in a shop, not paid for yet. */
+  private basket: Product[] = [];
+  /** How far through their lines each indoor person is. */
+  private chatter = new Map<RoomPerson, number>();
   private me: THREE.Group;
   private look: AvatarLook = DEFAULT_LOOK;
   /** See yourself from behind (true) or look through your own eyes. */
@@ -312,6 +411,24 @@ export class CityScene {
   private walkPhase = 0;
   private facing = 0;
   private ride: { cabin: THREE.Object3D; back: THREE.Vector3 } | null = null;
+  // ----- Horizon World -----
+  readonly world: boolean;
+  /** Tallest point of each tile's building, for planes and jetpacks. */
+  private heights = new Map<number, number>();
+  /** Solid things off the grid (the airport terminal), as boxes on the ground. */
+  private extraSolids: { x: number; z: number; hw: number; hd: number }[] = [];
+  private airport: ReturnType<typeof makeAirport> | null = null;
+  private planes: { mesh: THREE.Group; home: { x: number; z: number; yaw: number } }[] = [];
+  private flight: Flight | null = null;
+  private job: Job | null = null;
+  private jobTick = 0;
+  private perks = new Set<Perk>();
+  private pet: THREE.Group | null = null;
+  private bag: THREE.Group | null = null;
+  private board: THREE.Group | null = null;
+  private pack: THREE.Group | null = null;
+  private boostUntil = 0;
+  private flyingPack = false;
   /** First-person view from the driver's seat instead of the chase camera. */
   driverView = false;
   siren = false;
@@ -392,7 +509,8 @@ export class CityScene {
   private pinch = 0;
   private lastPainted = -1;
 
-  constructor(canvas: HTMLCanvasElement, city: City, events: SceneEvents) {
+  constructor(canvas: HTMLCanvasElement, city: City, events: SceneEvents, opts: SceneOptions = {}) {
+    this.world = !!opts.world;
     this.canvas = canvas;
     this.city = city;
     this.events = events;
@@ -438,8 +556,8 @@ export class CityScene {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
-    sc.left = sc.bottom = -HALF - 20;
-    sc.right = sc.top = HALF + 20;
+    sc.left = sc.bottom = -half() - 20;
+    sc.right = sc.top = half() + 20;
     sc.near = 10;
     sc.far = 900;
     this.sun.shadow.bias = -0.0005;
@@ -475,6 +593,7 @@ export class CityScene {
 
     this.setTime("sunset");
     this.rebuildAll();
+    if (this.world) this.setupWorld();
     this.bindInput();
     this.resizeObs = new ResizeObserver(() => this.resize());
     this.resizeObs.observe(canvas);
@@ -612,7 +731,7 @@ export class CityScene {
     // a few trees scattered outside the city
     for (let i = 0; i < 80; i++) {
       const a = r() * Math.PI * 2;
-      const d = HALF + 20 + r() * 220;
+      const d = half() + 20 + r() * 220;
       const tree = this.makeTree(r, 0.8 + r() * 0.8);
       tree.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
       this.scene.add(tree);
@@ -731,6 +850,7 @@ export class CityScene {
     });
     this.cityGroup.add(obj);
     this.tileObjects.set(i, obj);
+    this.heights.set(i, new THREE.Box3().setFromObject(obj).max.y);
   }
 
   private makePiece(tile: Tile, x: number, y: number): THREE.Group {
@@ -1134,6 +1254,81 @@ export class CityScene {
         }
         break;
       }
+      case "mall": {
+        pad(this.mats["pavement"]!);
+        const h = 13;
+        const body = this.building(9.4, h, 8.4, this.wallMat("glass", "#9ab8d8"), 4.3);
+        body.position.set(0, 0.15 + h / 2, -0.4);
+        front.add(body);
+        const band = shared(new THREE.Mesh(BOX, this.plainMat("#f4efe6")));
+        band.scale.set(9.6, 1.4, 8.6);
+        band.position.set(0, 0.15 + h + 0.2, -0.4);
+        front.add(band);
+        const sign = shared(new THREE.Mesh(BOX, this.glowMat("#ff8a4c")));
+        sign.scale.set(7, 1.2, 0.3);
+        sign.position.set(0, 0.15 + h - 1.2, 3.9);
+        sign.userData["noShadow"] = true;
+        front.add(sign);
+        const canopy = shared(new THREE.Mesh(BOX, this.plainMat("#ff8a4c")));
+        canopy.scale.set(5, 0.25, 2.2);
+        canopy.position.set(0, 0.15 + 3.4, 4.6);
+        front.add(canopy);
+        const doorM = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+        doorM.scale.set(3.4, 3, 0.1);
+        doorM.position.set(0, 0.15 + 1.5, 3.82);
+        front.add(doorM);
+        g.userData["roof"] = { top: 0.15 + h + 0.9, half: 4.3, offset: -0.4 };
+        break;
+      }
+      case "exchange": {
+        pad(this.mats["plaza"]!, 0.3);
+        const stone = this.plainMat("#e9e1d3");
+        const body = shared(new THREE.Mesh(BOX, stone));
+        body.scale.set(8.6, 7, 6);
+        body.position.set(0, 0.3 + 3.5, -1.5);
+        front.add(body);
+        for (let i = 0; i < 5; i++) {
+          const col = shared(new THREE.Mesh(CYL, stone));
+          col.scale.set(0.4, 6, 0.4);
+          col.position.set(-3.6 + i * 1.8, 0.3 + 3, 2.6);
+          front.add(col);
+        }
+        const roofM = shared(new THREE.Mesh(PYRAMID, stone));
+        roofM.scale.set(9.5, 2.2, 7.8);
+        roofM.rotation.y = Math.PI / 4;
+        roofM.position.set(0, 0.3 + 8.1, 0);
+        front.add(roofM);
+        const top = shared(new THREE.Mesh(BOX, stone));
+        top.scale.set(9, 0.6, 7.6);
+        top.position.set(0, 0.3 + 6.6, -0.2);
+        front.add(top);
+        const orb = shared(new THREE.Mesh(SPHERE, this.glowMat("#ffc24a")));
+        orb.scale.setScalar(1.2);
+        orb.position.set(0, 0.3 + 10.6, 0);
+        orb.userData["noShadow"] = true;
+        front.add(orb);
+        break;
+      }
+      case "jobs": {
+        pad(this.mats["pavement"]!);
+        const body = this.building(8.4, 7, 7, this.wallMat("house", "#f2b870"), 3.5);
+        body.position.set(0, 0.15 + 3.5, -0.6);
+        front.add(body);
+        const sign = shared(new THREE.Mesh(BOX, this.glowMat("#3a9aff")));
+        sign.scale.set(5.5, 1, 0.3);
+        sign.position.set(0, 0.15 + 5.6, 2.95);
+        sign.userData["noShadow"] = true;
+        front.add(sign);
+        const case1 = shared(new THREE.Mesh(BOX, this.plainMat("#6a3a1a")));
+        case1.scale.set(2, 1.4, 0.6);
+        case1.position.set(0, 0.15 + 8, -0.6);
+        front.add(case1);
+        const doorM = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
+        doorM.scale.set(2, 2.6, 0.1);
+        doorM.position.set(0, 0.15 + 1.3, 2.92);
+        front.add(doorM);
+        break;
+      }
       case "spire": {
         pad(this.mats["plaza"]!, 0.25);
         const stone = this.plainMat("#4a3d6e");
@@ -1314,7 +1509,7 @@ export class CityScene {
 
   /** Where NPCs may walk: pavements, parks and grass, never the middle of a road or inside things. */
   private npcWalkable(wx: number, wz: number) {
-    if (Math.abs(wx) > HALF + 25 || Math.abs(wz) > HALF + 25) return false;
+    if (Math.abs(wx) > half() + 25 || Math.abs(wz) > half() + 25) return false;
     if (this.solidAt(wx, wz)) return false;
     const t = worldToTile(wx, wz);
     const tile = tileAt(this.city, t.x, t.y);
@@ -1372,6 +1567,7 @@ export class CityScene {
     const car = new THREE.Group();
     car.userData["vkind"] = kind;
     if (kind === "fire") return this.makeFireTruck(car);
+    if (kind === "sports") return makeSportsCar();
     const colors = [
       "#d94848",
       "#f0f0f0",
@@ -1555,6 +1751,7 @@ export class CityScene {
     this.keys.clear();
     this.stick = { x: 0, y: 0 };
     if (mode !== "drive" && this.drive) this.leaveCar(mode === "walk");
+    if (mode !== "fly" && this.flight) this.leavePlane(mode === "walk");
     if (mode !== "ride" && this.ride) {
       if (mode === "walk") {
         this.pos.copy(this.ride.back);
@@ -1641,6 +1838,8 @@ export class CityScene {
     this.me.visible = old.visible;
     this.scene.remove(old);
     this.scene.add(this.me);
+    this.attachPerks();
+    if (this.bagInHand) this.me.add(this.bagInHand);
   }
 
   setThirdPerson(on: boolean) {
@@ -1693,24 +1892,56 @@ export class CityScene {
   private findAction(): Action | null {
     const pl = this.place;
     if (pl.type === "room") {
-      if (Math.hypot(this.pos.x - pl.room.exit.x, this.pos.z - pl.room.exit.z) < 1.8)
-        return { id: "exit", label: "Go outside" };
-      const roof = this.roofOf(pl.tile);
-      if (
-        roof &&
-        pl.room.lift &&
-        Math.hypot(this.pos.x - pl.room.lift.x, this.pos.z - pl.room.lift.z) < 2
-      )
-        return { id: "liftUp", label: "Take the lift to the roof" };
+      const near = (p: { x: number; z: number }, r: number) =>
+        Math.hypot(this.pos.x - p.x, this.pos.z - p.z) < r;
+      const exit = pl.room.exit;
+      if (exit && near(exit, 1.8)) {
+        return {
+          id: "exit",
+          label: this.basket.length ? "Go outside (puts your things back)" : "Go outside",
+        };
+      }
+      if (this.liftHere() && pl.room.lift && near(pl.room.lift, 2))
+        return { id: "lift", label: "Take the lift" };
+      if (pl.room.till && this.basket.length && near(pl.room.till, 1.8))
+        return {
+          id: "till",
+          label: `Pay at the till (${this.price(basketTotal(this.basket.map((b) => b.item)))})`,
+        };
+      const best = this.productHere();
+      if (best) {
+        const it = ITEMS[best.item];
+        return {
+          id: "pickup",
+          label: `Pick up ${it.name.toLowerCase()} (${this.price(it.price)})`,
+        };
+      }
+      for (const sp of pl.room.spots)
+        if (near(sp.pos, 2)) return { id: "spot", label: sp.label, spot: sp.id };
+      const who = this.roomPerson();
+      if (who) return { id: "talk", label: `Talk to ${who.name}` };
       return null;
     }
-    if (pl.type === "roof") return { id: "liftDown", label: "Take the lift down" };
+    if (pl.type === "roof") return { id: "lift", label: "Take the lift" };
+    if (this.world) {
+      const plane = this.nearPlane();
+      if (plane) return { id: "plane", label: "Fly the plane" };
+      const a = this.airport;
+      if (a && Math.hypot(this.pos.x - a.layout.door.x, this.pos.z - (a.layout.door.z - 1.5)) < 4)
+        return { id: "terminal", label: "Go into the airport" };
+      const j = this.job;
+      if (j?.kind === "baggage" && a) {
+        const t = j.carrying ? j.targets[1]! : j.targets[0]!;
+        if (Math.hypot(this.pos.x - t.x, this.pos.z - t.z) < 3)
+          return { id: "luggage", label: j.carrying ? "Load the suitcase" : "Pick up a suitcase" };
+      }
+    }
     const car = this.closestCar();
     if (car) {
       const k = (car.car.mesh.userData["vkind"] as VehicleKind | undefined) ?? "car";
       return {
         id: "car",
-        label: `Get in the ${k === "fire" ? "fire truck" : k === "police" ? "police car" : "car"}`,
+        label: `Get in the ${k === "fire" ? "fire truck" : k === "police" ? "police car" : k === "sports" ? "sports car" : "car"}`,
       };
     }
     const door = this.doorHere();
@@ -1726,6 +1957,12 @@ export class CityScene {
 
   /** Does what the current action says (E key or the on-screen button). */
   doAction() {
+    if (this.mode === "fly") {
+      const f = this.flight;
+      if (f && f.mesh.position.y < 0.5 && f.speed < 4) this.setMode("walk");
+      else this.events.onToast?.("Land and slow right down before you get out.");
+      return;
+    }
     if (this.mode === "drive" || this.mode === "ride") {
       this.setMode("walk");
       return;
@@ -1738,10 +1975,46 @@ export class CityScene {
       case "car":
         this.enterCar();
         break;
+      case "spot":
+        if (a.spot === "apron" && this.airport) {
+          // out through the back of the terminal to the planes
+          const t = this.airport.layout.terminal;
+          this.place = { type: "street" };
+          this.pos.set(this.airport.layout.door.x + 20, 0, t.z + t.d / 2 + 3);
+          this.lookYaw = Math.PI;
+          this.events.onPlace?.(null);
+        } else if (a.spot) this.events.onSpot?.(a.spot);
+        break;
+      case "terminal": {
+        const ap = this.airport;
+        const room = this.rooms.find((rm) => rm.kind === "airport");
+        if (!ap || !room) return;
+        const door = new THREE.Vector3(ap.layout.door.x, 0, ap.layout.door.z - 2.5);
+        this.place = { type: "room", room, tile: -1, door, out: 0 };
+        this.pos.copy(room.spawn);
+        this.lookYaw = 0;
+        this.events.onPlace?.("Airport");
+        break;
+      }
+      case "plane":
+        this.enterPlane();
+        break;
+      case "luggage":
+        this.luggageStep();
+        break;
       case "door": {
         const d = this.doorHere();
         if (!d) return;
-        this.place = { type: "room", room: d.room, tile: d.tile, door: d.door, out: d.out };
+        this.place = {
+          type: "room",
+          room: d.room,
+          tile: d.tile,
+          door: d.door,
+          out: d.out,
+          floor: 0,
+        };
+        restock(d.room);
+        d.room.setFloor?.(0);
         this.pos.copy(d.room.spawn);
         this.vy = 0;
         this.lookYaw = 0;
@@ -1751,36 +2024,30 @@ export class CityScene {
         break;
       }
       case "exit":
-        if (pl.type !== "room") return;
+        if (pl.type !== "room" || !pl.room.exit) return;
+        this.dropBasket();
         this.pos.copy(pl.door);
         this.lookYaw = pl.out;
         this.place = { type: "street" };
         this.events.onPlace?.(null);
         break;
-      case "liftUp": {
-        if (pl.type !== "room") return;
-        const roof = this.roofOf(pl.tile);
-        if (!roof) return;
-        const tx = pl.tile % GRID;
-        const ty = Math.floor(pl.tile / GRID);
-        const c = tileCenter(tx, ty);
-        const t = tileAt(this.city, tx, ty)!;
-        const [fx, fz] = DIRS[t.rot]!;
-        const off = roof.offset ?? 0;
-        this.place = { ...pl, type: "roof", top: roof.top, half: roof.half - 0.5 };
-        this.pos.set(c.x + fx * off, 0, c.z + fz * off);
-        this.vy = 0;
-        this.beep(880, 0.15, "sine", 0.05);
-        this.events.onPlace?.("Roof");
+      case "lift": {
+        const floors = this.floorsHere();
+        const cur = pl.type === "roof" ? floors + 1 : pl.type === "room" ? (pl.floor ?? 0) : 0;
+        this.events.onLift?.(floors, cur);
         break;
       }
-      case "liftDown":
-        if (pl.type !== "roof") return;
-        this.place = { type: "room", room: pl.room, tile: pl.tile, door: pl.door, out: pl.out };
-        this.pos.copy(pl.room.lift ?? pl.room.spawn);
-        this.vy = 0;
-        this.beep(660, 0.15, "sine", 0.05);
-        this.events.onPlace?.(ROOM_NAMES[pl.room.kind]);
+      case "pickup": {
+        const best = this.productHere();
+        if (!best) return;
+        best.mesh.visible = false;
+        this.basket.push(best);
+        this.beep(990, 0.08, "triangle", 0.04);
+        this.events.onBasket?.(this.basket.map((b) => b.item));
+        break;
+      }
+      case "till":
+        if (this.basket.length) this.events.onPay?.(this.basket.map((b) => b.item));
         break;
       case "ferris": {
         const w = this.nearWheel();
@@ -1806,6 +2073,13 @@ export class CityScene {
         break;
       }
       case "talk": {
+        const who = pl.type === "room" ? this.roomPerson() : null;
+        if (who) {
+          const n = this.chatter.get(who) ?? 0;
+          this.chatter.set(who, n + 1);
+          this.events.onTalk?.(who.name, who.lines[n % who.lines.length]!);
+          return;
+        }
         const npc = this.crowd.closest(this.pos, 2.6);
         if (!npc) return;
         this.endTalk();
@@ -1822,11 +2096,642 @@ export class CityScene {
     this.talkingTo = null;
   }
 
+  /** Prices are Horizon cash in Horizon World and coins in your own city. */
+  private price(n: number) {
+    return this.world ? `$${n}` : `${n} coins`;
+  }
+
+  /** The closest thing on a shelf within reach. */
+  private productHere(): Product | null {
+    const pl = this.place;
+    if (pl.type !== "room") return null;
+    let best: Product | null = null;
+    let bestD = 1.5;
+    for (const p of pl.room.products) {
+      if (!p.mesh.visible) continue;
+      const d = Math.hypot(this.pos.x - p.pos.x, this.pos.z - p.pos.z);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  private roomPerson(): RoomPerson | null {
+    const pl = this.place;
+    if (pl.type !== "room") return null;
+    let best: RoomPerson | null = null;
+    let bestD = 2.2;
+    for (const p of pl.room.people) {
+      const d = Math.hypot(this.pos.x - p.pos.x, this.pos.z - p.pos.z);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  /** The tall building you're in (its lobby room and roof), if it has a lift. */
+  private liftHere() {
+    const pl = this.place;
+    if (pl.type === "street") return null;
+    const lobby = pl.type === "room" ? (pl.lobby ?? pl.room) : pl.room;
+    const roof = this.roofOf(pl.tile);
+    if (!roof || !lobby.lift) return null;
+    return { lobby, roof };
+  }
+
+  /** Floors above the lobby in the building you're in. */
+  floorsHere() {
+    const pl = this.place;
+    if (pl.type === "street") return 0;
+    const roof = this.roofOf(pl.tile);
+    return roof ? Math.max(1, Math.floor((roof.top - 1) / 3.4)) : 0;
+  }
+
+  /** Rides the lift: 0 is the lobby, 1..floors are the floors, floors + 1 is the roof. */
+  goFloor(n: number) {
+    const pl = this.place;
+    const here = this.liftHere();
+    if (!here || pl.type === "street") return;
+    const floors = this.floorsHere();
+    const base = { tile: pl.tile, door: pl.door, out: pl.out };
+    const t = tileAt(this.city, pl.tile % GRID, Math.floor(pl.tile / GRID));
+    this.dropBasket();
+    this.endTalk();
+    this.vy = 0;
+    this.pos.y = 0;
+    this.beep(660 + Math.min(n, 20) * 20, 0.15, "sine", 0.05);
+    if (n > floors) {
+      const c = tileCenter(pl.tile % GRID, Math.floor(pl.tile / GRID));
+      const [fx, fz] = DIRS[t?.rot ?? 0]!;
+      const off = here.roof.offset ?? 0;
+      this.place = {
+        ...base,
+        type: "roof",
+        room: here.lobby,
+        top: here.roof.top,
+        half: here.roof.half - 0.5,
+      };
+      this.pos.set(c.x + fx * off, 0, c.z + fz * off);
+      this.events.onPlace?.("Roof");
+      return;
+    }
+    const upKind = t ? FLOOR_FOR[t.kind] : undefined;
+    const up = n > 0 && upKind ? this.rooms.find((r) => r.kind === upKind) : undefined;
+    const room = up ?? here.lobby;
+    const floor = up ? n : 0;
+    this.place = { ...base, type: "room", room, floor, ...(up ? { lobby: here.lobby } : {}) };
+    room.setFloor?.(floor);
+    restock(room);
+    this.pos.copy(room.lift ?? room.spawn);
+    this.pos.x += 0.8;
+    this.lookYaw = -Math.PI / 2;
+    this.events.onPlace?.(floor ? `Floor ${floor}` : ROOM_NAMES[room.kind]);
+  }
+
+  /** Puts anything you picked up (and didn't pay for) back on the shelf. */
+  private dropBasket() {
+    if (!this.basket.length) return;
+    for (const p of this.basket) p.mesh.visible = true;
+    this.basket = [];
+    this.events.onBasket?.([]);
+    this.events.onToast?.("You put your things back on the shelf.");
+  }
+
+  /** The till took your money: the things are yours now. */
+  clearBasket() {
+    this.basket = [];
+    this.events.onBasket?.([]);
+    this.beep(1320, 0.12, "triangle", 0.05);
+  }
+
   private roofOf(tile: number): { top: number; half: number; offset?: number } | null {
     const obj = this.tileObjects.get(tile);
     const roof = obj?.userData["roof"] as
       { top: number; half: number; offset?: number } | undefined;
     return roof && roof.top > 8 ? roof : null;
+  }
+
+  // ---------- Horizon World ----------
+
+  /** Airport, planes, and merging the city into a few big meshes so a huge map stays smooth. */
+  private setupWorld() {
+    const ap = makeAirport(GRID, TILE);
+    this.airport = ap;
+    this.scene.add(ap.group);
+    this.extraSolids.push(...ap.solids);
+    ap.layout.stands.forEach((st, i) => {
+      const mesh = makePlane(
+        ["#f4f4f4", "#ffcf4a", "#e04848"][i]!,
+        ["#2f5fd0", "#7a4ad0", "#1d1d24"][i]!,
+      );
+      const home = { x: st.x, z: st.z, yaw: 0 };
+      mesh.position.set(home.x, 0, home.z);
+      mesh.rotation.y = home.yaw;
+      this.scene.add(mesh);
+      this.planes.push({ mesh, home });
+    });
+    // bigger shadow area for the bigger map
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -half() - 120;
+    sc.right = sc.top = half() + 120;
+    sc.updateProjectionMatrix();
+    this.bake();
+  }
+
+  /** Merges the still parts of every building into one mesh per material per chunk. */
+  private bake() {
+    const animated = new Set<THREE.Object3D>([
+      ...this.fountainJets,
+      ...this.spireOrbs,
+      ...this.ferrisWheels,
+    ]);
+    const buckets = new Map<
+      string,
+      { mat: THREE.Material; shadow: boolean; geos: THREE.BufferGeometry[] }
+    >();
+    this.cityGroup.updateMatrixWorld(true);
+    const CH = 12;
+    for (const [i, obj] of this.tileObjects) {
+      const chunk = `${Math.floor((i % GRID) / CH)},${Math.floor(Math.floor(i / GRID) / CH)}`;
+      const done: THREE.Mesh[] = [];
+      obj.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
+        for (let p: THREE.Object3D | null = o; p; p = p.parent) if (animated.has(p)) return;
+        let geo = o.geometry.clone();
+        geo.applyMatrix4(o.matrixWorld);
+        if (geo.index) geo = geo.toNonIndexed();
+        for (const name of Object.keys(geo.attributes))
+          if (name !== "position" && name !== "normal" && name !== "uv") geo.deleteAttribute(name);
+        if (!geo.attributes["uv"]) return;
+        const key = `${chunk}|${o.castShadow ? 1 : 0}|${o.material.uuid}`;
+        let b = buckets.get(key);
+        if (!b) {
+          b = { mat: o.material, shadow: o.castShadow, geos: [] };
+          buckets.set(key, b);
+        }
+        b.geos.push(geo);
+        done.push(o);
+      });
+      for (const m of done) {
+        m.parent?.remove(m);
+        if (!m.userData["shared"]) m.geometry.dispose();
+      }
+    }
+    for (const b of buckets.values()) {
+      const merged = mergeGeometries(b.geos, false);
+      for (const g of b.geos) g.dispose();
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, b.mat);
+      mesh.castShadow = b.shadow;
+      mesh.receiveShadow = true;
+      this.cityGroup.add(mesh);
+    }
+  }
+
+  /** Height of whatever stands at a point (0 for open ground). */
+  private heightAt(wx: number, wz: number) {
+    if (!this.solidAt(wx, wz)) return 0;
+    const t = worldToTile(wx, wz);
+    if (!inGrid(t.x, t.y)) return 14; // airport buildings
+    return this.heights.get(idx(t.x, t.y)) ?? 0;
+  }
+
+  private nearPlane() {
+    for (const p of this.planes)
+      if (Math.hypot(p.mesh.position.x - this.pos.x, p.mesh.position.z - this.pos.z) < 7) return p;
+    return null;
+  }
+
+  private enterPlane() {
+    const p = this.nearPlane();
+    if (!p) return;
+    this.flight = {
+      mesh: p.mesh,
+      speed: 0,
+      pitch: 0,
+      roll: 0,
+      yaw: p.mesh.rotation.y,
+      throttle: 0,
+      home: p.home,
+    };
+    this.chaseReady = false;
+    this.setMode("fly");
+  }
+
+  private leavePlane(placePlayer: boolean) {
+    const f = this.flight;
+    if (!f) return;
+    this.flight = null;
+    if (!placePlayer) return;
+    const side = new THREE.Vector3(Math.cos(f.yaw), 0, -Math.sin(f.yaw)).multiplyScalar(5);
+    this.pos.set(f.mesh.position.x + side.x, 0, f.mesh.position.z + side.z);
+    this.lookYaw = f.yaw + Math.PI;
+    this.justLeftCar = true;
+  }
+
+  /** Arcade flying: W/S throttle, A/D turn, Up/Down (or the stick) climb and dive. */
+  private stepFly(dt: number) {
+    const f = this.flight;
+    if (!f) return;
+    const k = this.keys;
+    if (k.has("KeyW") || k.has("ShiftLeft")) f.throttle = Math.min(1, f.throttle + dt * 0.6);
+    if (k.has("KeyS") || k.has("ControlLeft")) f.throttle = Math.max(0, f.throttle - dt * 0.6);
+    let turn = -this.stick.x;
+    let climb = -this.stick.y;
+    if (k.has("KeyA") || k.has("ArrowLeft")) turn += 1;
+    if (k.has("KeyD") || k.has("ArrowRight")) turn -= 1;
+    if (k.has("ArrowUp")) climb += 1;
+    if (k.has("ArrowDown")) climb -= 1;
+    turn = clamp(turn, -1, 1);
+    climb = clamp(climb, -1, 1);
+    const target = f.throttle * 75;
+    f.speed += clamp(target - f.speed, -12 * dt, 14 * dt);
+    const p = f.mesh.position;
+    const onGround = p.y <= 0.01;
+    const canFly = f.speed > 26;
+    f.roll += (turn * 0.7 - f.roll) * Math.min(1, dt * 3);
+    if (onGround) {
+      f.roll = 0;
+      f.yaw += turn * 0.6 * dt * clamp(f.speed / 10, 0, 1);
+      f.pitch = canFly ? clamp(f.pitch + climb * dt, 0, 0.35) : 0;
+    } else {
+      f.yaw += f.roll * 0.9 * dt;
+      f.pitch = clamp(f.pitch + climb * 0.9 * dt, -0.7, 0.7);
+      if (f.speed < 22) f.pitch = Math.max(-0.7, f.pitch - dt * 0.6); // stall: nose drops
+    }
+    const fx = Math.sin(f.yaw) * Math.cos(f.pitch);
+    const fz = Math.cos(f.yaw) * Math.cos(f.pitch);
+    const vy = Math.sin(f.pitch) * f.speed - (canFly || onGround ? 0 : 6);
+    p.x += fx * f.speed * dt;
+    p.z += fz * f.speed * dt;
+    p.y = Math.min(400, p.y + vy * dt);
+    if (p.y <= 0) {
+      if (!onGround && (vy < -14 || f.pitch < -0.3)) return this.crash("You came down too hard!");
+      p.y = 0;
+      f.pitch = Math.max(0, f.pitch);
+    }
+    if (p.y > 0 && p.y < this.heightAt(p.x, p.z)) return this.crash("You hit a building!");
+    if (Math.abs(p.x) > 1600 || Math.abs(p.z) > 1600) {
+      f.yaw += Math.PI; // turn back at the edge of the world
+      p.x = clamp(p.x, -1590, 1590);
+      p.z = clamp(p.z, -1590, 1590);
+    }
+    f.mesh.rotation.set(0, 0, 0);
+    f.mesh.rotation.order = "YXZ";
+    f.mesh.rotation.y = f.yaw;
+    f.mesh.rotation.x = -f.pitch;
+    f.mesh.rotation.z = -f.roll;
+    const prop = f.mesh.userData["prop"] as THREE.Object3D | undefined;
+    if (prop) prop.rotation.z += dt * (5 + f.throttle * 60);
+    // chase camera
+    const back = new THREE.Vector3(-Math.sin(f.yaw) * 18, 6, -Math.cos(f.yaw) * 18);
+    const want = p.clone().add(back);
+    want.y = Math.max(want.y, 2);
+    if (!this.chaseReady) {
+      this.chase.copy(want);
+      this.chaseReady = true;
+    }
+    this.chase.lerp(want, 1 - Math.pow(0.01, dt));
+    this.camera.position.copy(this.chase);
+    this.camera.lookAt(p.x + fx * 10, p.y + 2 + Math.sin(f.pitch) * 10, p.z + fz * 10);
+  }
+
+  /** Plane speed (km/h) and height (m), for the dashboard. */
+  get flightInfo() {
+    const f = this.flight;
+    return f
+      ? { kmh: Math.round(f.speed * 3.6), alt: Math.round(f.mesh.position.y), throttle: f.throttle }
+      : null;
+  }
+
+  /** Throttle buttons on phones. */
+  setThrottle(by: number) {
+    if (this.flight) this.flight.throttle = clamp(this.flight.throttle + by, 0, 1);
+  }
+
+  private crash(why: string) {
+    const f = this.flight;
+    if (!f) return;
+    this.beep(70, 0.5, "sawtooth", 0.1);
+    this.events.onToast?.(`${why} The plane is back at the airport.`);
+    f.mesh.position.set(f.home.x, 0, f.home.z);
+    f.yaw = f.home.yaw;
+    f.speed = 0;
+    f.throttle = 0;
+    f.pitch = 0;
+    f.roll = 0;
+    this.chaseReady = false;
+  }
+
+  // ----- jobs -----
+
+  /** Starts a job from the Job Centre board. */
+  startJob(kind: JobKind) {
+    this.cancelJob();
+    const marker = makeMarker(
+      kind === "fire" ? "#ff5a3a" : kind === "pilot" ? "#7ad9ff" : "#ffcf4a",
+    );
+    this.scene.add(marker);
+    const job: Job = { kind, done: 0, total: 0, targets: [], marker, extras: [] };
+    const doors = this.buildingDoors();
+    const r = Math.random;
+    const far = (p: THREE.Vector3) => Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 60;
+    if (kind === "delivery") {
+      job.total = 3;
+      const pool = doors.filter(
+        (d) => far(d.pos) && ["house", "apartment", "shop", "office"].includes(d.kind),
+      );
+      for (let i = 0; i < 3 && pool.length; i++)
+        job.targets.push(pool.splice(Math.floor(r() * pool.length), 1)[0]!.pos);
+    } else if (kind === "fire") {
+      job.total = 1;
+      const pool = doors.filter(
+        (d) => far(d.pos) && ["house", "apartment", "shop"].includes(d.kind),
+      );
+      const pickd = pool[Math.floor(r() * pool.length)]!;
+      job.targets.push(pickd.center);
+      const fire = makeFire();
+      fire.position.set(pickd.center.x, this.heights.get(pickd.tile) ?? 6, pickd.center.z);
+      this.scene.add(fire);
+      job.extras.push(fire);
+      job.hose = 0;
+    } else if (kind === "pilot") {
+      job.total = 6;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const rad = 160 + (i % 2) * 60;
+        const p = new THREE.Vector3(Math.cos(a) * rad, 45 + (i % 3) * 20, Math.sin(a) * rad + 40);
+        job.targets.push(p);
+        const ring = makeRing();
+        ring.position.copy(p);
+        ring.rotation.y = a; // the ring faces along the loop
+        this.scene.add(ring);
+        job.extras.push(ring);
+      }
+    } else if (kind === "baggage" && this.airport) {
+      job.total = 4;
+      const pile = this.airport.luggagePile.clone();
+      pile.z += 2.5;
+      const st = this.airport.layout.stands[1]!;
+      job.targets.push(pile, new THREE.Vector3(st.x + 3, 0, st.z));
+    }
+    this.job = job;
+    this.jobTick = 0;
+    this.updateJobMarker();
+  }
+
+  cancelJob() {
+    const j = this.job;
+    if (!j) return;
+    this.scene.remove(j.marker, ...j.extras);
+    if (this.bagInHand) {
+      this.me.remove(this.bagInHand);
+      this.bagInHand = null;
+    }
+    this.job = null;
+    this.events.onJob?.(null);
+  }
+
+  get jobKind() {
+    return this.job?.kind ?? null;
+  }
+
+  private bagInHand: THREE.Group | null = null;
+
+  private luggageStep() {
+    const j = this.job;
+    if (!j || j.kind !== "baggage") return;
+    if (!j.carrying) {
+      j.carrying = true;
+      this.bagInHand = makeSuitcase(["#e04848", "#2f5fd0", "#38a36a", "#f2c230"][j.done % 4]);
+      this.bagInHand.position.set(0.45, 0.25, 0.1);
+      this.me.add(this.bagInHand);
+    } else {
+      j.carrying = false;
+      if (this.bagInHand) this.me.remove(this.bagInHand);
+      this.bagInHand = null;
+      j.done++;
+      this.pay(50, "Suitcase loaded");
+      if (j.done >= j.total) return this.finishJob(60);
+    }
+    this.updateJobMarker();
+  }
+
+  private pay(amount: number, why: string) {
+    this.beep(1046, 0.12, "sine", 0.05);
+    this.events.onCash?.(amount, why);
+  }
+
+  private finishJob(bonus: number) {
+    const j = this.job;
+    if (!j) return;
+    this.pay(bonus, "Job done bonus");
+    this.events.onToast?.("Job done! Pick another at the Job Centre.");
+    this.cancelJob();
+  }
+
+  /** Every building door in the map, for delivery and fire jobs. */
+  private buildingDoors() {
+    const out: { pos: THREE.Vector3; center: THREE.Vector3; kind: Kind; tile: number }[] = [];
+    for (let y = 0; y < GRID; y++)
+      for (let x = 0; x < GRID; x++) {
+        const t = tileAt(this.city, x, y);
+        if (!t || !ROOM_FOR[t.kind]) continue;
+        const [fx, fz] = DIRS[t.rot]!;
+        const c = tileCenter(x, y);
+        const along = t.kind === "house" ? 4.1 : 4.8;
+        out.push({
+          pos: new THREE.Vector3(c.x + fx * along, 0, c.z + fz * along),
+          center: c,
+          kind: t.kind,
+          tile: idx(x, y),
+        });
+      }
+    return out;
+  }
+
+  private updateJobMarker() {
+    const j = this.job;
+    if (!j) return;
+    let t: THREE.Vector3 | undefined;
+    if (j.kind === "baggage") t = j.carrying ? j.targets[1] : j.targets[0];
+    else if (j.kind === "pilot") t = j.targets[j.done];
+    else t = j.targets[j.done] ?? j.targets[0];
+    if (!t) return;
+    j.marker.position.set(t.x, j.kind === "pilot" ? t.y - 30 : 0, t.z);
+    j.marker.visible = j.kind !== "pilot";
+    j.extras.forEach((e, i) => {
+      if (j.kind === "pilot") {
+        const m = (e as THREE.Mesh).material as THREE.MeshStandardMaterial;
+        e.visible = i >= j.done;
+        e.scale.setScalar(i === j.done ? 1.15 : 0.85);
+        void m;
+      }
+    });
+  }
+
+  private stepWorld(dt: number) {
+    for (const room of this.rooms) if (room.spin) room.spin.rotation.y += dt * 0.4;
+    this.stepPerks(dt);
+    const j = this.job;
+    if (!j) return;
+    const me =
+      this.mode === "drive" && this.drive
+        ? this.drive.mesh.position
+        : this.mode === "fly" && this.flight
+          ? this.flight.mesh.position
+          : this.pos;
+    const arrow = j.marker.userData["arrow"] as THREE.Object3D | undefined;
+    if (arrow) arrow.position.y = 4 + Math.sin(this.clock * 3) * 0.6;
+    for (const e of j.extras) if (j.kind === "fire") animateFire(e, this.clock);
+    let text = "";
+    if (j.kind === "delivery") {
+      const t = j.targets[j.done]!;
+      const d = Math.hypot(me.x - t.x, me.z - t.z);
+      if (d < (this.mode === "drive" ? 7 : 3) && this.place.type === "street") {
+        j.done++;
+        this.pay(80, "Parcel delivered");
+        if (j.done >= j.total) return this.finishJob(60);
+        this.updateJobMarker();
+      }
+      text = `Deliver parcel ${j.done + 1} of ${j.total} · ${Math.round(d)} m (a car is quicker!)`;
+    } else if (j.kind === "fire") {
+      const t = j.targets[0]!;
+      const d = Math.hypot(me.x - t.x, me.z - t.z);
+      const inTruck = this.mode === "drive" && this.drive?.kind === "fire";
+      if (inTruck && d < 20 && Math.abs(this.drive!.speed) < 6) {
+        j.hose = (j.hose ?? 0) + dt;
+        for (const e of j.extras) e.scale.setScalar(Math.max(0.05, 1 - (j.hose ?? 0) / 4));
+        text = `Spraying water… ${Math.min(100, Math.round(((j.hose ?? 0) / 4) * 100))}%`;
+        if ((j.hose ?? 0) >= 4) return this.finishJob(250);
+      } else
+        text = inTruck
+          ? `Fire! Drive to it and stop nearby · ${Math.round(d)} m`
+          : `Fire! Get a fire truck from a fire station, then drive to it · ${Math.round(d)} m`;
+    } else if (j.kind === "pilot") {
+      const t = j.targets[j.done]!;
+      const d = me.distanceTo(t);
+      if (this.mode === "fly" && d < 9) {
+        j.done++;
+        this.pay(60, "Ring cleared");
+        if (j.done >= j.total) return this.finishJob(100);
+        this.updateJobMarker();
+      }
+      text =
+        this.mode === "fly"
+          ? `Fly through ring ${j.done + 1} of ${j.total} · ${Math.round(d)} m`
+          : "Go to the airport and fly a plane through the golden rings";
+    } else if (j.kind === "baggage") {
+      const t = j.carrying ? j.targets[1]! : j.targets[0]!;
+      const d = Math.hypot(me.x - t.x, me.z - t.z);
+      text = j.carrying
+        ? `Take the suitcase to the plane · ${Math.round(d)} m`
+        : `Pick up suitcase ${j.done + 1} of ${j.total} at the airport · ${Math.round(d)} m`;
+    }
+    this.jobTick -= dt;
+    if (text !== j.last && this.jobTick <= 0) {
+      j.last = text;
+      this.jobTick = 0.25;
+      this.events.onJob?.(text);
+    }
+  }
+
+  // ----- things you bought -----
+
+  /** Turns on the gadgets and pets you own. */
+  setPerks(perks: Perk[]) {
+    this.perks = new Set(perks);
+    this.attachPerks();
+  }
+
+  /** An ice cream: faster walking for a while. */
+  boost(seconds: number) {
+    this.boostUntil = this.clock + seconds;
+  }
+
+  /** Brings your sports car to you. */
+  callCar() {
+    if (this.mode !== "walk" || this.place.type !== "street") return false;
+    this.parked = this.parked.filter((p) => {
+      if (p.mesh.userData["vkind"] !== "sports") return true;
+      this.carGroup.remove(p.mesh);
+      return false;
+    });
+    const mesh = makeSportsCar();
+    const side = new THREE.Vector3(
+      Math.cos(this.lookYaw),
+      0,
+      -Math.sin(this.lookYaw),
+    ).multiplyScalar(3.5);
+    mesh.position.set(this.pos.x + side.x, 0.1, this.pos.z + side.z);
+    mesh.rotation.y = this.lookYaw + Math.PI;
+    this.carGroup.add(mesh);
+    this.parked.push({ mesh, kind: "sports", tile: null });
+    return true;
+  }
+
+  private attachPerks() {
+    for (const o of [this.board, this.pack]) if (o) o.parent?.remove(o);
+    this.board = this.perks.has("skateboard") ? makeSkateboard() : null;
+    this.pack = this.perks.has("jetpack") ? makeJetpack() : null;
+    if (this.board) this.me.add(this.board);
+    if (this.pack) this.me.add(this.pack);
+    if (this.perks.has("dog") && !this.pet) {
+      this.pet = makeDog();
+      this.scene.add(this.pet);
+    } else if (!this.perks.has("dog") && this.pet) {
+      this.scene.remove(this.pet);
+      this.pet = null;
+    }
+    if (this.perks.has("suitcase") && !this.bag) {
+      this.bag = makeSuitcase();
+      this.scene.add(this.bag);
+    } else if (!this.perks.has("suitcase") && this.bag) {
+      this.scene.remove(this.bag);
+      this.bag = null;
+    }
+  }
+
+  /** Pets and suitcases trot along behind you. */
+  private stepPerks(dt: number) {
+    const show = this.mode === "walk";
+    const followers: [THREE.Group | null, number, number][] = [
+      [this.pet, 1.6, -1.2],
+      [this.bag, -0.6, -1.1],
+    ];
+    for (const [o, sideOff, backOff] of followers) {
+      if (!o) continue;
+      o.visible = show;
+      if (!show) continue;
+      const f = this.me.rotation.y;
+      const want = new THREE.Vector3(
+        this.me.position.x + Math.sin(f) * backOff + Math.cos(f) * sideOff,
+        this.me.position.y,
+        this.me.position.z + Math.cos(f) * backOff - Math.sin(f) * sideOff,
+      );
+      const before = o.position.clone();
+      if (before.distanceTo(want) > 25) o.position.copy(want);
+      else o.position.lerp(want, Math.min(1, dt * 5));
+      const moved = o.position.distanceTo(before);
+      if (moved > 0.001)
+        o.rotation.y = lerpAngle(
+          o.rotation.y,
+          Math.atan2(o.position.x - before.x, o.position.z - before.z),
+          Math.min(1, dt * 8),
+        );
+      const legs = o.userData["legs"] as THREE.Object3D[] | undefined;
+      if (legs)
+        legs.forEach(
+          (l, i) =>
+            (l.rotation.x = moved > 0.01 ? Math.sin(this.clock * 14 + i * Math.PI) * 0.6 : 0),
+        );
+      const tail = o.userData["tail"] as THREE.Object3D | undefined;
+      if (tail) tail.rotation.y = Math.sin(this.clock * 12) * 0.5;
+    }
   }
 
   private stepRide() {
@@ -1921,14 +2826,14 @@ export class CityScene {
   }
 
   private carBlocked(x: number, z: number, h: number, kind: VehicleKind) {
-    const lim = HALF + 300;
+    const lim = half() + 300;
     if (Math.abs(x) > lim || Math.abs(z) > lim) return true;
     const len = kind === "fire" ? 3.2 : 1.9;
-    const half = kind === "fire" ? 1.1 : 0.85;
+    const wide = kind === "fire" ? 1.1 : 0.85;
     const fx = Math.sin(h);
     const fz = Math.cos(h);
     for (const a of [len, -len, 0]) {
-      for (const b of [half, -half]) {
+      for (const b of [wide, -wide]) {
         if (this.solidAt(x + fx * a + fz * b, z + fz * a - fx * b)) return true;
       }
     }
@@ -1949,7 +2854,8 @@ export class CityScene {
     steer = clamp(steer, -1, 1);
     const braking =
       k.has("Space") || (throttle < 0 && d.speed > 0.5) || (throttle > 0 && d.speed < -0.5);
-    const max = d.kind === "fire" ? DRIVE_MAX * 0.75 : DRIVE_MAX;
+    const max =
+      d.kind === "fire" ? DRIVE_MAX * 0.75 : d.kind === "sports" ? DRIVE_MAX * 1.7 : DRIVE_MAX;
     if (braking) {
       d.speed = moveToward(d.speed, 0, 28 * dt);
     } else if (throttle) {
@@ -2041,8 +2947,12 @@ export class CityScene {
   }
 
   jump() {
-    if (this.mode === "walk" && this.pos.y <= 0.001) this.vy = 6;
+    if (this.mode === "walk" && this.pos.y <= this.heightAt(this.pos.x, this.pos.z) + 0.001)
+      this.vy = 6;
   }
+
+  /** Held by the phone's jump button, for the jetpack. */
+  jetHeld = false;
 
   /** Spin the build camera (buttons for phones). */
   orbit(by: number) {
@@ -2214,8 +3124,8 @@ export class CityScene {
   private pan(dx: number, dy: number) {
     const s = Math.sin(this.yaw);
     const c = Math.cos(this.yaw);
-    this.target.x = clamp(this.target.x + dx * c + dy * -s * -1, -HALF - 40, HALF + 40);
-    this.target.y = clamp(this.target.y - dx * s + dy * c * 1, -HALF - 40, HALF + 40);
+    this.target.x = clamp(this.target.x + dx * c + dy * -s * -1, -half() - 40, half() + 40);
+    this.target.y = clamp(this.target.y - dx * s + dy * c * 1, -half() - 40, half() + 40);
   }
 
   private ray = new THREE.Raycaster();
@@ -2273,6 +3183,7 @@ export class CityScene {
     this.clock += dt;
     if (this.mode === "build") this.stepBuild(dt);
     else if (this.mode === "drive") this.stepDrive(dt);
+    else if (this.mode === "fly") this.stepFly(dt);
     else {
       if (this.mode === "ride") this.stepRide();
       else {
@@ -2282,6 +3193,7 @@ export class CityScene {
       }
     }
     this.crowd.update(dt, this.mode === "walk" ? this.pos : null);
+    if (this.world) this.stepWorld(dt);
     this.sky.position.copy(this.camera.position);
     this.updateCars(dt);
     for (const j of this.fountainJets) j.scale.y = 1.4 + Math.sin(this.clock * 6) * 0.3;
@@ -2337,7 +3249,9 @@ export class CityScene {
     }
     const run =
       k.has("ShiftLeft") || k.has("ShiftRight") || Math.hypot(this.stick.x, this.stick.y) > 0.95;
-    const speed = run ? RUN_SPEED : WALK_SPEED;
+    const boost =
+      (this.perks.has("skateboard") ? 1.6 : 1) * (this.clock < this.boostUntil ? 1.5 : 1);
+    const speed = (run ? RUN_SPEED : WALK_SPEED) * boost;
     const fwdX = -Math.sin(this.lookYaw);
     const fwdZ = -Math.cos(this.lookYaw);
     const dx = (fwdX * f + -fwdZ * s) * speed * dt;
@@ -2353,12 +3267,22 @@ export class CityScene {
       const cz = pl.type === "room" ? pl.room.origin.z : this.roofCenter(pl).z;
       const hw = pl.type === "room" ? pl.room.halfW : pl.half;
       const hd = pl.type === "room" ? pl.room.halfD : pl.half;
-      this.pos.x = clamp(this.pos.x + dx, cx - hw, cx + hw);
-      this.pos.z = clamp(this.pos.z + dz, cz - hd, cz + hd);
+      const nx = clamp(this.pos.x + dx, cx - hw, cx + hw);
+      if (!(pl.type === "room" && hitsFurniture(pl.room, nx, this.pos.z))) this.pos.x = nx;
+      const nz = clamp(this.pos.z + dz, cz - hd, cz + hd);
+      if (!(pl.type === "room" && hitsFurniture(pl.room, this.pos.x, nz))) this.pos.z = nz;
     }
-    this.vy -= 18 * dt;
-    this.pos.y = Math.max(0, this.pos.y + this.vy * dt);
-    if (this.pos.y === 0) this.vy = 0;
+    // jetpack: hold Space (or the jump button) to fly up
+    this.flyingPack =
+      this.perks.has("jetpack") && pl.type === "street" && (k.has("Space") || this.jetHeld);
+    if (this.flyingPack) this.vy = Math.min(this.vy + 30 * dt, 9);
+    const floorUnder = pl.type === "street" ? this.heightAt(this.pos.x, this.pos.z) : 0;
+    const land = floorUnder > 0.5 && this.pos.y >= floorUnder - 0.6 ? floorUnder : 0;
+    this.vy -= (this.perks.has("jetpack") && this.vy < 0 && !this.flyingPack ? 9 : 18) * dt;
+    this.pos.y = Math.min(140, Math.max(land, this.pos.y + this.vy * dt));
+    if (this.pos.y === land) this.vy = Math.max(0, this.vy);
+    const flame = this.pack?.userData["flame"] as THREE.Object3D | undefined;
+    if (flame) flame.visible = this.flyingPack;
     const moving = len > 0.1;
     if (moving) {
       this.facing = Math.atan2(dx, dz);
@@ -2454,7 +3378,9 @@ export class CityScene {
   }
 
   private blocked(wx: number, wz: number) {
-    const lim = HALF + 300;
+    // flying over things with a jetpack
+    if (this.pos.y > 0.5 && this.pos.y >= this.heightAt(wx, wz) - 0.3) return false;
+    const lim = half() + 300;
     if (Math.abs(wx) > lim || Math.abs(wz) > lim) return true;
     // check the 4 corners of the player's little square
     for (const [ox, oz] of [
@@ -2471,7 +3397,11 @@ export class CityScene {
   private solidAt(wx: number, wz: number) {
     const t = worldToTile(wx, wz);
     const tile = tileAt(this.city, t.x, t.y);
-    if (!tile) return false;
+    if (!tile) {
+      for (const b of this.extraSolids)
+        if (Math.abs(wx - b.x) < b.hw && Math.abs(wz - b.z) < b.hd) return true;
+      return false;
+    }
     const c = tileCenter(t.x, t.y);
     const lx = Math.abs(wx - c.x);
     const lz = Math.abs(wz - c.z);
@@ -2520,6 +3450,7 @@ export class CityScene {
       t.glow.dispose();
     }
     disposeRooms(this.rooms);
+    this.cancelJob();
     this.renderer.dispose();
   }
 }
