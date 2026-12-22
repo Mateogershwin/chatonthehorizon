@@ -3,6 +3,7 @@
  * A look is plain data, so it can be saved and sent to other players.
  */
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 export const SKINS = ["#f6d7c3", "#eac0a0", "#d9a77f", "#b98160", "#8d5a3c", "#5e3a26"];
 export const HAIR_COLORS = [
@@ -120,7 +121,7 @@ function mat(color: string, glow = false) {
   if (!m) {
     m = new THREE.MeshStandardMaterial({
       color,
-      roughness: 0.8,
+      roughness: 0.72,
       ...(glow ? { emissive: color, emissiveIntensity: 1.2 } : {}),
     });
     matCache.set(key, m);
@@ -128,7 +129,17 @@ function mat(color: string, glow = false) {
   return m;
 }
 
+/** A colour made darker (k < 1) or lighter (k > 1), for seams, soles and shading. */
+function shade(color: string, k: number) {
+  const c = new THREE.Color(color);
+  if (k < 1) c.multiplyScalar(k);
+  else c.lerp(new THREE.Color("#ffffff"), k - 1);
+  return `#${c.getHexString()}`;
+}
+
 const BOX = new THREE.BoxGeometry(1, 1, 1);
+/** Soft-cornered box for bodies and heads: still chunky, but less like a brick. */
+const ROUND = new RoundedBoxGeometry(1, 1, 1, 1, 0.16);
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 12);
 const TORUS = new THREE.TorusGeometry(1, 0.12, 6, 20);
 
@@ -140,12 +151,13 @@ function part(
   x: number,
   y: number,
   z: number,
-  geo = BOX,
+  geo: THREE.BufferGeometry = BOX,
+  shadow = true,
 ) {
   const m = new THREE.Mesh(geo, mat(color));
   m.scale.set(sx, sy, sz);
   m.position.set(x, y, z);
-  m.castShadow = true;
+  m.castShadow = shadow;
   m.userData["shared"] = true;
   return m;
 }
@@ -156,29 +168,74 @@ function part(
  */
 export function makeAvatar(look: Look): THREE.Group {
   const g = new THREE.Group();
-  const limb = (color: string, w: number, h: number, x: number, y: number, foot?: string) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, y, 0);
-    pivot.add(part(color, w, h, w, 0, -h / 2, 0));
-    if (foot) pivot.add(part(foot, w + 0.02, 0.12, w + 0.12, 0, -h + 0.06, 0.05));
-    g.add(pivot);
-    return pivot;
+  const skin = look.skin;
+  const pivotAt = (x: number, y: number) => {
+    const p = new THREE.Group();
+    p.position.set(x, y, 0);
+    g.add(p);
+    return p;
   };
-  const legL = limb(look.pants, 0.24, 0.85, -0.14, 0.88, look.shoes);
-  const legR = limb(look.pants, 0.24, 0.85, 0.14, 0.88, look.shoes);
-  g.add(part(look.shirt, 0.6, 0.62, 0.32, 0, 1.18, 0));
-  const armL = limb(look.shirt, 0.18, 0.62, -0.4, 1.46);
-  const armR = limb(look.shirt, 0.18, 0.62, 0.4, 1.46);
-  // hands
-  armL.add(part(look.skin, 0.17, 0.14, 0.17, 0, -0.68, 0));
-  armR.add(part(look.skin, 0.17, 0.14, 0.17, 0, -0.68, 0));
+  // legs: trousers with a darker seam at the knee, shoes with a pale sole and a toe cap
+  const leg = (x: number) => {
+    const p = pivotAt(x, 0.9);
+    p.add(part(look.pants, 0.25, 0.8, 0.26, 0, -0.4, 0, ROUND));
+    p.add(part(shade(look.pants, 0.75), 0.255, 0.04, 0.265, 0, -0.48, 0, BOX, false));
+    p.add(part(look.shoes, 0.27, 0.13, 0.36, 0, -0.82, 0.05, ROUND));
+    p.add(part(shade(look.shoes, 1.6), 0.27, 0.035, 0.35, 0, -0.865, 0.05, BOX, false));
+    return p;
+  };
+  const legL = leg(-0.14);
+  const legR = leg(0.14);
+  // hips and belt
+  g.add(part(look.pants, 0.56, 0.16, 0.3, 0, 0.92, 0, ROUND));
+  g.add(part("#2a2420", 0.58, 0.06, 0.31, 0, 1.0, 0, BOX, false));
+  g.add(part("#d8b45a", 0.09, 0.06, 0.02, 0, 1.0, 0.16, BOX, false));
+  // torso: wider at the chest, with a collar and a darker hem
+  g.add(part(look.shirt, 0.56, 0.5, 0.3, 0, 1.25, 0, ROUND));
+  g.add(part(look.shirt, 0.62, 0.2, 0.32, 0, 1.42, 0, ROUND));
+  g.add(part(shade(look.shirt, 0.8), 0.565, 0.05, 0.305, 0, 1.04, 0, BOX, false));
+  g.add(part(shade(look.shirt, 0.82), 0.3, 0.05, 0.08, 0, 1.53, 0.12, BOX, false));
+  // neck
+  g.add(part(shade(skin, 0.92), 0.16, 0.1, 0.16, 0, 1.55, 0, CYL));
+  // arms: short sleeves, bare forearms, rounded hands
+  const arm = (x: number) => {
+    const p = pivotAt(x, 1.47);
+    p.add(part(look.shirt, 0.2, 0.3, 0.22, 0, -0.12, 0, ROUND));
+    p.add(part(skin, 0.16, 0.36, 0.17, 0, -0.42, 0, ROUND));
+    p.add(part(skin, 0.17, 0.15, 0.18, 0, -0.66, 0.01, ROUND));
+    return p;
+  };
+  const armL = arm(-0.4);
+  const armR = arm(0.4);
+  // head: soft block with ears, brows, eyes with highlights, a nose and a smile
   const head = new THREE.Group();
-  head.position.y = 1.5;
-  head.add(part(look.skin, 0.4, 0.4, 0.38, 0, 0.21, 0));
-  // eyes
-  head.add(part("#1d1a19", 0.06, 0.07, 0.02, -0.09, 0.25, 0.195));
-  head.add(part("#1d1a19", 0.06, 0.07, 0.02, 0.09, 0.25, 0.195));
-  head.add(part("#c0604a", 0.12, 0.03, 0.02, 0, 0.12, 0.195));
+  head.position.y = 1.55;
+  head.add(part(skin, 0.42, 0.42, 0.4, 0, 0.22, 0, ROUND));
+  head.add(part(shade(skin, 0.9), 0.05, 0.1, 0.08, -0.22, 0.22, 0, ROUND, false));
+  head.add(part(shade(skin, 0.9), 0.05, 0.1, 0.08, 0.22, 0.22, 0, ROUND, false));
+  for (const sx of [-1, 1]) {
+    head.add(part("#ffffff", 0.085, 0.085, 0.02, sx * 0.095, 0.25, 0.2, BOX, false));
+    head.add(part("#2b2220", 0.05, 0.065, 0.02, sx * 0.095, 0.245, 0.207, BOX, false));
+    head.add(part("#ffffff", 0.018, 0.018, 0.01, sx * 0.095 + 0.012, 0.262, 0.218, BOX, false));
+    const brow = part(
+      shade(look.hairColor, 0.9),
+      0.1,
+      0.022,
+      0.02,
+      sx * 0.095,
+      0.315,
+      0.205,
+      BOX,
+      false,
+    );
+    brow.rotation.z = sx * -0.12;
+    head.add(brow);
+    head.add(part(shade(skin, 0.86), 0.06, 0.03, 0.01, sx * 0.14, 0.17, 0.202, BOX, false));
+  }
+  head.add(part(shade(skin, 0.88), 0.06, 0.08, 0.05, 0, 0.19, 0.215, ROUND, false));
+  head.add(part("#9a3a30", 0.12, 0.025, 0.02, 0, 0.11, 0.2, BOX, false));
+  head.add(part("#9a3a30", 0.025, 0.025, 0.02, -0.065, 0.122, 0.2, BOX, false));
+  head.add(part("#9a3a30", 0.025, 0.025, 0.02, 0.065, 0.122, 0.2, BOX, false));
   const hc = look.hairColor;
   switch (look.hair) {
     case "short":
@@ -249,15 +306,14 @@ export function makeAvatar(look: Look): THREE.Group {
       break;
   }
   if (look.glasses) {
-    head.add(part("#1d1d24", 0.14, 0.09, 0.02, -0.1, 0.26, 0.205));
-    head.add(part("#1d1d24", 0.14, 0.09, 0.02, 0.1, 0.26, 0.205));
-    head.add(part("#1d1d24", 0.06, 0.02, 0.02, 0, 0.27, 0.205));
+    head.add(part("#1d1d24", 0.14, 0.1, 0.02, -0.1, 0.25, 0.215, BOX, false));
+    head.add(part("#1d1d24", 0.14, 0.1, 0.02, 0.1, 0.25, 0.215, BOX, false));
+    head.add(part("#1d1d24", 0.06, 0.02, 0.02, 0, 0.27, 0.215, BOX, false));
   }
   g.add(head);
   g.userData["legs"] = [legL, legR];
   g.userData["arms"] = [armL, armR];
   g.userData["head"] = head;
-  void CYL;
   return g;
 }
 
