@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { makeAvatar, randomLook } from "./avatar";
 import type { RoomPerson } from "./interiors";
 import type { ItemId } from "./shop";
+import { groundTexture, worldMapped, type GroundKind } from "./look";
 
 export type LandId = "island" | "snow" | "desert" | "crystal";
 
@@ -70,6 +71,16 @@ const mat = (color: string, glow = 0) =>
     roughness: 0.85,
     ...(glow ? { emissive: color, emissiveIntensity: glow } : {}),
   });
+
+/** Ground with a painted texture (sand ripples, sparkly snow). */
+const ground = (color: string, kind: GroundKind) =>
+  worldMapped(
+    new THREE.MeshStandardMaterial({ color, roughness: 0.95, map: groundTexture(kind) }),
+    12,
+  );
+/** Glossy water that picks up the sky. */
+const water = (color: string) =>
+  new THREE.MeshStandardMaterial({ color, roughness: 0.08, metalness: 0.25 });
 
 function rand(seed: number) {
   let s = seed;
@@ -195,9 +206,9 @@ export function makeLands(): { group: THREE.Group; solids: LandSolid[]; lands: L
 
     switch (id) {
       case "island": {
-        disc(mat("#2f8fd0"), radius + 140, 0.01); // the sea
-        disc(mat("#5ac8e8"), radius + 25, 0.015); // shallow water
-        disc(mat("#f2dc9a"), radius, 0.02); // sand
+        disc(water("#2f8fd0"), radius + 140, 0.01); // the sea
+        disc(water("#5ac8e8"), radius + 25, 0.015); // shallow water
+        disc(ground("#f2dc9a", "sand"), radius, 0.02); // sand
         strip(200);
         for (let i = 0; i < 26; i++) {
           const a = r() * Math.PI * 2;
@@ -238,7 +249,7 @@ export function makeLands(): { group: THREE.Group; solids: LandSolid[]; lands: L
         break;
       }
       case "snow": {
-        disc(mat("#f4f7fb"), radius, 0.02); // snow
+        disc(ground("#f4f7fb", "snow"), radius, 0.02); // snow
         disc(mat("#bfe3f4"), 38, 0.03, 60, 70); // frozen lake
         strip(220);
         // mountains along the back
@@ -294,7 +305,7 @@ export function makeLands(): { group: THREE.Group; solids: LandSolid[]; lands: L
         break;
       }
       case "desert": {
-        disc(mat("#e8b878"), radius, 0.02); // sand
+        disc(ground("#e8b878", "sand"), radius, 0.02); // sand
         strip(220);
         // red rock mesas
         for (let i = 0; i < 7; i++) {
@@ -349,7 +360,7 @@ export function makeLands(): { group: THREE.Group; solids: LandSolid[]; lands: L
         break;
       }
       case "crystal": {
-        disc(mat("#5a3a8a"), radius, 0.02); // purple moss
+        disc(ground("#6a4a9a", "grass"), radius, 0.02); // purple moss
         strip(220);
         for (let i = 0; i < 22; i++) {
           const x = -170 + r() * 340;

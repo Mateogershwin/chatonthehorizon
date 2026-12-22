@@ -317,7 +317,7 @@ export default function CityGame({
   const [, setVersion] = useState(0);
   const [tool, setTool] = useState<Tool>("road");
   const [mode, setMode] = useState<Mode>("build");
-  const [time, setTime] = useState<TimeOfDay>("sunset");
+  const [time, setTime] = useState<TimeOfDay>(world ? "day" : "sunset");
   const [gain, setGain] = useState<{ n: number; key: number } | null>(null);
   const [confirmNew, setConfirmNew] = useState(false);
   const [error, setError] = useState<string | null>(null);
