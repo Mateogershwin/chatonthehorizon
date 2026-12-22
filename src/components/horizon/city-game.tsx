@@ -1513,9 +1513,9 @@ function ExchangePanel({
       if (data) setToday(data as { earned_today: number; day_cap: number });
     });
   }, [ready, signedIn]);
-  const amount = Math.floor(cash / 100) * 100;
+  const amount = Math.floor(cash / 10) * 10;
   const go = async () => {
-    if (!session || amount < 100) return;
+    if (!session || amount < 10) return;
     setBusy(true);
     const { data, error } = await db.rpc("world_exchange", { _session: session, _cash: amount });
     setBusy(false);
@@ -1537,7 +1537,7 @@ function ExchangePanel({
   return (
     <Panel title="Glome Exchange" onClose={onClose}>
       <p className="flex items-center gap-2 text-sm">
-        <Sparkles className="h-4 w-4 text-sun" /> $100 Horizon cash = 1 Glome
+        <Sparkles className="h-4 w-4 text-sun" /> $100 Horizon cash = 10 Glomes
       </p>
       <p className="text-xs text-white/60">
         Up to 2 Glomes for each minute you play, and up to {today?.day_cap ?? 60} a day.
@@ -1552,10 +1552,10 @@ function ExchangePanel({
       ) : (
         <button
           onClick={go}
-          disabled={busy || amount < 100 || !session}
+          disabled={busy || amount < 10 || !session}
           className="w-full rounded-full bg-gradient-active py-2 font-bold disabled:opacity-50"
         >
-          {amount < 100 ? "You need at least $100" : busy ? "Swapping…" : `Swap $${amount}`}
+          {amount < 10 ? "You need at least $10" : busy ? "Swapping…" : `Swap $${amount}`}
         </button>
       )}
     </Panel>

@@ -95,7 +95,7 @@ export const ROOM_LINES: Record<RoomKind, string[]> = {
     "Shopping makes me hungry. Ice cream time.",
   ],
   exchange: [
-    "Bring $100 of Horizon cash and I'll swap it for 1 Glome.",
+    "Every $10 of Horizon cash swaps for 1 Glome. $100 gets you 10!",
     "You can swap up to 2 Glomes for each minute you play, and 60 a day.",
     "Earn cash at the Job Centre, then come back here.",
   ],

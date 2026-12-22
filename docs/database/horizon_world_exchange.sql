@@ -7,7 +7,8 @@
 --   * You must start a play session on the server (world_session_start) when you open
 --     Horizon World. Sessions older than 6 hours don't count.
 --   * The server times your session: you earn at most 2 Glomes for each minute played since
---     the session started (or since your last exchange in it), and 100 cash = 1 Glome.
+--     the session started (or since your last exchange in it), and 10 cash = 1 Glome
+--     ($100 = 10 Glomes).
 --   * At most 60 Glomes a day (UTC) from the Exchange, and at least 10 seconds between exchanges.
 
 CREATE TABLE IF NOT EXISTS public.world_sessions (
@@ -73,8 +74,8 @@ DECLARE
   pay int;
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Not signed in'; END IF;
-  IF _cash IS NULL OR _cash < 100 OR _cash > 10000000 THEN
-    RAISE EXCEPTION 'Bring at least $100 to exchange';
+  IF _cash IS NULL OR _cash < 10 OR _cash > 10000000 THEN
+    RAISE EXCEPTION 'Bring at least $10 to exchange';
   END IF;
   SELECT * INTO s FROM public.world_sessions
     WHERE id = _session AND user_id = auth.uid() FOR UPDATE;
@@ -90,7 +91,7 @@ BEGIN
   SELECT coalesce(sum(glomes), 0) INTO earned FROM public.world_exchanges
     WHERE user_id = auth.uid() AND day = current_date;
   allowed := floor(extract(epoch FROM now() - s.counted_from) / 60 * per_minute)::int;
-  pay := least(_cash / 100, allowed, greatest(0, day_cap - earned));
+  pay := least(_cash / 10, allowed, greatest(0, day_cap - earned));
 
   IF pay <= 0 THEN
     RETURN jsonb_build_object(
@@ -103,14 +104,14 @@ BEGIN
   END IF;
 
   INSERT INTO public.world_exchanges (user_id, session_id, cash, glomes)
-    VALUES (auth.uid(), s.id, pay * 100, pay);
+    VALUES (auth.uid(), s.id, pay * 10, pay);
   -- playtime used up by this exchange starts counting again from now
   UPDATE public.world_sessions SET counted_from = now() WHERE id = s.id;
   UPDATE public.wallets SET glomes = glomes + pay WHERE user_id = auth.uid();
 
   RETURN jsonb_build_object(
     'glomes', pay,
-    'cash_used', pay * 100,
+    'cash_used', pay * 10,
     'earned_today', earned + pay,
     'day_cap', day_cap,
     'wait_minutes', NULL
