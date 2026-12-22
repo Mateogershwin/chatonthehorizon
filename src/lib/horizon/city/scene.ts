@@ -1,8 +1,10 @@
 /**
  * Horizon City 3D view: draws the city with three.js and handles the camera.
- * Two modes:
+ * Modes:
  *  - "build": a camera above the city. Click/tap tiles to build, drag to move around.
- *  - "walk": first person, at street level, walking between your buildings.
+ *  - "walk": you, as your avatar, at street level (also inside buildings and on roofs).
+ *  - "drive": driving a car you got into.
+ *  - "ride": sitting in a Ferris wheel carriage.
  */
 import * as THREE from "three";
 import {
@@ -18,8 +20,11 @@ import {
   type Kind,
   type Tile,
 } from "./city";
+import { DEFAULT_LOOK, makeAvatar, walkPose, type Look as AvatarLook } from "./avatar";
+import { ROOM_FOR, ROOM_NAMES, buildRooms, disposeRooms, type Room } from "./interiors";
+import { Crowd, type Npc } from "./npcs";
 
-export type Mode = "build" | "walk" | "drive";
+export type Mode = "build" | "walk" | "drive" | "ride";
 export type VehicleKind = "car" | "fire" | "police";
 export type TimeOfDay = "day" | "sunset" | "night";
 
@@ -31,9 +36,32 @@ export interface SceneEvents {
   onTile: (x: number, y: number, dragging: boolean) => void;
   /** The mode changed (walk, drive or build). */
   onModeChange?: (mode: Mode) => void;
-  /** In walk mode: whether a car is close enough to get into. */
-  onNearCar?: (near: VehicleKind | null) => void;
+  /** In walk mode: the thing you can do right now (press E or tap the button), if any. */
+  onAction?: (action: Action | null) => void;
+  /** An NPC said something to you. */
+  onTalk?: (name: string, line: string) => void;
+  /** You went into or out of a building, or up on a roof. */
+  onPlace?: (where: string | null) => void;
 }
+
+export type ActionId = "car" | "door" | "exit" | "liftUp" | "liftDown" | "ferris" | "talk";
+export interface Action {
+  id: ActionId;
+  label: string;
+}
+
+type Place =
+  | { type: "street" }
+  | { type: "room"; room: Room; tile: number; door: THREE.Vector3; out: number }
+  | {
+      type: "roof";
+      room: Room;
+      tile: number;
+      door: THREE.Vector3;
+      out: number;
+      top: number;
+      half: number;
+    };
 
 const HALF = (GRID * TILE) / 2;
 const EYE = 1.7;
@@ -270,7 +298,20 @@ export class CityScene {
   private cars: Car[] = [];
   private parked: Parked[] = [];
   private drive: Driven | null = null;
-  private nearCar: VehicleKind | null = null;
+  private action: Action | null = null;
+  private place: Place = { type: "street" };
+  private rooms: Room[] = [];
+  private crowd: Crowd;
+  private talkingTo: Npc | null = null;
+  private me: THREE.Group;
+  private look: AvatarLook = DEFAULT_LOOK;
+  /** See yourself from behind (true) or look through your own eyes. */
+  thirdPerson = true;
+  /** Camera turns round to show your avatar from the front (while dressing up). */
+  showcase = false;
+  private walkPhase = 0;
+  private facing = 0;
+  private ride: { cabin: THREE.Object3D; back: THREE.Vector3 } | null = null;
   /** First-person view from the driver's seat instead of the chase camera. */
   driverView = false;
   siren = false;
@@ -408,6 +449,16 @@ export class CityScene {
 
     this.makeLand();
     this.scene.add(this.cityGroup, this.carGroup);
+    this.rooms = buildRooms();
+    for (const room of this.rooms) this.scene.add(room.group);
+    this.crowd = new Crowd(
+      (x, z) => this.npcWalkable(x, z),
+      (x, z) => this.groundAt(x, z),
+    );
+    this.scene.add(this.crowd.group);
+    this.me = makeAvatar(this.look);
+    this.me.visible = false;
+    this.scene.add(this.me);
 
     // build cursor
     this.cursor = new THREE.Mesh(
@@ -617,6 +668,7 @@ export class CityScene {
       return false;
     });
     this.respawnCars();
+    this.refreshCrowd();
   }
 
   private rebuildAll() {
@@ -627,6 +679,7 @@ export class CityScene {
     this.ferrisWheels = [];
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) this.rebuildTile(x, y);
     this.respawnCars();
+    this.refreshCrowd();
   }
 
   private rebuildTile(x: number, y: number) {
@@ -731,6 +784,7 @@ export class CityScene {
         body.position.y = 0.15 + h / 2;
         front.add(body);
         this.roofBits(front, r, w, 0.15 + h, false);
+        g.userData["roof"] = { top: 0.15 + h, half: w / 2 };
         const door = shared(new THREE.Mesh(BOX, this.mats["dark"]!));
         door.scale.set(2, 2.4, 0.1);
         door.position.set(0, 0.15 + 1.2, 3.85);
@@ -768,6 +822,7 @@ export class CityScene {
         lobby.position.set(0, 0.15 + 1.5, 3.95);
         front.add(lobby);
         this.roofBits(front, r, 7.8, 0.15 + h, false);
+        g.userData["roof"] = { top: 0.15 + h, half: 3.9 };
         break;
       }
       case "tower": {
@@ -782,6 +837,7 @@ export class CityScene {
         top.position.y = 0.15 + h * 0.55 + (h * 0.45) / 2;
         front.add(top);
         this.roofBits(front, r, 6.4, 0.15 + h, true);
+        g.userData["roof"] = { top: 0.15 + h, half: 3.2 };
         break;
       }
       case "park": {
@@ -863,6 +919,7 @@ export class CityScene {
         const body = this.building(8.2, h, 7.6, this.wallMat("house", "#f2f2f0"), 3);
         body.position.set(0, 0.15 + h / 2, -0.4);
         front.add(body);
+        g.userData["roof"] = { top: 0.15 + h, half: 3.6, offset: -0.4 };
         const red = this.glowMat("#ff3b3b");
         for (const [w, hh] of [
           [2.6, 0.8],
@@ -939,6 +996,7 @@ export class CityScene {
         );
         body.position.set(0, 0.15 + h / 2, -0.8);
         front.add(body);
+        g.userData["roof"] = { top: 0.15 + h, half: 3.5, offset: -0.8 };
         const sign = shared(new THREE.Mesh(BOX, this.glowMat("#ffcf4a")));
         sign.scale.set(5, 1.4, 0.3);
         sign.position.set(0, 0.15 + h + 0.9, 2.5);
@@ -1053,7 +1111,7 @@ export class CityScene {
           wheel.add(spoke);
           const cab = shared(new THREE.Mesh(BOX, this.plainMat(colors[i]!)));
           cab.scale.set(0.9, 0.9, 0.9);
-          cab.position.set(Math.cos(a) * 4.8, Math.sin(a) * 4.8 - 0.6, 0);
+          cab.position.set(Math.cos(a) * 4.8, Math.sin(a) * 4.8 - 0.6, 0.75);
           cab.userData["cabin"] = true;
           wheel.add(cab);
         }
@@ -1237,6 +1295,42 @@ export class CityScene {
   }
 
   // ---------- cars ----------
+
+  /** Keeps the number of strollers in step with the size of the city. */
+  private refreshCrowd() {
+    const spots: THREE.Vector3[] = [];
+    let built = 0;
+    for (let y = 0; y < GRID; y++)
+      for (let x = 0; x < GRID; x++) {
+        const t = tileAt(this.city, x, y);
+        if (!t) continue;
+        built++;
+        if (t.kind === "road" || t.kind === "park" || t.kind === "fountain" || t.kind === "carpark")
+          spots.push(tileCenter(x, y));
+      }
+    this.crowd.prune();
+    this.crowd.setCount(Math.min(36, Math.floor(built / 4)), spots);
+  }
+
+  /** Where NPCs may walk: pavements, parks and grass, never the middle of a road or inside things. */
+  private npcWalkable(wx: number, wz: number) {
+    if (Math.abs(wx) > HALF + 25 || Math.abs(wz) > HALF + 25) return false;
+    if (this.solidAt(wx, wz)) return false;
+    const t = worldToTile(wx, wz);
+    const tile = tileAt(this.city, t.x, t.y);
+    if (!tile) return true;
+    if (tile.kind === "carpark") return false;
+    if (tile.kind !== "road") return true;
+    // on a road tile, only the pavement strips along edges with no road next door
+    const c = tileCenter(t.x, t.y);
+    const lx = wx - c.x;
+    const lz = wz - c.z;
+    return DIRS.some(([dx, dy]) => {
+      if (isRoad(this.city, t.x + dx, t.y + dy)) return false;
+      const along = dx ? lx * dx : lz * dy;
+      return along > TILE / 2 - 1.3;
+    });
+  }
 
   private respawnCars() {
     const roads: [number, number][] = [];
@@ -1461,6 +1555,18 @@ export class CityScene {
     this.keys.clear();
     this.stick = { x: 0, y: 0 };
     if (mode !== "drive" && this.drive) this.leaveCar(mode === "walk");
+    if (mode !== "ride" && this.ride) {
+      if (mode === "walk") {
+        this.pos.copy(this.ride.back);
+        this.justLeftCar = true;
+      }
+      this.ride = null;
+    }
+    if (mode !== "walk") {
+      this.place = { type: "street" };
+      this.events.onPlace?.(null);
+      this.endTalk();
+    }
     if (mode === "walk" && this.justLeftCar) {
       this.justLeftCar = false;
     } else if (mode === "walk") {
@@ -1486,12 +1592,13 @@ export class CityScene {
     } else if (mode === "drive") {
       this.hovered = null;
     }
-    if (mode !== "walk" && document.pointerLockElement === this.canvas) {
+    if (mode !== "walk" && mode !== "ride" && document.pointerLockElement === this.canvas) {
       document.exitPointerLock();
     }
     const grid = this.scene.getObjectByName("grid");
     if (grid) grid.visible = mode === "build";
-    if (mode !== "walk") this.setNear(null);
+    if (mode !== "walk") this.setAction(null);
+    this.me.visible = mode === "walk" && this.thirdPerson;
     this.updateGhost();
     this.events.onModeChange?.(mode);
   }
@@ -1516,10 +1623,218 @@ export class CityScene {
     return best;
   }
 
-  private setNear(kind: VehicleKind | null) {
-    if (kind === this.nearCar) return;
-    this.nearCar = kind;
-    this.events.onNearCar?.(kind);
+  private setAction(a: Action | null) {
+    if (a?.id === this.action?.id && a?.label === this.action?.label) return;
+    this.action = a;
+    this.events.onAction?.(a);
+  }
+
+  // ---------- walking: actions, buildings, rides, people ----------
+
+  /** Your avatar's look. Rebuilds the body. */
+  setLook(look: AvatarLook) {
+    this.look = look;
+    const old = this.me;
+    this.me = makeAvatar(look);
+    this.me.position.copy(old.position);
+    this.me.rotation.copy(old.rotation);
+    this.me.visible = old.visible;
+    this.scene.remove(old);
+    this.scene.add(this.me);
+  }
+
+  setThirdPerson(on: boolean) {
+    this.thirdPerson = on;
+    this.me.visible = this.mode === "walk" && on;
+  }
+
+  /** The building door the player is standing at, if any. */
+  private doorHere() {
+    const here = worldToTile(this.pos.x, this.pos.z);
+    let best: { tile: number; room: Room; door: THREE.Vector3; out: number; kind: Kind } | null =
+      null;
+    let bestD = 2.4;
+    for (const [dx, dy] of [[0, 0], ...DIRS]) {
+      const tx = here.x + dx!;
+      const ty = here.y + dy!;
+      const t = tileAt(this.city, tx, ty);
+      const roomKind = t && ROOM_FOR[t.kind];
+      if (!t || !roomKind) continue;
+      const [fx, fz] = DIRS[t.rot]!;
+      const backTo = BACK_ONLY[t.kind];
+      const along = backTo !== undefined ? backTo + 0.9 : t.kind === "house" ? 4.1 : 4.8;
+      const c = tileCenter(tx, ty);
+      const door = new THREE.Vector3(c.x + fx * along, 0, c.z + fz * along);
+      const d = Math.hypot(door.x - this.pos.x, door.z - this.pos.z);
+      if (d < bestD) {
+        bestD = d;
+        const room = this.rooms.find((r) => r.kind === roomKind)!;
+        best = { tile: idx(tx, ty), room, door, out: Math.atan2(-fx, -fz), kind: t.kind };
+      }
+    }
+    return best;
+  }
+
+  private nearWheel() {
+    let best: THREE.Object3D | null = null;
+    let bestD = 7;
+    for (const w of this.ferrisWheels) {
+      const p = w.getWorldPosition(new THREE.Vector3());
+      const d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
+      if (d < bestD) {
+        bestD = d;
+        best = w;
+      }
+    }
+    return best;
+  }
+
+  /** Works out what E (or the action button) would do right now. */
+  private findAction(): Action | null {
+    const pl = this.place;
+    if (pl.type === "room") {
+      if (Math.hypot(this.pos.x - pl.room.exit.x, this.pos.z - pl.room.exit.z) < 1.8)
+        return { id: "exit", label: "Go outside" };
+      const roof = this.roofOf(pl.tile);
+      if (
+        roof &&
+        pl.room.lift &&
+        Math.hypot(this.pos.x - pl.room.lift.x, this.pos.z - pl.room.lift.z) < 2
+      )
+        return { id: "liftUp", label: "Take the lift to the roof" };
+      return null;
+    }
+    if (pl.type === "roof") return { id: "liftDown", label: "Take the lift down" };
+    const car = this.closestCar();
+    if (car) {
+      const k = (car.car.mesh.userData["vkind"] as VehicleKind | undefined) ?? "car";
+      return {
+        id: "car",
+        label: `Get in the ${k === "fire" ? "fire truck" : k === "police" ? "police car" : "car"}`,
+      };
+    }
+    const door = this.doorHere();
+    if (door) {
+      const t = tileAt(this.city, door.tile % GRID, Math.floor(door.tile / GRID))!;
+      return { id: "door", label: `Go into the ${PIECE[t.kind].name.toLowerCase()}` };
+    }
+    if (this.nearWheel()) return { id: "ferris", label: "Ride the Ferris wheel" };
+    const npc = this.crowd.closest(this.pos, 2.6);
+    if (npc) return { id: "talk", label: `Talk to ${npc.name}` };
+    return null;
+  }
+
+  /** Does what the current action says (E key or the on-screen button). */
+  doAction() {
+    if (this.mode === "drive" || this.mode === "ride") {
+      this.setMode("walk");
+      return;
+    }
+    if (this.mode !== "walk") return;
+    const a = this.findAction();
+    if (!a) return;
+    const pl = this.place;
+    switch (a.id) {
+      case "car":
+        this.enterCar();
+        break;
+      case "door": {
+        const d = this.doorHere();
+        if (!d) return;
+        this.place = { type: "room", room: d.room, tile: d.tile, door: d.door, out: d.out };
+        this.pos.copy(d.room.spawn);
+        this.vy = 0;
+        this.lookYaw = 0;
+        this.lookPitch = 0;
+        this.endTalk();
+        this.events.onPlace?.(`${ROOM_NAMES[d.room.kind]}`);
+        break;
+      }
+      case "exit":
+        if (pl.type !== "room") return;
+        this.pos.copy(pl.door);
+        this.lookYaw = pl.out;
+        this.place = { type: "street" };
+        this.events.onPlace?.(null);
+        break;
+      case "liftUp": {
+        if (pl.type !== "room") return;
+        const roof = this.roofOf(pl.tile);
+        if (!roof) return;
+        const tx = pl.tile % GRID;
+        const ty = Math.floor(pl.tile / GRID);
+        const c = tileCenter(tx, ty);
+        const t = tileAt(this.city, tx, ty)!;
+        const [fx, fz] = DIRS[t.rot]!;
+        const off = roof.offset ?? 0;
+        this.place = { ...pl, type: "roof", top: roof.top, half: roof.half - 0.5 };
+        this.pos.set(c.x + fx * off, 0, c.z + fz * off);
+        this.vy = 0;
+        this.beep(880, 0.15, "sine", 0.05);
+        this.events.onPlace?.("Roof");
+        break;
+      }
+      case "liftDown":
+        if (pl.type !== "roof") return;
+        this.place = { type: "room", room: pl.room, tile: pl.tile, door: pl.door, out: pl.out };
+        this.pos.copy(pl.room.lift ?? pl.room.spawn);
+        this.vy = 0;
+        this.beep(660, 0.15, "sine", 0.05);
+        this.events.onPlace?.(ROOM_NAMES[pl.room.kind]);
+        break;
+      case "ferris": {
+        const w = this.nearWheel();
+        if (!w) return;
+        // pick the carriage closest to the ground
+        let cabin: THREE.Object3D | null = null;
+        let low = Infinity;
+        for (const c of w.children) {
+          if (!c.userData["cabin"]) continue;
+          const y = c.getWorldPosition(new THREE.Vector3()).y;
+          if (y < low) {
+            low = y;
+            cabin = c;
+          }
+        }
+        if (!cabin) return;
+        this.ride = { cabin, back: this.pos.clone() };
+        // face out from the wheel, where the view is
+        const n = w.getWorldDirection(new THREE.Vector3());
+        this.lookYaw = Math.atan2(-n.x, -n.z);
+        this.lookPitch = -0.15;
+        this.setMode("ride");
+        break;
+      }
+      case "talk": {
+        const npc = this.crowd.closest(this.pos, 2.6);
+        if (!npc) return;
+        this.endTalk();
+        npc.talking = true;
+        this.talkingTo = npc;
+        this.events.onTalk?.(npc.name, npc.line);
+        break;
+      }
+    }
+  }
+
+  private endTalk() {
+    if (this.talkingTo) this.talkingTo.talking = false;
+    this.talkingTo = null;
+  }
+
+  private roofOf(tile: number): { top: number; half: number; offset?: number } | null {
+    const obj = this.tileObjects.get(tile);
+    const roof = obj?.userData["roof"] as
+      { top: number; half: number; offset?: number } | undefined;
+    return roof && roof.top > 8 ? roof : null;
+  }
+
+  private stepRide() {
+    const r = this.ride;
+    if (!r) return;
+    const p = r.cabin.getWorldPosition(new THREE.Vector3());
+    this.camera.position.set(p.x, p.y + 0.35, p.z);
+    this.camera.rotation.set(this.lookPitch, this.lookYaw, 0, "YXZ");
   }
 
   /** Get into the closest car (walk mode). Returns true if you got in. */
@@ -1715,7 +2030,7 @@ export class CityScene {
 
   /** Lock the mouse for looking around (desktop walk mode). */
   lockPointer() {
-    if (this.mode === "walk" && this.canvas.requestPointerLock) {
+    if ((this.mode === "walk" || this.mode === "ride") && this.canvas.requestPointerLock) {
       try {
         const p = this.canvas.requestPointerLock() as unknown;
         if (p instanceof Promise) p.catch(() => {});
@@ -1749,10 +2064,9 @@ export class CityScene {
       e.preventDefault();
     }
     if (e.code === "Space" && this.mode === "drive") e.preventDefault();
-    if (e.code === "KeyE" && !e.repeat) {
-      if (this.mode === "walk") this.enterCar();
-      else if (this.mode === "drive") this.setMode("walk");
-    }
+    if (e.code === "KeyE" && !e.repeat) this.doAction();
+    if (e.code === "KeyV" && !e.repeat && this.mode === "walk")
+      this.setThirdPerson(!this.thirdPerson);
     if (this.mode === "drive" && !e.repeat) {
       if (e.code === "KeyH") this.honk();
       if (e.code === "KeyC") this.driverView = !this.driverView;
@@ -1773,7 +2087,7 @@ export class CityScene {
       button: e.button,
     });
     this.moved = false;
-    if (this.mode === "walk") {
+    if (this.mode === "walk" || this.mode === "ride") {
       if (e.pointerType === "mouse") this.lockPointer();
       this.dragMode = "look";
       return;
@@ -1804,7 +2118,7 @@ export class CityScene {
       p.y = e.clientY;
       return;
     }
-    if (this.mode === "walk") {
+    if (this.mode === "walk" || this.mode === "ride") {
       if (document.pointerLockElement === this.canvas) {
         this.turn(e.movementX, e.movementY, 0.0025);
         return;
@@ -1960,12 +2274,14 @@ export class CityScene {
     if (this.mode === "build") this.stepBuild(dt);
     else if (this.mode === "drive") this.stepDrive(dt);
     else {
-      this.stepWalk(dt);
-      const near = this.closestCar();
-      this.setNear(
-        near ? ((near.car.mesh.userData["vkind"] as VehicleKind | undefined) ?? "car") : null,
-      );
+      if (this.mode === "ride") this.stepRide();
+      else {
+        this.stepWalk(dt);
+        this.setAction(this.findAction());
+        if (this.talkingTo && this.talkingTo.pos.distanceTo(this.pos) > 5) this.endTalk();
+      }
     }
+    this.crowd.update(dt, this.mode === "walk" ? this.pos : null);
     this.sky.position.copy(this.camera.position);
     this.updateCars(dt);
     for (const j of this.fountainJets) j.scale.y = 1.4 + Math.sin(this.clock * 6) * 0.3;
@@ -2027,18 +2343,105 @@ export class CityScene {
     const dx = (fwdX * f + -fwdZ * s) * speed * dt;
     const dz = (fwdZ * f + fwdX * s) * speed * dt;
     // move one axis at a time so you slide along walls
-    if (!this.blocked(this.pos.x + dx, this.pos.z)) this.pos.x += dx;
-    if (!this.blocked(this.pos.x, this.pos.z + dz)) this.pos.z += dz;
+    const pl = this.place;
+    if (pl.type === "street") {
+      if (!this.blocked(this.pos.x + dx, this.pos.z)) this.pos.x += dx;
+      if (!this.blocked(this.pos.x, this.pos.z + dz)) this.pos.z += dz;
+    } else {
+      // inside a room or on a roof: stay within the walls / the roof edge
+      const cx = pl.type === "room" ? pl.room.origin.x : this.roofCenter(pl).x;
+      const cz = pl.type === "room" ? pl.room.origin.z : this.roofCenter(pl).z;
+      const hw = pl.type === "room" ? pl.room.halfW : pl.half;
+      const hd = pl.type === "room" ? pl.room.halfD : pl.half;
+      this.pos.x = clamp(this.pos.x + dx, cx - hw, cx + hw);
+      this.pos.z = clamp(this.pos.z + dz, cz - hd, cz + hd);
+    }
     this.vy -= 18 * dt;
     this.pos.y = Math.max(0, this.pos.y + this.vy * dt);
     if (this.pos.y === 0) this.vy = 0;
-    const bob = len > 0.1 && this.pos.y === 0 ? Math.sin(this.clock * (run ? 14 : 9)) * 0.05 : 0;
-    this.camera.position.set(
-      this.pos.x,
-      this.pos.y + EYE + bob + this.groundAt(this.pos.x, this.pos.z),
-      this.pos.z,
+    const moving = len > 0.1;
+    if (moving) {
+      this.facing = Math.atan2(dx, dz);
+      this.walkPhase += dt * (run ? 13 : 9);
+    }
+    const floor =
+      pl.type === "roof"
+        ? pl.top
+        : pl.type === "room"
+          ? 0.1
+          : this.groundAt(this.pos.x, this.pos.z);
+    // your avatar
+    this.me.visible = this.thirdPerson || this.showcase;
+    this.me.position.set(this.pos.x, this.pos.y + floor, this.pos.z);
+    this.me.rotation.y = lerpAngle(this.me.rotation.y, this.facing, Math.min(1, dt * 12));
+    walkPose(this.me, this.walkPhase, moving && this.pos.y === 0 ? (run ? 1 : 0.7) : 0);
+    if (this.showcase) {
+      const fx = Math.sin(this.me.rotation.y);
+      const fz = Math.cos(this.me.rotation.y);
+      // stand in front, a little to the side, so the panel doesn't cover the avatar
+      this.camera.position.set(
+        this.me.position.x + fx * 3.4 + fz * 1.1,
+        this.me.position.y + 1.5,
+        this.me.position.z + fz * 3.4 - fx * 1.1,
+      );
+      this.camera.lookAt(
+        this.me.position.x + fz * 0.9,
+        this.me.position.y + 1.05,
+        this.me.position.z - fx * 0.9,
+      );
+      return;
+    }
+    if (!this.thirdPerson) {
+      const bob = moving && this.pos.y === 0 ? Math.sin(this.clock * (run ? 14 : 9)) * 0.05 : 0;
+      this.camera.position.set(this.pos.x, this.pos.y + EYE + bob + floor, this.pos.z);
+      this.camera.rotation.set(this.lookPitch, this.lookYaw, 0, "YXZ");
+      return;
+    }
+    // over-the-shoulder camera, pulled in so it never goes through a wall
+    const head = new THREE.Vector3(this.pos.x, this.pos.y + floor + 1.6, this.pos.z);
+    const fwd = new THREE.Vector3(
+      -Math.sin(this.lookYaw) * Math.cos(this.lookPitch),
+      Math.sin(this.lookPitch),
+      -Math.cos(this.lookYaw) * Math.cos(this.lookPitch),
     );
+    let dist = 4.5;
+    for (let k = 0.8; k <= 4.5; k += 0.3) {
+      const cx = head.x - fwd.x * k;
+      const cz = head.z - fwd.z * k;
+      const cy = head.y - fwd.y * k;
+      let hit = cy < floor + 0.2;
+      if (pl.type === "street") hit ||= this.solidAt(cx, cz);
+      else if (pl.type === "room")
+        hit ||=
+          Math.abs(cx - pl.room.origin.x) > pl.room.halfW + 0.3 ||
+          Math.abs(cz - pl.room.origin.z) > pl.room.halfD + 0.3;
+      if (hit) {
+        dist = Math.max(0.6, k - 0.3);
+        break;
+      }
+    }
+    if (dist < 1.4) {
+      // no room behind you (tight corner): look through your own eyes instead
+      this.me.visible = false;
+      this.camera.position.set(this.pos.x, this.pos.y + EYE + floor, this.pos.z);
+    } else {
+      this.camera.position.copy(head).addScaledVector(fwd, -dist);
+    }
     this.camera.rotation.set(this.lookPitch, this.lookYaw, 0, "YXZ");
+  }
+
+  private roofCenter(pl: Extract<Place, { type: "roof" }>) {
+    const tx = pl.tile % GRID;
+    const ty = Math.floor(pl.tile / GRID);
+    const c = tileCenter(tx, ty);
+    const t = tileAt(this.city, tx, ty);
+    const roof = this.roofOf(pl.tile);
+    if (t && roof?.offset) {
+      const [fx, fz] = DIRS[t.rot]!;
+      c.x += fx * roof.offset;
+      c.z += fz * roof.offset;
+    }
+    return c;
   }
 
   /** Little step up onto pavements and plazas. */
@@ -2116,6 +2519,7 @@ export class CityScene {
       t.map.dispose();
       t.glow.dispose();
     }
+    disposeRooms(this.rooms);
     this.renderer.dispose();
   }
 }

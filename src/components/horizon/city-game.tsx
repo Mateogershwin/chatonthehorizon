@@ -22,7 +22,17 @@ import {
   Megaphone,
   Siren,
   Camera,
+  DoorOpen,
+  DoorClosed,
+  ArrowUpFromLine,
+  ArrowDownToLine,
+  FerrisWheel,
+  MessageCircle,
+  Shirt,
+  Eye,
 } from "lucide-react";
+import { AvatarEditor } from "@/components/horizon/city-avatar-editor";
+import { DEFAULT_LOOK, cleanLook, type Look } from "@/lib/horizon/city/avatar";
 import { cn } from "@/lib/utils";
 import { useHorizon } from "@/components/horizon/app-context";
 import {
@@ -47,7 +57,8 @@ import {
   type Mode,
   type TimeOfDay,
   type Tool,
-  type VehicleKind,
+  type Action,
+  type ActionId,
 } from "@/lib/horizon/city/scene";
 
 const ICONS: Record<string, string> = {
@@ -72,11 +83,26 @@ const ICONS: Record<string, string> = {
   carpark: "🅿️",
 };
 
-const VEHICLE_NAMES: Record<VehicleKind, string> = {
-  car: "car",
-  fire: "fire truck",
-  police: "police car",
+const ACTION_ICONS: Record<ActionId, typeof Sun> = {
+  car: Car,
+  door: DoorOpen,
+  exit: DoorClosed,
+  liftUp: ArrowUpFromLine,
+  liftDown: ArrowDownToLine,
+  ferris: FerrisWheel,
+  talk: MessageCircle,
 };
+
+const lookKey = (uid: string | null | undefined) => `horizon-city:look:v1:${uid ?? "guest"}`;
+
+function loadLook(uid: string | null | undefined): Look {
+  try {
+    const raw = localStorage.getItem(lookKey(uid));
+    return raw ? cleanLook(JSON.parse(raw)) : DEFAULT_LOOK;
+  } catch {
+    return DEFAULT_LOOK;
+  }
+}
 
 const TIMES: { id: TimeOfDay; label: string; icon: typeof Sun }[] = [
   { id: "day", label: "Day", icon: Sun },
@@ -110,9 +136,16 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
   const [touch, setTouch] = useState(false);
   const [locked, setLocked] = useState(false);
   const [group, setGroup] = useState<Group>("roads");
-  const [near, setNear] = useState<VehicleKind | null>(null);
+  const [action, setAction] = useState<Action | null>(null);
+  const [talk, setTalk] = useState<{ name: string; line: string; key: number } | null>(null);
+  const [where, setWhere] = useState<string | null>(null);
+  const [look, setLook] = useState<Look>(() => loadLook(uid));
+  const [dressing, setDressing] = useState(false);
+  const [thirdPerson, setThirdPerson] = useState(true);
   const [speed, setSpeed] = useState(0);
   const [siren, setSiren] = useState(false);
+  const lookRef = useRef(look);
+  lookRef.current = look;
   const toolRef = useRef(tool);
   toolRef.current = tool;
 
@@ -169,7 +202,9 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
       scene = new CityScene(canvas, cityRef.current, {
         onTile: (x, y, d) => onTileRef.current(x, y, d),
         onModeChange: (m) => setMode(m),
-        onNearCar: (k) => setNear(k),
+        onAction: (a) => setAction(a),
+        onTalk: (name, line) => setTalk({ name, line, key: Date.now() }),
+        onPlace: (p) => setWhere(p),
       });
     } catch (e) {
       console.error(e);
@@ -178,6 +213,7 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
     }
     sceneRef.current = scene;
     scene.setTool(toolRef.current);
+    scene.setLook(lookRef.current);
     const onLock = () => setLocked(document.pointerLockElement === canvas);
     document.addEventListener("pointerlockchange", onLock);
     // Expose the scene for automated checks and curious tinkerers.
@@ -191,6 +227,39 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
 
   const onTileRef = useRef(onTile);
   onTileRef.current = onTile;
+
+  // the chat bubble fades after a few seconds
+  useEffect(() => {
+    if (!talk) return;
+    const id = window.setTimeout(() => setTalk(null), 6000);
+    return () => window.clearTimeout(id);
+  }, [talk]);
+
+  const changeLook = (next: Look) => {
+    setLook(next);
+    sceneRef.current?.setLook(next);
+    try {
+      localStorage.setItem(lookKey(uid), JSON.stringify(next));
+    } catch {
+      /* not saved, still works for now */
+    }
+  };
+
+  const openDressing = (open: boolean) => {
+    const s = sceneRef.current;
+    if (!s) return;
+    if (open && s.mode !== "walk") s.setMode("walk");
+    if (open && document.pointerLockElement) document.exitPointerLock();
+    s.showcase = open;
+    setDressing(open);
+  };
+
+  useEffect(() => {
+    if (mode !== "walk" && dressing) {
+      setDressing(false);
+      if (sceneRef.current) sceneRef.current.showcase = false;
+    }
+  }, [mode, dressing]);
 
   // speedometer
   useEffect(() => {
@@ -330,6 +399,28 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
           ))}
         </div>
         <button
+          onClick={() => openDressing(!dressing)}
+          className={cn(
+            "pointer-events-auto flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-bold backdrop-blur",
+            dressing ? "bg-white/30" : "bg-black/55 hover:bg-black/70",
+          )}
+        >
+          <Shirt className="h-4 w-4" /> Avatar
+        </button>
+        {mode === "walk" && (
+          <button
+            onClick={() => {
+              const next = !thirdPerson;
+              setThirdPerson(next);
+              sceneRef.current?.setThirdPerson(next);
+            }}
+            title="Switch view (V)"
+            className="pointer-events-auto flex items-center gap-1 rounded-full bg-black/55 px-3 py-1.5 text-sm font-bold backdrop-blur hover:bg-black/70"
+          >
+            <Eye className="h-4 w-4" /> {thirdPerson ? "First person" : "Third person"}
+          </button>
+        )}
+        <button
           onClick={() => switchMode(mode === "build" ? "walk" : "build")}
           className="pointer-events-auto flex items-center gap-1 rounded-full bg-gradient-active px-4 py-1.5 text-sm font-bold shadow-lg"
         >
@@ -353,28 +444,63 @@ export default function CityGame({ onBack }: { onBack: () => void }) {
       )}
 
       {/* walk mode help */}
-      {mode === "walk" && !touch && !locked && (
+      {where && mode === "walk" && (
+        <p className="pointer-events-none relative mx-auto mt-1 rounded-full bg-black/60 px-4 py-1 text-sm font-bold backdrop-blur">
+          {where === "Roof" ? "On the roof" : `Inside: ${where}`}
+        </p>
+      )}
+      {mode === "walk" && !touch && !locked && !dressing && (
         <div className="pointer-events-none absolute inset-x-0 top-1/3 mx-auto w-fit rounded-2xl bg-black/60 px-5 py-3 text-center text-sm backdrop-blur">
           <p className="font-bold">Click to look around</p>
           <p className="text-white/75">
-            WASD to walk · Shift to run · Space to jump · Esc then F (or the button) to build again
+            WASD to walk · Shift to run · Space to jump · E to use doors, cars and rides · V to
+            switch view · Esc then F to build again
           </p>
         </div>
       )}
       {mode === "walk" && !touch && locked && (
         <div className="pointer-events-none absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80" />
       )}
-      {mode === "walk" && touch && <TouchControls scene={sceneRef} />}
-      {mode === "drive" && touch && <TouchControls scene={sceneRef} driving />}
-
-      {/* get in a car */}
-      {mode === "walk" && near && (
-        <div className="absolute inset-x-0 bottom-48 flex justify-center md:bottom-24">
+      {mode === "walk" && touch && !dressing && <TouchControls scene={sceneRef} />}
+      {dressing && (
+        <AvatarEditor look={look} onChange={changeLook} onClose={() => openDressing(false)} />
+      )}
+      {talk && mode === "walk" && (
+        <div
+          key={talk.key}
+          className="pointer-events-none absolute inset-x-0 top-28 mx-auto w-fit max-w-sm rounded-2xl bg-white px-4 py-2 text-center text-sm text-zinc-900 shadow-xl"
+        >
+          <b>{talk.name}:</b> {talk.line}
+        </div>
+      )}
+      {mode === "ride" && (
+        <div className="absolute inset-x-0 bottom-10 flex flex-col items-center gap-2">
+          <p className="rounded-full bg-black/50 px-3 py-1 text-xs text-white/80">
+            {touch ? "Drag to look around" : "Move the mouse to look around"}
+          </p>
           <button
-            onClick={() => sceneRef.current?.enterCar()}
+            onClick={() => sceneRef.current?.doAction()}
             className="flex items-center gap-2 rounded-full bg-gradient-active px-5 py-2.5 font-bold shadow-xl"
           >
-            <Car className="h-5 w-5" /> Get in the {VEHICLE_NAMES[near]}
+            <FerrisWheel className="h-5 w-5" /> Get off the wheel
+            {!touch && <kbd className="rounded bg-white/20 px-1.5 text-xs">E</kbd>}
+          </button>
+        </div>
+      )}
+      {mode === "drive" && touch && <TouchControls scene={sceneRef} driving />}
+
+      {/* what you can do here: get in a car, go through a door, take the lift, ride, chat */}
+      {mode === "walk" && action && !dressing && (
+        <div className="absolute inset-x-0 bottom-48 flex justify-center md:bottom-24">
+          <button
+            onClick={() => sceneRef.current?.doAction()}
+            className="flex items-center gap-2 rounded-full bg-gradient-active px-5 py-2.5 font-bold shadow-xl"
+          >
+            {(() => {
+              const Icon = ACTION_ICONS[action.id];
+              return <Icon className="h-5 w-5" />;
+            })()}
+            {action.label}
             {!touch && <kbd className="rounded bg-white/20 px-1.5 text-xs">E</kbd>}
           </button>
         </div>
