@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import type { Kind } from "./city";
 import { makeAvatar, randomLook } from "./avatar";
-import { NPC_LINES, NPC_NAMES } from "./npcs";
+import { NPC_NAMES } from "./npcs";
 import { ITEMS, SHELVES, type ItemId } from "./shop";
 
 export type RoomKind =
@@ -59,6 +59,67 @@ export const ROOM_NAMES: Record<RoomKind, string> = {
   airport: "Airport",
   offices: "Office floor",
   flats: "Flats",
+};
+
+/** What people inside each kind of room talk about, so what they say fits where they are. */
+export const ROOM_LINES: Record<RoomKind, string[]> = {
+  lobby: [
+    "Welcome! The lift is just over there on the left.",
+    "Take the lift right up to the roof. The view is amazing.",
+    "Every floor has something going on. Have a look around!",
+  ],
+  shop: [
+    "Grab anything off the shelves and pay at the till.",
+    "The ice cream makes you run faster. True story.",
+    "Glome Cola is my favourite.",
+  ],
+  home: ["Make yourself at home!", "I love a quiet night in.", "Mind the rug, I just cleaned it."],
+  hospital: [
+    "Feeling okay? Sit down for a minute if you need to.",
+    "Busy day today. Lots of people tripping over skateboards.",
+    "Remember to drink water!",
+  ],
+  school: [
+    "Class starts soon. Take a seat!",
+    "Today we're learning about the Horizon sunset.",
+    "No running in the corridors, please.",
+  ],
+  station: [
+    "The fire truck and police car are parked outside. Press L for the siren when you're driving.",
+    "If you see a fire, get the fire truck and spray it out.",
+    "Slide down the pole? Only in an emergency!",
+  ],
+  mall: [
+    "Pick something up and take it to the till to pay.",
+    "Have you seen the jetpacks? They're so cool.",
+    "Shopping makes me hungry. Ice cream time.",
+  ],
+  exchange: [
+    "Bring $100 of Horizon cash and I'll swap it for 1 Glome.",
+    "You can swap up to 2 Glomes for each minute you play, and 60 a day.",
+    "Earn cash at the Job Centre, then come back here.",
+  ],
+  jobs: [
+    "Look at the job board on the back wall to pick a job.",
+    "Pilots fly through the rings in the sky. Great pay!",
+    "Delivery jobs are quicker if you take a car.",
+    "Firefighters need a fire truck from a fire station.",
+  ],
+  airport: [
+    "Your flight leaves soon! Head out the back door to the planes.",
+    "Baggage handlers carry suitcases to the plane. You can do it as a job.",
+    "Have a lovely trip!",
+  ],
+  offices: [
+    "Busy, busy, busy. So many emails.",
+    "The view from up here is great. Have you been on the roof?",
+    "Want a cup of water from the cooler?",
+  ],
+  flats: [
+    "Hi neighbour!",
+    "The lift is handy. Imagine all those stairs!",
+    "I can see the Ferris wheel from my window.",
+  ],
 };
 
 /** Which upstairs floor a tall building's lift takes you to. */
@@ -251,10 +312,7 @@ function buildRoom(kind: RoomKind, origin: THREE.Vector3): Room {
     const name = NPC_NAMES[seed % NPC_NAMES.length]!;
     people.push({
       name,
-      lines: lines ?? [
-        NPC_LINES[seed % NPC_LINES.length]!,
-        NPC_LINES[(seed * 7 + 3) % NPC_LINES.length]!,
-      ],
+      lines: lines ?? roomLines(kind, seed),
       pos: new THREE.Vector3(origin.x + x, 0, origin.z + z),
       mesh: a,
     });
@@ -610,6 +668,13 @@ function buildRoom(kind: RoomKind, origin: THREE.Vector3): Room {
     ...(till ? { till } : {}),
     ...(setFloor ? { setFloor } : {}),
   };
+}
+
+/** A person's lines for a room: the room's lines, starting at a different one for each person. */
+export function roomLines(kind: RoomKind, seed: number) {
+  const all = ROOM_LINES[kind];
+  const start = seed % all.length;
+  return [...all.slice(start), ...all.slice(0, start)];
 }
 
 /** Puts every product back on its shelf. */
