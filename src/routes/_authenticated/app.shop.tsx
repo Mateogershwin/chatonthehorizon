@@ -14,9 +14,10 @@ import { ItemPreview, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/h
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, hasPlus, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
 import { useShopVersion } from "@/lib/horizon/shop-rows";
-import { ANNIV_ENDS, ANNIV_STARTS, anniversaryPhase, canSeeItem, catalog, collectionOf, isDropReleased, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
+import { ANNIV_ENDS, ANNIV_STARTS, anniversaryPhase, canSeeItem, catalog, collectionOf, isDropReleased, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, shopCollections, type Collection, type ItemKind } from "@/lib/cosmetics";
 import { findBadge, PlusBadgeIcon, plusTierFor, SHOP_BADGES, shopBadgeOnSale, type ShopBadgeShelf } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
+import { CollectionPicker } from "@/components/horizon/collection-picker";
 import { GiftGlomesDialog, glomeGiftAmount } from "@/components/horizon/gift-glomes";
 
 export const Route = createFileRoute("/_authenticated/app/shop")({
@@ -46,13 +47,14 @@ const TABS: [Tab, string][] = [
 
 
 function ShopPage() {
-  const { uid, me, isOwner } = useHorizon();
+  const { uid, me, isOwner, roles } = useHorizon();
   const wallet = useWallet(uid);
   const owned = useOwnedItems(uid);
   useShopVersion();
   const qc = useQueryClient();
   const equip = useEquip();
   const [tab, setTab] = useState<Tab>("deco");
+  const [collection, setCollection] = useState<Collection | null>(null);
   const [gift, setGift] = useState<{ item: string; label: string; price: number } | null>(null);
   const balance = isOwner ? "∞" : (wallet.data?.glomes ?? 0);
 
@@ -73,6 +75,67 @@ function ShopPage() {
     await qc.invalidateQueries({ queryKey: ["items", uid] });
     if (await equip(kind, id)) toast.success("Claimed free with PLUS and equipped!");
   }
+
+  const collections = shopCollections(roles);
+  // If the chosen collection has left the shop, fall back to showing everything.
+  const chosen = tab === "deco" && collections.some((c) => c.id === collection) ? collection : null;
+  const shows = (c: Collection) => !chosen || chosen === c;
+
+  const itemGrid = (kind: ItemKind, items: { id: string; name: string }[]) => (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+      {items.map((it) => {
+        const info = itemInfo(kind, it.id);
+        const has = isOwner || owned.data?.includes(itemKey(kind, it.id));
+        const equipped = me[KIND_COLUMN[kind]] === it.id;
+        return (
+          <div key={it.id} className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-sunk p-4 text-center">
+            <span className={cn("text-[10px] font-extrabold tracking-widest", RARITY_CLASS[info.rarity])}>{info.rarity.toUpperCase()}</span>
+            <div className="flex min-h-[72px] w-full items-center justify-center">
+              <ItemPreview kind={kind} id={it.id} user={me} />
+            </div>
+            <b className="text-sm">{it.name}</b>
+            <span className="flex items-center gap-1 text-sm font-bold text-sun">
+              {isOwner ? (
+                <>
+                  <s className="text-muted-foreground">
+                    <GlomeIcon /> {info.price}
+                  </s>{" "}
+                  FREE
+                </>
+              ) : (
+                <>
+                  <GlomeIcon /> {info.price}
+                </>
+              )}
+            </span>
+            <div className="flex gap-1.5">
+              {equipped ? (
+                <Button size="sm" variant="panel" onClick={() => equip(kind, null)}>
+                  Unequip
+                </Button>
+              ) : has ? (
+                <Button size="sm" onClick={() => equip(kind, it.id)}>
+                  Equip
+                </Button>
+              ) : (
+                <Button size="sm" variant="sun" onClick={() => buy(kind, it.id)}>
+                  Buy
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="panel"
+                title="Gift to a friend"
+                onClick={() => setGift({ item: itemKey(kind, it.id), label: it.name, price: info.price })}
+              >
+                <Gift />
+              </Button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 
   return (
     <>
@@ -109,65 +172,27 @@ function ShopPage() {
           {(tab === "deco" || tab === "fx" || tab === "plate" || tab === "frame" || tab === "mat" || tab === "name") && (
 
             <>
-              <AnniversaryShelf kind={tab} onBuy={buy} onClaim={claim} onGetPlus={() => setTab("plus")} />
-              <NewYearShelf kind={tab} onBuy={buy} onGift={(item, label, price) => setGift({ item, label, price })} />
-              <ChristmasShelf kind={tab} onBuy={buy} />
-              <p className="mb-4 text-sm text-muted-foreground">Premium {KIND_LABEL[tab].toLowerCase()}s. Free ones live in Settings.</p>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
-                {catalog(tab)
-                  .filter((it) => { const i = itemInfo(tab, it.id); return i.price > 0 && !i.hidden && !isLimited(tab, it.id) && !["ny", "anniv"].includes(collectionOf(tab, it.id)); })
-                  .map((it) => {
-                    const info = itemInfo(tab, it.id);
-                    const has = isOwner || owned.data?.includes(itemKey(tab, it.id));
-                    const equipped = me[KIND_COLUMN[tab]] === it.id;
-                    return (
-                      <div key={it.id} className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-sunk p-4 text-center">
-                        <span className={cn("text-[10px] font-extrabold tracking-widest", RARITY_CLASS[info.rarity])}>{info.rarity.toUpperCase()}</span>
-                        <div className="flex min-h-[72px] w-full items-center justify-center">
-                          <ItemPreview kind={tab} id={it.id} user={me} />
-                        </div>
-                        <b className="text-sm">{it.name}</b>
-                        <span className="flex items-center gap-1 text-sm font-bold text-sun">
-                          {isOwner ? (
-                            <>
-                              <s className="text-muted-foreground">
-                                <GlomeIcon /> {info.price}
-                              </s>{" "}
-                              FREE
-                            </>
-                          ) : (
-                            <>
-                              <GlomeIcon /> {info.price}
-                            </>
-                          )}
-                        </span>
-                        <div className="flex gap-1.5">
-                          {equipped ? (
-                            <Button size="sm" variant="panel" onClick={() => equip(tab, null)}>
-                              Unequip
-                            </Button>
-                          ) : has ? (
-                            <Button size="sm" onClick={() => equip(tab, it.id)}>
-                              Equip
-                            </Button>
-                          ) : (
-                            <Button size="sm" variant="sun" onClick={() => buy(tab, it.id)}>
-                              Buy
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="panel"
-                            title="Gift to a friend"
-                            onClick={() => setGift({ item: itemKey(tab, it.id), label: it.name, price: info.price })}
-                          >
-                            <Gift />
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
+              {tab === "deco" && (
+                <CollectionPicker collections={collections} selected={chosen} onSelect={setCollection} user={me} owned={owned.data ?? []} ownsAll={isOwner} />
+              )}
+              {shows("anniv") && <AnniversaryShelf kind={tab} onBuy={buy} onClaim={claim} onGetPlus={() => setTab("plus")} />}
+              {shows("ny") && <NewYearShelf kind={tab} onBuy={buy} onGift={(item, label, price) => setGift({ item, label, price })} />}
+              {shows("xmas") && <ChristmasShelf kind={tab} onBuy={buy} />}
+              {!chosen && <p className="mb-4 text-sm text-muted-foreground">Premium {KIND_LABEL[tab].toLowerCase()}s. Free ones live in Settings.</p>}
+              {tab === "deco"
+                ? collections
+                    .filter((c) => !["anniv", "ny", "xmas"].includes(c.id) && shows(c.id))
+                    .map((c) => (
+                      <section key={c.id} className="mb-6">
+                        <h2 className="font-display text-lg font-extrabold">{c.name}</h2>
+                        <p className="mb-3 text-sm text-muted-foreground">{c.blurb}</p>
+                        {itemGrid(tab, c.items)}
+                      </section>
+                    ))
+                : itemGrid(
+                    tab,
+                    catalog(tab).filter((it) => { const i = itemInfo(tab, it.id); return i.price > 0 && !i.hidden && !isLimited(tab, it.id) && !["ny", "anniv"].includes(collectionOf(tab, it.id)); }),
+                  )}
             </>
           )}
           {tab === "badges" && <BadgesTab onGift={(id, name, price) => setGift({ item: `badge:${id}`, label: `${name} badge`, price })} />}
@@ -209,7 +234,7 @@ function AnniversaryShelf({
   return (
     <section className="hz-an-shelf mb-6 rounded-2xl border border-[#ffb347]/50 p-4 text-white">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="font-display text-lg font-extrabold">🌅 50 days of Horizon</h2>
+        <h2 className="font-display text-lg font-extrabold">Horizon 50th Anniversary</h2>
         <span className="rounded-full bg-[#ffd23b] px-2 py-0.5 text-[10px] font-extrabold tracking-widest text-[#3a1a00]">ANNIVERSARY EXCLUSIVE</span>
         <span className="text-sm text-white/80">
           {phase === "soon" ? `Opens ${opens}, our 50th day. Here until ${lastDay}` : `Here until ${lastDay}`}, then gone for good. Anything you get is yours to keep.
@@ -298,7 +323,7 @@ function NewYearShelf({
   return (
     <section className="hz-ny-shelf mb-6 rounded-2xl border border-[#ffd36e]/40 p-4 text-white">
       <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="font-display text-lg font-extrabold">🎆 New Year collection</h2>
+        <h2 className="font-display text-lg font-extrabold">New Year</h2>
         {released ? (
           <span className="rounded-full bg-[#ffd36e] px-2 py-0.5 text-[10px] font-extrabold tracking-widest text-[#15131c]">NEW</span>
         ) : (
@@ -380,7 +405,7 @@ function ChristmasShelf({ kind, onBuy }: { kind: ItemKind; onBuy: (kind: ItemKin
   return (
     <section className="hz-xmas-shelf mb-6 rounded-2xl border border-[#d0142c]/40 p-4">
       <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="font-display text-lg font-extrabold">🎄 Christmas collection</h2>
+        <h2 className="font-display text-lg font-extrabold">First Christmas with Horizon</h2>
         <span className="rounded-full bg-[#d0142c] px-2 py-0.5 text-[10px] font-extrabold tracking-widest text-white">LIMITED</span>
         <span className="text-sm text-muted-foreground">
           {onSale

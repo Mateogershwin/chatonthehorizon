@@ -22,19 +22,20 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   name: "Name style",
 };
 
-export type Collection = "anniv" | "relic" | "ny" | "xmas" | "hk" | "mn" | "mk" | "owner" | "admin" | "classic";
-export const COLLECTIONS: { id: Collection | "all"; name: string }[] = [
-  { id: "all", name: "Everything" },
-  { id: "anniv", name: "50-day anniversary" },
-  { id: "relic", name: "Auction relics" },
-  { id: "ny", name: "New Year" },
-  { id: "xmas", name: "Christmas" },
-  { id: "hk", name: "Hollow Knight" },
-  { id: "mn", name: "Minions" },
-  { id: "mk", name: "Mario & Kirby" },
-  { id: "owner", name: "Owner exclusives" },
-  { id: "admin", name: "Admin only" },
-  { id: "classic", name: "Horizon classics" },
+export type Collection = "anniv" | "ny" | "xmas" | "food" | "mn" | "mk" | "hk" | "classic" | "relic" | "owner" | "admin";
+/** Named groups of avatar decorations, in the order the shop and Settings show them. */
+export const COLLECTIONS: { id: Collection; name: string; blurb: string }[] = [
+  { id: "anniv", name: "Horizon 50th Anniversary", blurb: "Made for Horizon's 50th day." },
+  { id: "ny", name: "New Year", blurb: "Ring in 2027 with fireworks and confetti." },
+  { id: "xmas", name: "First Christmas with Horizon", blurb: "From our very first Christmas together." },
+  { id: "food", name: "Food", blurb: "Something tasty for your avatar." },
+  { id: "mn", name: "Minions", blurb: "Goggles, crowns and a bit of mischief." },
+  { id: "mk", name: "Mario & Kirby", blurb: "Mushrooms, warp pipes and warp stars." },
+  { id: "hk", name: "Hollow Knight", blurb: "Horns, lanterns and pale wings from a kingdom below." },
+  { id: "classic", name: "Horizon Classics", blurb: "The rings and auras Horizon started with." },
+  { id: "relic", name: "Auction Relics", blurb: "One of each, only won in the Mythical Vault." },
+  { id: "owner", name: "Owner Exclusives", blurb: "Reserved for Horizon's owner." },
+  { id: "admin", name: "Admin Only", blurb: "Only Horizon admins can wear these." },
 ];
 
 export interface Decoration {
@@ -575,7 +576,29 @@ export function collectionOf(kind: ItemKind, id: string): Collection {
   if (id.startsWith("hk_")) return "hk";
   if (id.startsWith("mn_")) return "mn";
   if (id.startsWith("mk_")) return "mk";
+  if (kind === "deco" && (id.startsWith("food_") || id === "ramen")) return "food";
   return "classic";
+}
+
+/** Splits items into their collections, in COLLECTIONS order. Collections with nothing in them are left out. */
+export function groupByCollection<T extends { id: string }>(kind: ItemKind, items: T[]) {
+  return COLLECTIONS.map((c) => ({ ...c, items: items.filter((it) => collectionOf(kind, it.id) === c.id) })).filter((c) => c.items.length > 0);
+}
+
+/**
+ * The avatar decoration collections this person can browse in the shop. Seasonal ones have their own
+ * shelf, so they stay listed while that shelf is up; the rest only list what's on sale.
+ */
+export function shopCollections(opts: { isTrueOwner?: boolean }, now: number = Date.now()) {
+  const items = DECORATIONS.filter((it) => {
+    if (!canSeeItem("deco", it.id, opts)) return false;
+    const c = collectionOf("deco", it.id);
+    if (c === "anniv") return anniversaryPhase(now) !== "over";
+    if (c === "ny" || c === "xmas") return true;
+    const i = itemInfo("deco", it.id);
+    return i.price > 0 && !i.hidden;
+  });
+  return groupByCollection("deco", items);
 }
 
 /** Owner-powered users get everything free; otherwise free items or owned items are usable. Exclusives are never free. */
