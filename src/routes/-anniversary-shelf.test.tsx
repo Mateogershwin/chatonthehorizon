@@ -36,7 +36,7 @@ const show = (iso: string) => {
   render(<QueryClientProvider client={new QueryClient()}><Page /></QueryClientProvider>);
 };
 /** The anniversary shelf's own section of the shop. */
-const shelf = () => screen.getByText(/50 days of Horizon/).closest("section")!;
+const shelf = () => screen.getByRole("heading", { name: "Horizon 50th Anniversary" }).closest("section")!;
 const buttons = (label: string) => [...shelf().querySelectorAll("button")].filter((b) => b.textContent === label);
 
 describe("anniversary shelf", () => {
@@ -78,7 +78,27 @@ describe("anniversary shelf", () => {
   });
   it("is gone after 1 January, and not in the main grid either", () => {
     show("2027-01-02T00:00:00Z");
-    expect(screen.queryByText(/50 days of Horizon/)).toBeNull();
+    expect(screen.queryByText("Horizon 50th Anniversary")).toBeNull();
     expect(screen.queryByText("GlomeBot Buddy")).toBeNull();
+  });
+});
+
+describe("browsing decorations by collection", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("shows one collection when its tile is pressed, and everything again on Show all", () => {
+    show("2026-12-23T12:00:00Z");
+    expect(screen.queryByText(/New Year/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Minions/ }));
+    expect(screen.getByText("King Bob Crown")).toBeTruthy();
+    expect(screen.queryByText("Kirby Warp Star")).toBeNull();
+    expect(screen.queryByText("Santa Hat")).toBeNull();
+    fireEvent.click(screen.getByText("Show all"));
+    expect(screen.getByText("Kirby Warp Star")).toBeTruthy();
+    expect(screen.getByText("Santa Hat")).toBeTruthy();
   });
 });

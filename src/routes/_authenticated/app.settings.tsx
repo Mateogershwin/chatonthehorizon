@@ -15,7 +15,7 @@ import { StatusList } from "@/components/horizon/status-picker";
 import { ItemTile, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HUser } from "@/lib/horizon/data";
-import { anniversaryPhase, canSeeItem, canUseItem, catalog, isAdminOnly, isAnniversary, isRelic, isUnreleased, itemInfo, type ItemKind } from "@/lib/cosmetics";
+import { anniversaryPhase, canSeeItem, canUseItem, catalog, groupByCollection, isAdminOnly, isAnniversary, isRelic, isUnreleased, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { ThemePicker } from "@/components/horizon/theme-picker";
@@ -71,6 +71,8 @@ const HOW_TO: Record<string, string> = {
   plus: "Get HorizonPLUS in the Glome Shop.",
 };
 
+const ITEM_GRID = "grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2.5";
+
 function SettingsPage() {
   const { me, uid, isOwner, isAdmin, roles } = useHorizon();
   const owned = useOwnedItems(uid);
@@ -110,6 +112,24 @@ function SettingsPage() {
     await equip(kind, id);
   }
 
+  const visibleItems = (kind: ItemKind) =>
+    catalog(kind).filter((it) => (isAdmin || isOwner || !isAdminOnly(kind, it.id)) && canSeeItem(kind, it.id, roles));
+  const noneTile = (kind: ItemKind) => (
+    <ItemTile kind={kind} id={null} name="None" user={me} owned={[]} selected={!me[KIND_COLUMN[kind]]} onClick={() => pick(kind, null)} />
+  );
+  const itemTile = (kind: ItemKind, it: { id: string; name: string }) => (
+    <ItemTile
+      key={it.id}
+      kind={kind}
+      id={it.id}
+      name={it.name}
+      user={me}
+      owned={owned.data ?? []}
+      selected={me[KIND_COLUMN[kind]] === it.id}
+      onClick={() => pick(kind, it.id)}
+    />
+  );
+
   return (
     <>
       <HomeSidebar />
@@ -138,21 +158,22 @@ function SettingsPage() {
                 <p className="mb-4 text-sm text-muted-foreground">
                   {isOwner ? "Everything is unlocked for you." : "Locked items can be bought in the Glome Shop."}
                 </p>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2.5">
-                  <ItemTile kind={tab} id={null} name="None" user={me} owned={[]} selected={!me[KIND_COLUMN[tab]]} onClick={() => pick(tab, null)} />
-                  {catalog(tab).filter((it) => (isAdmin || isOwner || !isAdminOnly(tab, it.id)) && canSeeItem(tab, it.id, roles)).map((it) => (
-                    <ItemTile
-                      key={it.id}
-                      kind={tab}
-                      id={it.id}
-                      name={it.name}
-                      user={me}
-                      owned={owned.data ?? []}
-                      selected={me[KIND_COLUMN[tab]] === it.id}
-                      onClick={() => pick(tab, it.id)}
-                    />
-                  ))}
-                </div>
+                {tab === "deco" ? (
+                  <div className="space-y-6">
+                    <div className={ITEM_GRID}>{noneTile(tab)}</div>
+                    {groupByCollection(tab, visibleItems(tab)).map((c) => (
+                      <section key={c.id}>
+                        <h2 className="mb-2.5 font-display font-extrabold">{c.name}</h2>
+                        <div className={ITEM_GRID}>{c.items.map((it) => itemTile(tab, it))}</div>
+                      </section>
+                    ))}
+                  </div>
+                ) : (
+                  <div className={ITEM_GRID}>
+                    {noneTile(tab)}
+                    {visibleItems(tab).map((it) => itemTile(tab, it))}
+                  </div>
+                )}
               </>
             )}
             {tab === "badges" && (

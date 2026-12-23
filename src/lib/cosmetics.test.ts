@@ -51,7 +51,7 @@ describe("Horizon cosmetics", () => {
   it("sells the Ramen Bowl decoration all year round", () => {
     expect(DECORATIONS.find((d) => d.id === "ramen")?.name).toBe("Ramen Bowl");
     expect(itemInfo("deco", "ramen")).toMatchObject({ rarity: "Epic", price: 900 });
-    expect(collectionOf("deco", "ramen")).toBe("classic");
+    expect(collectionOf("deco", "ramen")).toBe("food");
     expect(isLimited("deco", "ramen")).toBe(false);
     expect(canUseItem("deco", "ramen", { isOwner: false, owned: [] })).toBe(false);
     expect(canUseItem("deco", "ramen", { isOwner: false, owned: ["deco:ramen"] })).toBe(true);
