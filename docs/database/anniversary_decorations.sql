@@ -5,12 +5,12 @@
 
 -- 1) Prices for people without PLUS.
 INSERT INTO public.shop_items (id, kind, price, rarity, exclusive) VALUES
-  ('deco:an_chat', 'deco', 40, 'Rare', false),
-  ('deco:an_servers', 'deco', 40, 'Rare', false),
-  ('deco:an_bot', 'deco', 40, 'Epic', false),
-  ('deco:an_hoard', 'deco', 40, 'Epic', false),
-  ('deco:an_world', 'deco', 40, 'Legendary', false),
-  ('deco:an_sunrise', 'deco', 40, 'Legendary', false)
+  ('deco:an_cap', 'deco', 40, 'Rare', false),
+  ('deco:an_scarf', 'deco', 40, 'Rare', false),
+  ('deco:an_crown', 'deco', 40, 'Epic', false),
+  ('deco:an_glomebot', 'deco', 40, 'Epic', false),
+  ('deco:an_hoodie', 'deco', 40, 'Legendary', false),
+  ('deco:an_headset', 'deco', 40, 'Legendary', false)
 ON CONFLICT (id) DO NOTHING;
 
 -- 2) Is the anniversary week on right now?

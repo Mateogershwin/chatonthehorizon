@@ -926,158 +926,65 @@
     transform: rotate(360deg);
   }
 }
-/* 50-day anniversary. Small, slightly stepped movements to suit the hand-drawn art. */
-.hz-an-rays,
-.hz-an-boat {
+/* 50-day anniversary set. Origins are in avatar units (see .hz-ad-sweep). */
+.hz-an-string,
+.hz-an-tail {
   transform-box: view-box;
-  animation: hz-an-rock 3.2s ease-in-out infinite;
+  animation: hz-an-swing 3.6s ease-in-out infinite;
 }
-.hz-an-rays {
-  transform-origin: 50px 50px;
-  animation: hz-an-rock 2.4s steps(3) infinite;
+.hz-an-tail {
+  transform-origin: 18px 98px;
 }
-.hz-an-boat {
-  transform-origin: 31px 78px;
-}
-@keyframes hz-an-rock {
+@keyframes hz-an-swing {
   0%,
   100% {
-    transform: rotate(-3deg);
+    transform: rotate(-4deg);
   }
   50% {
-    transform: rotate(3deg);
+    transform: rotate(4deg);
   }
 }
-.hz-an-swell {
-  animation: hz-an-swell 4.4s ease-in-out infinite;
+.hz-an-glint {
+  animation: hz-an-glint 3s ease-in-out infinite;
 }
-.hz-an-swell.rev {
-  animation-direction: reverse;
-  animation-duration: 3.4s;
-}
-@keyframes hz-an-swell {
-  0%,
-  100% {
-    transform: translate(-4px, 0);
-  }
+@keyframes hz-an-glint {
   50% {
-    transform: translate(4px, 1.5px);
+    opacity: 0.2;
   }
 }
-.hz-an-shout {
-  animation: hz-an-shout 1.6s steps(2) infinite;
-}
-@keyframes hz-an-shout {
-  50% {
-    opacity: 0;
-  }
-}
-.hz-an-drive {
+.hz-an-wave {
   transform-box: view-box;
-  transform-origin: 50px 50px;
-  animation: hz-spin 16s linear infinite;
+  transform-origin: 11px 18px;
+  animation: hz-an-wave 3.4s ease-in-out infinite;
 }
-.hz-an-wheel {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: hz-spin 12s linear infinite;
-}
-.hz-an-flag {
-  animation: hz-an-flag 1.8s ease-in-out infinite;
-}
-@keyframes hz-an-flag {
-  50% {
-    transform: skewY(5deg);
-  }
-}
-/* GlomeBot ducks down now and then, and blinks. */
-.hz-an-peek {
-  animation: hz-an-peek 5s ease-in-out infinite;
-}
-@keyframes hz-an-peek {
+@keyframes hz-an-wave {
   0%,
-  62%,
+  45%,
   100% {
-    transform: translateY(0);
+    transform: rotate(0deg);
   }
-  72%,
-  80% {
-    transform: translateY(17px);
+  55%,
+  75% {
+    transform: rotate(-16deg);
+  }
+  65%,
+  85% {
+    transform: rotate(7deg);
   }
 }
 .hz-an-blink {
   transform-box: fill-box;
   transform-origin: 50% 50%;
-  animation: hz-an-blink 2.5s linear infinite;
+  animation: hz-an-blink 3.4s linear infinite;
 }
 @keyframes hz-an-blink {
   0%,
-  90%,
+  92%,
   100% {
     transform: scaleY(1);
   }
-  95% {
+  96% {
     transform: scaleY(0.1);
-  }
-}
-.hz-an-msg {
-  animation: hz-an-msg 3.6s ease-in-out infinite;
-}
-.hz-an-msg.rev {
-  animation-delay: -1.8s;
-}
-@keyframes hz-an-msg {
-  50% {
-    transform: translateY(-3px);
-  }
-}
-.hz-an-type {
-  animation: hz-an-type 1.2s ease-in-out infinite;
-}
-@keyframes hz-an-type {
-  0%,
-  60%,
-  100% {
-    transform: translateY(0);
-  }
-  30% {
-    transform: translateY(-3.4px);
-  }
-}
-.hz-an-badge {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: hz-an-badge 2.8s ease-in-out infinite;
-}
-@keyframes hz-an-badge {
-  0%,
-  70%,
-  100% {
-    transform: scale(1);
-  }
-  80% {
-    transform: scale(1.18) rotate(-6deg);
-  }
-}
-.hz-an-land {
-  animation: hz-an-land 3.2s ease-in infinite;
-}
-@keyframes hz-an-land {
-  0% {
-    transform: translateY(-14px);
-  }
-  14% {
-    transform: translateY(0);
-  }
-  22% {
-    transform: translateY(-4px);
-  }
-  30%,
-  88% {
-    transform: translateY(0);
-  }
-  100% {
-    transform: translateY(-14px);
   }
 }
 .hz-an-shelf {
@@ -1117,19 +1024,11 @@
   .hz-ny-sparks,
   .hz-ny-twinkle,
   .hz-ny-tick,
-  .hz-an-rays,
-  .hz-an-shout,
-  .hz-an-boat,
-  .hz-an-swell,
-  .hz-an-drive,
-  .hz-an-wheel,
-  .hz-an-flag,
-  .hz-an-peek,
+  .hz-an-string,
+  .hz-an-tail,
+  .hz-an-glint,
+  .hz-an-wave,
   .hz-an-blink,
-  .hz-an-msg,
-  .hz-an-type,
-  .hz-an-badge,
-  .hz-an-land,
   .hz-xm-bulb,
   .hz-xm-sway,
   .hz-xm-swing,
