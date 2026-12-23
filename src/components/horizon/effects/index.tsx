@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { cn } from "@/lib/utils";
 import { paintEffect } from "./paint";
 import { SCENES } from "./scenes";
 import { max, min } from "./toolkit";
@@ -8,10 +7,10 @@ import { max, min } from "./toolkit";
 const SOFT = 3;
 const FRAME_MS = 1000 / 30;
 /** The moment shown to people who have asked their device for less motion. */
-const STILL = 0.55;
+const STILL_SECONDS = 4;
 
-/** A profile effect, filling whatever it is placed in. `card` keeps it fainter lower down, where the text is. */
-export function EffectLayer({ effect, card }: { effect?: string | null; card?: boolean }) {
+/** A profile effect, filling whatever it is placed in. */
+export function EffectLayer({ effect }: { effect?: string | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const scene = effect ? SCENES[effect] : undefined;
 
@@ -28,7 +27,7 @@ export function EffectLayer({ effect, card }: { effect?: string | null; card?: b
     let h = 0;
 
     const paint = () =>
-      paintEffect(scene, canvas, soft, w, h, calm.matches ? scene.seconds * STILL : clock / 1000);
+      paintEffect(scene, canvas, soft, w, h, calm.matches ? STILL_SECONDS : clock / 1000);
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
       const gap = now - last;
@@ -74,5 +73,5 @@ export function EffectLayer({ effect, card }: { effect?: string | null; card?: b
   }, [scene]);
 
   if (!scene) return null;
-  return <canvas ref={ref} aria-hidden="true" className={cn("hz-fx", card && "hz-fx-card")} />;
+  return <canvas ref={ref} aria-hidden="true" className={"hz-fx"} />;
 }

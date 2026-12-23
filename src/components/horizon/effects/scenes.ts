@@ -1,16 +1,44 @@
-// The profile effects, one drawing each. Every scene appears, lives for a few seconds and fades away
-// again, the way the northern lights do; the fade itself is handled by the layer in index.tsx.
-// Light and drawn shapes only: no emoji and no text characters.
+// The profile effects, one illustrated scene each. Art frames the edges of the card and leaves the middle
+// clear for the words. Every scene opens with its pieces springing into place, then keeps gently moving.
+// Drawn shapes only: no emoji and no text characters.
+import {
+  ball,
+  banana,
+  bell,
+  blade,
+  bow,
+  branch,
+  cloud,
+  cookie,
+  corner,
+  drip,
+  falling,
+  flameWall,
+  flower,
+  garland,
+  gem,
+  giftBox,
+  ground,
+  heart,
+  jungleLeaf,
+  leaf,
+  mapleLeaf,
+  moon,
+  mushroom,
+  petal,
+  planet,
+  starShape,
+} from "./props";
 import {
   PI,
   TAU,
   abs,
+  arrive,
   at,
   atan2,
   bloom,
   clamp,
   cos,
-  curtain,
   curve,
   ease,
   floor,
@@ -18,17 +46,16 @@ import {
   glow,
   grad,
   hypot,
+  inked,
   lerp,
   lightLine,
   max,
   min,
-  mist,
   noise,
   pow,
   rgba,
   rnd,
   sin,
-  sqrt,
   trace,
   visits,
   type Ctx,
@@ -37,199 +64,288 @@ import {
 } from "./toolkit";
 
 export interface Scene {
-  /** Seconds from appearing to being gone. */
+  /** Seconds in one loop of the scene's main action. */
   seconds: number;
   draw: (g: Stage) => void;
 }
 
-// ---------- Shared shapes, drawn around 0,0 about 1 unit across ----------
-function petal(c: Ctx) {
-  c.beginPath();
-  c.moveTo(0, 0.5);
-  c.bezierCurveTo(-0.55, 0.15, -0.42, -0.42, -0.1, -0.5);
-  c.lineTo(0, -0.38);
-  c.lineTo(0.1, -0.5);
-  c.bezierCurveTo(0.42, -0.42, 0.55, 0.15, 0, 0.5);
+/** The colours for the i-th thing, going round the list. */
+function pick<T>(list: readonly T[], i: number): T {
+  return list[i % list.length]!;
 }
 
-function mapleLeaf(c: Ctx) {
-  const half: Pt[] = [
-    [0, -0.5],
-    [0.09, -0.3],
-    [0.2, -0.36],
-    [0.17, -0.12],
-    [0.33, -0.26],
-    [0.37, -0.17],
-    [0.5, -0.17],
-    [0.42, -0.02],
-    [0.47, 0.05],
-    [0.24, 0.2],
-    [0.26, 0.28],
-    [0.03, 0.25],
-  ];
-  c.beginPath();
-  half.forEach(([x, y]) => c.lineTo(x, y));
-  [...half].reverse().forEach(([x, y]) => c.lineTo(-x, y));
-  c.closePath();
-}
-
-const heartPoint = (q: number, x: number, y: number, r: number): Pt => {
-  const a = q * TAU;
-  return [
-    x + (r * 16 * pow(sin(a), 3)) / 17,
-    y - (r * (13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a))) / 17,
-  ];
-};
-
-function starPath(c: Ctx, r: number, inner = 0.5, points = 5) {
-  c.beginPath();
-  for (let i = 0; i < points * 2; i++) {
-    const d = i % 2 ? r * inner : r;
-    c.lineTo(sin((i * PI) / points) * d, -cos((i * PI) / points) * d);
-  }
-  c.closePath();
-}
-
-/** The middle of the show: beside the avatar on a tall card, dead centre in a short preview. */
-const middle = ({ w, h }: Stage): Pt => (h > w * 0.8 ? [w * 0.64, h * 0.34] : [w * 0.5, h * 0.5]);
-
-/** Where light pools near the foot of the card. */
-const flames = (g: Stage, colors: string[], a: number, seed = 0) => {
-  curtain(g, { colors, y: 1.04, height: 0.5, sway: 0.03, seed, speed: 3.2, a });
-  curtain(g, { colors, y: 1.06, height: 0.34, sway: 0.03, seed: seed + 4, speed: 4.5, a: a * 0.9 });
-};
+/** The clear space beside the avatar on a tall card, or dead centre in a short preview. */
+const middle = ({ w, h }: Stage): Pt => (h > w * 0.8 ? [w * 0.7, h * 0.24] : [w * 0.5, h * 0.5]);
 
 // ---------- Classics ----------
-function snow(g: Stage) {
-  const { c, s, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#4a5cff", "#3fa8ff", "#8fe6ff"],
-    y: 0.42,
-    height: 0.5,
-    seed: 1,
-    speed: 0.6,
-    a: 0.5,
-  });
-  mist(g, ["#bfe6ff", "#8fb8ff"], 0.16, 0.85, 0.3);
-  // Frost crystals grow outwards arm by arm, then melt.
-  visits(t, 7, 7, ({ i, p, a, r }) => {
-    const size = u * (0.07 + r(1) * 0.11);
-    const x = w * (0.06 + r(2) * 0.88);
-    const y = h * (0.08 + r(3) * 0.84);
-    const grow = ease(0, 0.45, p);
-    glow(s, x, y, size * 1.6, "#a9dcff", a * 0.35);
+function crystal(c: Ctx, x: number, y: number, r: number, turn: number) {
+  at(c, x, y, turn, r, r, () => {
     c.lineCap = "round";
-    c.strokeStyle = rgba("#f2fbff", a * 0.9);
-    at(c, x, y, r(4) + t * 0.05, size, size, () => {
-      for (let arm = 0; arm < 6; arm++) {
-        c.rotate(PI / 3);
-        c.lineWidth = 0.05;
-        c.beginPath();
+    for (const [col, width] of [
+      ["#5a9ad8", 0.24],
+      ["#ffffff", 0.12],
+    ] as const) {
+      c.strokeStyle = col;
+      c.lineWidth = width;
+      c.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * PI) / 3;
         c.moveTo(0, 0);
-        c.lineTo(0, -grow);
-        for (const [d, l] of [
-          [0.3, 0.2],
-          [0.52, 0.27 + (i % 3) * 0.05],
-          [0.76, 0.16],
-        ] as const) {
-          const q = ease(d, d + 0.3, grow * 1.3) * l;
-          c.moveTo(-q * 0.8, -d - q * 0.7);
-          c.lineTo(0, -d);
-          c.lineTo(q * 0.8, -d - q * 0.7);
+        c.lineTo(cos(a), sin(a));
+        for (const s of [-0.5, 0.5]) {
+          c.moveTo(cos(a) * 0.55, sin(a) * 0.55);
+          c.lineTo(
+            cos(a) * 0.55 + cos(a + s * 1.6) * 0.34,
+            sin(a) * 0.55 + sin(a + s * 1.6) * 0.34,
+          );
         }
-        c.stroke();
       }
-    });
+      c.stroke();
+    }
   });
+}
+
+function snow(g: Stage) {
+  const { c, w, u, t } = g;
+  // Icicles under a lip of snow along the top.
+  const q = arrive(t, 0, 0.9);
+  const n = floor(w / (u * 0.055));
+  for (let i = 0; i < n; i++) {
+    const x = ((i + 0.5) / n) * w;
+    const side = 0.35 + pow(abs((x / w) * 2 - 1), 1.6);
+    const len = u * (0.05 + 0.15 * rnd(i + 3) * side) * q;
+    const wide = u * 0.021;
+    c.beginPath();
+    c.moveTo(x - wide, 0);
+    c.quadraticCurveTo(x - wide * 0.5, len * 0.5, x, len);
+    c.quadraticCurveTo(x + wide * 0.6, len * 0.5, x + wide, 0);
+    inked(
+      c,
+      grad(c, x - wide, 0, x + wide, 0, ["#ffffff", "#bfe6ff", "#6fb8ee"]),
+      "#3a78b4",
+      u * 0.005,
+    );
+    if (i % 3 === 0) glint(c, x, len * 0.8, u * 0.03, "#ffffff", pow(max(0, sin(t * 1.6 + i)), 8));
+  }
+  c.beginPath();
+  c.moveTo(0, -u * 0.05);
+  const lumps = floor(n / 2);
+  for (let i = 0; i < lumps; i++)
+    c.ellipse(
+      ((i + 0.5) / lumps) * w,
+      0,
+      w / lumps / 2,
+      u * (0.045 + 0.03 * rnd(i + 9)) * q,
+      0,
+      PI,
+      0,
+      true,
+    );
+  c.lineTo(w, -u * 0.05);
+  inked(c, grad(c, 0, 0, 0, u * 0.07, ["#ffffff", "#d3ebff"]), "#7fb2de", u * 0.006);
+  falling(g, 30, 8, (x, y, i) => {
+    if (i % 6 === 0) crystal(c, x, y, u * (0.024 + 0.014 * rnd(i)), t * 0.5 + i);
+    else {
+      c.fillStyle = "rgba(255,255,255,0.92)";
+      c.beginPath();
+      c.arc(x, y, u * (0.005 + 0.007 * rnd(i)), 0, TAU);
+      c.fill();
+    }
+  });
+  ground(g, 0.1, 0.03, "#a9d0f5", "#5a92c8", 3, 0.1);
+  ground(g, 0.055, 0.02, "#ffffff", "#9cc6ea", 1, 0.08);
 }
 
 function blossom(g: Stage) {
-  const { c, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#8a4dff", "#ff5aa8", "#ffa6cc"],
-    y: 0.44,
-    height: 0.46,
-    seed: 5,
-    speed: 0.6,
-    a: 0.5,
-  });
-  // A breeze carries petals sideways. Near ones are large and soft, far ones small and sharp.
-  visits(t, 18, 6, ({ i, p, a, r }) => {
-    const near = i % 6 === 0;
-    const size = u * (near ? 0.13 : 0.035 + r(1) * 0.035);
-    const x = w * (r(2) * 0.95 + (p - 0.5) * 0.35);
-    const y = h * (0.05 + r(3) * 0.85) + sin(p * 6 + i) * u * 0.05 + p * u * 0.08;
-    const target = near ? g.s : c;
-    at(
-      target,
-      x,
-      y,
-      r(4) * TAU + p * 2.5,
-      size * (0.35 + 0.65 * abs(sin(t * 0.9 + i * 2))),
-      size,
-      () => {
-        target.fillStyle = grad(target, 0, -0.5, 0, 0.5, [
-          rgba("#fff0f6", a * (near ? 0.4 : 0.95)),
-          rgba("#ff86b4", a * (near ? 0.35 : 0.95)),
-        ]);
-        petal(target);
-        target.fill();
-      },
+  const { c, u, t } = g;
+  const spray = (small: boolean) => (k: Ctx) => {
+    const q = arrive(t, 0.35, 0.8);
+    const y = small ? -1 : 1;
+    branch(
+      k,
+      [
+        [-0.04, 0.03 * y],
+        [0.12, 0.09 * y],
+        [0.26, 0.1 * y],
+        [0.4, 0.17 * y],
+        [0.52, 0.18 * y],
+      ],
+      0.045,
     );
+    branch(
+      k,
+      [
+        [0.12, 0.09 * y],
+        [0.17, 0.2 * y],
+        [0.16, 0.3 * y],
+      ],
+      0.028,
+    );
+    branch(
+      k,
+      [
+        [0.3, 0.12 * y],
+        [0.38, 0.06 * y],
+        [0.46, 0.04 * y],
+      ],
+      0.02,
+    );
+    leaf(k, 0.24, 0.1 * y, 0.08 * q, 1.2 * y, "#a8d86a", "#5a9a3a");
+    leaf(k, 0.5, 0.18 * y, 0.07 * q, 0.5 * y, "#a8d86a", "#5a9a3a");
+    for (const [i, [x, fy, r]] of (
+      [
+        [0.1, 0.07, 0.055],
+        [0.19, 0.16, 0.045],
+        [0.16, 0.29, 0.05],
+        [0.26, 0.06, 0.05],
+        [0.35, 0.16, 0.058],
+        [0.45, 0.04, 0.042],
+        [0.5, 0.21, 0.045],
+        [0.04, 0.16, 0.04],
+        [0.43, 0.13, 0.034],
+      ] as const
+    ).entries())
+      flower(k, x, fy * y, r * arrive(t, 0.4 + i * 0.07, 0.6), i + sin(t * 0.8 + i) * 0.08);
+  };
+  falling(g, 16, 9, (x, y, i) =>
+    at(c, x, y, i + t * 0.7, u * 0.034 * (0.35 + 0.65 * abs(sin(t * 1.1 + i))), u * 0.034, () => {
+      petal(c);
+      inked(c, grad(c, 0, -0.5, 0, 0.5, ["#fff0f6", "#ff9cc2"]), "#c05a88", 0.06);
+    }),
+  );
+  corner(g, "tr", 0, spray(false));
+  corner(g, "bl", 0.15, (k) => {
+    k.scale(0.72, 0.72);
+    spray(true)(k);
   });
 }
 
 function hearts(g: Stage) {
-  const { c, u, t, p } = g;
-  const [x, y] = middle(g);
-  curtain(g, {
-    colors: ["#7a2bff", "#ff2d7f", "#ff7fb0"],
-    y: 0.52,
-    height: 0.5,
-    seed: 2,
-    speed: 1,
-    a: 0.5,
-  });
-  // One heart, drawn in a single stroke of light. It beats twice, then breaks into sparks.
-  const beat = 1 + 0.05 * pow(max(0, sin(t * 4.2)), 6);
-  const gone = ease(0.72, 0.95, p);
-  [1, 0.72].forEach((size, i) => {
-    const r = u * 0.27 * size * beat * (1 + gone * 0.15);
-    const pts = curve(90, (q) => heartPoint(q, x, y, r));
-    const drawn = ease(0.04 + i * 0.08, 0.4 + i * 0.08, p);
-    lightLine(
-      g,
-      (k) => trace(k, pts, drawn),
-      i ? "#ff9ec4" : "#ff3d8b",
-      u * (i ? 0.007 : 0.014),
-      1 - gone,
-      "#fff0f6",
-    );
-    if (drawn > 0 && drawn < 1) {
-      const tip = pts[floor(drawn * 90)]!;
-      glow(c, tip[0], tip[1], u * 0.05, "#ffd9e8", 1);
-    }
-  });
-  for (let i = 0; i < 46; i++) {
-    const [sx, sy] = heartPoint(i / 46, x, y, u * 0.27);
-    const far = gone * u * (0.05 + rnd(i) * 0.16);
-    const dir = atan2(sy - y, sx - x) + (rnd(i + 60) - 0.5);
-    glow(
+  const { c, u, t } = g;
+  const tones: [string, string, string][] = [
+    ["#ffb0cc", "#ff3d7f", "#7a0f3a"],
+    ["#ff8a9a", "#d91f4a", "#5e0a22"],
+    ["#ffe0ec", "#ff8fb8", "#a03a68"],
+  ];
+  const beat = 1 + 0.06 * pow(max(0, sin(t * 3.4)), 6);
+  const bunch =
+    (list: readonly (readonly [number, number, number, number])[], y: number, delay: number) =>
+    (k: Ctx) =>
+      list.forEach(([x, hy, r, turn], i) =>
+        heart(
+          k,
+          x,
+          hy * y,
+          r * arrive(t, delay + i * 0.08, 0.6) * (i % 2 ? 1 : beat),
+          turn + sin(t * 1.3 + i) * 0.06,
+          ...pick(tones, i),
+        ),
+      );
+  visits(t, 7, 5, ({ i, a, r }) =>
+    heart(
       c,
-      sx + cos(dir) * far,
-      sy + sin(dir) * far,
-      u * (0.008 + rnd(i + 9) * 0.012),
-      "#ff9ec4",
-      bloom(gone, 0.2, 0.6),
+      g.w * (0.05 + r(1) * 0.9),
+      g.h * (0.1 + r(2) * 0.75),
+      u * (0.016 + 0.016 * r(3)) * a,
+      (r(4) - 0.5) * 0.8,
+      ...pick(tones, i),
+    ),
+  );
+  corner(
+    g,
+    "bl",
+    0,
+    bunch(
+      [
+        [0.23, 0.05, 0.06, 0.3],
+        [0.03, 0.2, 0.06, -0.3],
+        [0.15, 0.13, 0.065, 0.1],
+        [0.07, 0.07, 0.1, -0.2],
+        [0.33, 0.02, 0.045, 0.4],
+      ],
+      -1,
+      0.1,
+    ),
+  );
+  corner(
+    g,
+    "br",
+    0.1,
+    bunch(
+      [
+        [0.26, 0.04, 0.05, 0.4],
+        [0.05, 0.24, 0.055, -0.2],
+        [0.19, 0.11, 0.075, 0.2],
+        [0.07, 0.09, 0.12, -0.15],
+        [0.35, 0.02, 0.04, 0.3],
+      ],
+      -1,
+      0.2,
+    ),
+  );
+  corner(
+    g,
+    "tr",
+    0.2,
+    bunch(
+      [
+        [0.05, 0.2, 0.05, -0.3],
+        [0.21, 0.05, 0.055, 0.35],
+        [0.08, 0.07, 0.09, 0.1],
+        [0.32, 0.03, 0.035, 0.2],
+      ],
+      1,
+      0.3,
+    ),
+  );
+}
+
+function sea(c: Ctx, t: number, tint: number) {
+  // Seaweed and a stub of coral.
+  for (const [i, [x, len, wide]] of (
+    [
+      [0.03, 0.34, 0.035],
+      [0.1, 0.24, 0.03],
+      [0.24, 0.17, 0.026],
+    ] as const
+  ).entries())
+    blade(
+      c,
+      x,
+      0.02,
+      len * arrive(t, 0.1 + i * 0.1),
+      wide,
+      (q) => sin(q * 5 - t * 1.4 + i * 2 + tint) * 0.03 * q,
+      grad(c, 0, 0, 0, -len, ["#1a7a5a", "#5fd68a"]),
+      "#0a3a30",
     );
+  const up = arrive(t, 0.3);
+  for (const [col, extra] of [
+    ["#6e1838", 0.014],
+    ["#ff6a88", 0],
+    ["#ffb0b8", -0.018],
+  ] as const) {
+    c.strokeStyle = col;
+    c.lineCap = "round";
+    c.lineWidth = 0.032 + extra;
+    c.beginPath();
+    for (const [x0, y0, x1, y1] of [
+      [0.17, 0.02, 0.17, -0.09],
+      [0.17, -0.05, 0.12, -0.12],
+      [0.17, -0.07, 0.22, -0.13],
+      [0.17, -0.09, 0.16, -0.17],
+    ] as const) {
+      c.moveTo(x0, y0 * up);
+      c.lineTo(x1, y1 * up);
+    }
+    c.stroke();
   }
 }
 
 function bubbles(g: Stage) {
   const { c, w, h, u, t } = g;
-  mist(g, ["#4ad6ff", "#7f8bff", "#ff9ee6"], 0.18, 0.5, 1);
   visits(t, 9, 6.5, ({ i, p, r }) => {
-    const size = u * (0.05 + r(1) * 0.11);
+    const size = u * (0.035 + r(1) * 0.07);
     const pop = ease(0.86, 1, p);
     const born = ease(0, 0.28, p);
     const x = w * (0.08 + r(2) * 0.84) + sin(t * 0.6 + i) * u * 0.03;
@@ -273,254 +389,360 @@ function bubbles(g: Stage) {
   });
 }
 
-function confetti(g: Stage) {
-  const { c, s, w, h, u, t } = g;
-  const colors = ["#ff4f7b", "#ffd23f", "#3ddc97", "#4cc9ff", "#a77bff"];
-  // Two stage lights sweep across and the foil flashes as it turns.
-  [0, 1].forEach((i) => {
-    const a = (i ? -1 : 1) * (0.35 + 0.3 * sin(t * 0.7 + i * 2));
-    at(s, w * (i ? 0.9 : 0.1), -h * 0.05, -a, 1, 1, () => {
-      s.fillStyle = grad(s, 0, 0, 0, h * 1.2, [
-        rgba(i ? "#ff7ad1" : "#6fd0ff", 0.5),
-        rgba(i ? "#ff7ad1" : "#6fd0ff", 0),
-      ]);
-      s.beginPath();
-      s.moveTo(-w * 0.01, 0);
-      s.lineTo(w * 0.01, 0);
-      s.lineTo(w * 0.2, h * 1.2);
-      s.lineTo(-w * 0.2, h * 1.2);
-      s.fill();
-    });
-  });
-  visits(t, 46, 4.5, ({ i, p, a, r }) => {
-    const size = u * (0.016 + r(1) * 0.018);
-    const x = w * r(2) + sin(t + i) * u * 0.02;
-    const y = h * r(3) + (p - 0.5) * u * 0.12;
-    const face = sin(t * (2 + r(5) * 2) + i);
-    at(c, x, y, r(4) * TAU + t * 0.6, size, size * max(0.08, abs(face)), () => {
-      c.fillStyle = rgba(colors[i % 5]!, a);
-      c.fillRect(-0.7, -1, 1.4, 2);
-      c.fillStyle = rgba("#ffffff", a * pow(abs(face), 8) * 0.85);
-      c.fillRect(-0.7, -1, 1.4, 2);
-    });
-  });
-  // Curling paper streamers.
-  visits(t, 5, 6, ({ i, p, a, r }) => {
-    const x = w * (0.1 + r(1) * 0.8);
-    const y = h * (0.1 + r(2) * 0.6);
-    const pts = curve(50, (q) => [x + sin(q * 15 + t * 2) * u * 0.03, y + (q - 0.5) * u * 0.4]);
-    c.strokeStyle = rgba(colors[(i + 2) % 5]!, a);
-    c.lineWidth = u * 0.013;
-    trace(c, pts, ease(0, 0.4, p));
-    c.stroke();
-  });
+function bubblesScene(g: Stage) {
+  bubbles(g);
+  ground(g, 0.045, 0.012, "#e8cf96", "#8a6a3a", 5, 0.05);
+  corner(g, "bl", 0, (k) => sea(k, g.t, 0));
+  corner(g, "br", 0.12, (k) => sea(k, g.t, 2));
 }
 
-function fire(g: Stage) {
-  const { c, w, h, u, t, p } = g;
-  const a = 0.55 + 0.45 * bloom(p, 0.4, 0.5);
-  flames(g, ["#7a1200", "#ff4a0a", "#ffb02e", "#fff0b0"], 0.75 * a);
-  mist(g, ["#ff5a1f", "#ff9a2e"], 0.3 * a, 1, 0.2);
-  visits(t, 26, 3, ({ i, a: v, r }) => {
-    const x = w * r(1) + sin(t * 1.4 + i) * u * 0.03;
-    const y = h * (0.5 + r(2) * 0.45);
-    const k = v * (0.5 + 0.5 * noise(t * 6 + i * 9));
-    glow(c, x, y, u * 0.022, "#ff7a1f", k);
-    glow(c, x, y, u * 0.007, "#fff3c4", k);
+const PARTY = ["#ff4f7b", "#ffd23f", "#3ddc97", "#4cc9ff", "#a77bff"];
+
+function confetti(g: Stage) {
+  const { c, w, u, t, p } = g;
+  const dark = "#2a1a3a";
+  falling(g, 34, 7, (x, y, i) => {
+    const face = abs(sin(t * 2.2 + i));
+    at(c, x, y, i + t * 0.8, u * 0.013, u * 0.013 * max(0.15, face), () => {
+      c.beginPath();
+      if (i % 3) c.rect(-0.7, -1, 1.4, 2);
+      else c.arc(0, 0, 0.9, 0, TAU);
+      c.fillStyle = PARTY[i % 5]!;
+      c.fill();
+    });
   });
+  // Poppers fire from the bottom corners.
+  for (const side of [-1, 1])
+    for (let i = 0; i < 26; i++) {
+      const q = clamp(p * 3.2 - 0.12 - rnd(i) * 0.1);
+      if (q <= 0 || q >= 1) continue;
+      const a = -PI / 2 - side * (0.25 + rnd(i + 5) * 0.7);
+      const d = u * (0.2 + rnd(i + 9) * 0.55) * (1 - pow(1 - q, 3));
+      const x = (side < 0 ? 0.09 * u : w - 0.09 * u) + cos(a) * d;
+      const y = g.h - u * 0.16 + sin(a) * d + q * q * u * 0.25;
+      at(c, x, y, i + t * 5, u * 0.013, u * 0.013, () => {
+        c.fillStyle = rgba(PARTY[i % 5]!, 1 - ease(0.7, 1, q));
+        c.fillRect(-0.7, -1, 1.4, 2);
+      });
+    }
+  const popper = (k: Ctx) => {
+    const kick = 1 + 0.12 * bloom(clamp(p * 6), 0.2, 0.6);
+    at(k, 0.07, -0.06, 0.38, 0.14 * kick, 0.14 / kick, () => {
+      trace(k, [
+        [-0.36, -0.7],
+        [0.36, -0.7],
+        [0, 0.55],
+      ]);
+      k.closePath();
+      inked(k, "#ff4f7b", dark, 0.07);
+      k.save();
+      k.clip();
+      k.fillStyle = "#ffd23f";
+      for (const y of [-0.45, 0, 0.4]) k.fillRect(-0.5, y, 1, 0.17);
+      k.restore();
+      k.beginPath();
+      k.ellipse(0, -0.7, 0.37, 0.12, 0, 0, TAU);
+      inked(k, "#8a1f48", dark, 0.06);
+    });
+  };
+  corner(g, "bl", 0, popper, 0);
+  corner(g, "br", 0, popper, 0);
+  // Bunting.
+  const q = arrive(t, 0, 0.9);
+  const line = (v: number): Pt => [
+    v * w,
+    u * (0.012 + 0.09 * abs(sin(v * PI * 2)) * q) - (1 - q) * u * 0.2,
+  ];
+  c.strokeStyle = dark;
+  c.lineWidth = u * 0.008;
+  trace(c, curve(50, line));
+  c.stroke();
+  const n = max(8, floor(w / (u * 0.085)));
+  for (let i = 0; i < n; i++) {
+    const [x, y] = line((i + 0.5) / n);
+    at(c, x, y, sin(t * 1.8 + i) * 0.14, u * 0.036, u * 0.036, () => {
+      trace(c, [
+        [-0.9, 0],
+        [0.9, 0],
+        [0, 2],
+      ]);
+      c.closePath();
+      inked(c, PARTY[i % 5]!, dark, 0.16);
+      c.fillStyle = "rgba(255,255,255,0.35)";
+      trace(c, [
+        [-0.65, 0.2],
+        [-0.2, 0.2],
+        [-0.1, 1.4],
+      ]);
+      c.fill();
+    });
+  }
 }
+
+const embers = ({ c, w, h, u, t }: Stage, color: string, count = 18) =>
+  visits(t, count, 3, ({ i, a, p, r }) => {
+    const x = w * r(1) + sin(t * 1.6 + i) * u * 0.02;
+    const y = h * (0.55 + r(2) * 0.4) - p * u * 0.1;
+    glow(c, x, y, u * 0.022, color, a * 0.7);
+    c.fillStyle = rgba("#fff3c4", a);
+    c.beginPath();
+    c.arc(x, y, u * 0.005, 0, TAU);
+    c.fill();
+  });
+
+const FIRE = ["#d9300c", "#ff7a14", "#ffc42e", "#fff3a8"] as const;
+
+function fire(g: Stage) {
+  glow(g.s, g.w / 2, g.h, g.w * 0.75, "#ff5a14", 0.5, g.u * 0.5);
+  embers(g, "#ff7a1f", 24);
+  flameWall(g, FIRE, "#5e0f04", 0.27);
+}
+
+const NIGHT = ["#7f86d8", "#565cae", "#23264f"] as const;
 
 function stars(g: Stage) {
   const { c, s, w, h, u, t, p, k } = g;
-  // The Milky Way leans across the card.
-  for (let i = 0; i < 16; i++) {
-    const q = i / 15;
-    glow(
-      s,
-      w * (q * 1.1 - 0.05),
-      h * (0.72 - q * 0.55) + sin(i * 3) * h * 0.04,
-      u * 0.26,
-      i % 3 ? "#5a6cff" : "#c99bff",
-      0.2 + 0.12 * noise(t * 0.3 + i),
-      u * 0.15,
-    );
+  for (let i = 0; i < 46; i++) {
+    c.fillStyle = rgba(i % 4 ? "#ffffff" : "#ffe2a8", 0.25 + 0.75 * noise(t * 0.9 + i * 7));
+    c.beginPath();
+    c.arc(rnd(i) * w, rnd(i + 200) * h * 0.85, u * (0.002 + rnd(i + 400) * 0.003), 0, TAU);
+    c.fill();
   }
-  for (let i = 0; i < 90; i++) {
-    const q = rnd(i);
-    const band = i % 2 === 0;
-    const y = band ? 0.72 - q * 0.55 + (rnd(i + 200) - 0.5) * 0.2 : rnd(i + 200);
-    const tw = 0.35 + 0.65 * noise(t * (0.8 + rnd(i + 5)) + i * 7);
-    const appear = ease(rnd(i + 300) * 0.2, rnd(i + 300) * 0.2 + 0.1, p);
-    if (i % 15 === 0) glint(c, q * w, y * h, u * (0.035 + 0.03 * tw), "#cfe0ff", tw * appear);
-    else {
-      c.fillStyle = rgba(i % 4 ? "#ffffff" : "#ffe2a8", tw * appear);
-      c.beginPath();
-      c.arc(q * w, y * h, max(0.5, u * (0.0015 + rnd(i + 400) * 0.0028)), 0, TAU);
-      c.fill();
-    }
-  }
-  // One shooting star each time.
   const f = (p - 0.45) / 0.14;
   if (f > 0 && f < 1) {
-    const x = w * (0.2 + rnd(k) * 0.3 + f * 0.5);
-    const y = h * (0.12 + f * 0.25);
-    const l = u * 0.35;
-    const d = hypot(w * 0.5, h * 0.25);
-    const ex = x - (l * w * 0.5) / d;
-    const ey = y - (l * h * 0.25) / d;
-    c.strokeStyle = grad(c, x, y, ex, ey, [
+    const x = w * (0.15 + rnd(k) * 0.2 + f * 0.5);
+    const y = h * (0.08 + f * 0.25);
+    c.strokeStyle = grad(c, x, y, x - u * 0.28, y - u * 0.16, [
       rgba("#ffffff", bloom(f, 0.2, 0.5)),
       rgba("#9fc4ff", 0),
     ]);
-    c.lineWidth = u * 0.008;
+    c.lineWidth = u * 0.012;
     c.lineCap = "round";
     trace(c, [
       [x, y],
-      [ex, ey],
+      [x - u * 0.28, y - u * 0.16],
     ]);
     c.stroke();
-    glow(c, x, y, u * 0.04, "#dfeaff", bloom(f, 0.2, 0.5));
+    starShape(c, x, y, u * 0.028 * bloom(f, 0.2, 0.5), t * 4);
+  }
+  // Paper stars hang on threads.
+  for (const [i, [x, len, r]] of (
+    [
+      [0.06, 0.2, 0.028],
+      [0.2, 0.1, 0.02],
+      [0.4, 0.07, 0.024],
+      [0.56, 0.17, 0.028],
+      [0.95, 0.42, 0.024],
+    ] as const
+  ).entries()) {
+    const l = u * len * arrive(t, 0.1 + i * 0.08);
+    const a = sin(t * 0.9 + i * 2) * 0.06;
+    c.strokeStyle = "rgba(210,215,255,0.7)";
+    c.lineWidth = u * 0.004;
+    trace(c, [
+      [x * w, 0],
+      [x * w + sin(a) * l, l],
+    ]);
+    c.stroke();
+    starShape(c, x * w + sin(a) * l, l, u * r, a * 3);
+  }
+  corner(g, "tr", 0.1, (m) => {
+    moon(m, 0.15, 0.14, 0.085);
+    cloud(m, 0.2, 0.225, 0.075, NIGHT, 4);
+  });
+  clouds(g, NIGHT, 0.13);
+}
+
+/** A bank of cartoon clouds along the bottom, highest in the corners. */
+function clouds(
+  { c, w, h, u, t }: Stage,
+  tones: readonly [string, string, string],
+  size: number,
+  seed = 0,
+) {
+  const n = max(5, floor(w / (u * 0.17)));
+  for (const i of Array.from({ length: n + 1 }, (_, v) => v).sort(
+    (a, b) => abs(b - n / 2) - abs(a - n / 2),
+  )) {
+    const side = pow(abs((i / n) * 2 - 1), 2);
+    cloud(
+      c,
+      (i / n) * w + sin(t * 0.5 + i) * u * 0.012,
+      h + u * (0.03 - side * 0.05) + (1 - arrive(t, side * 0.2)) * u * 0.3,
+      u * size * (0.7 + 0.45 * side + 0.2 * rnd(i + seed)),
+      tones,
+      i + seed,
+    );
   }
 }
 
-/** Slanted shafts of light from the top left. */
-function shafts({ s, w, h, t }: Stage, color: string, a: number) {
-  for (let i = 0; i < 7; i++) {
-    const v = a * (0.2 + 0.8 * noise(t * 0.4 + i * 4, i));
-    const wide = w * (0.05 + rnd(i) * 0.08);
-    at(s, w * (i * 0.2 - 0.1), -h * 0.05, -0.5, 1, 1, () => {
-      // Built from thin layers so the edges are feathered.
-      for (let n = 1; n <= 6; n++) {
-        const q = n / 6;
-        s.fillStyle = grad(s, 0, 0, 0, h * 1.15, [
-          rgba(color, v / 5),
-          rgba(color, v * 0.1),
-          rgba(color, 0),
-        ]);
-        s.beginPath();
-        s.moveTo(-wide * 0.5 * q, 0);
-        s.lineTo(wide * 0.5 * q, 0);
-        s.lineTo(wide * 1.7 * q, h * 1.15);
-        s.lineTo(-wide * 1.7 * q, h * 1.15);
-        s.fill();
-      }
-    });
-  }
-}
+const AUTUMN: [string, string][] = [
+  ["#ffd76a", "#e88a1c"],
+  ["#ff9a4a", "#c2360f"],
+  ["#f2b84a", "#a85a14"],
+  ["#ff7a4a", "#a01f14"],
+];
 
 function leaves(g: Stage) {
   const { c, w, h, u, t } = g;
-  shafts(g, "#ffb54a", 0.42);
-  const tones = [
-    ["#ffcf5c", "#e0701a"],
-    ["#ff8a3c", "#a8260f"],
-    ["#e8a13a", "#8a4a12"],
-  ] as const;
-  visits(t, 11, 7, ({ i, p, a, r }) => {
-    const size = u * (0.07 + r(1) * 0.07);
-    // Each leaf drifts round a lazy curve instead of dropping.
-    const x = w * (0.05 + r(2) * 0.9) + cos(p * 4 + i) * u * 0.12;
-    const y = h * (0.06 + r(3) * 0.82) + sin(p * 4 + i) * u * 0.06;
-    const [light, dark] = tones[i % 3]!;
-    at(
+  falling(g, 9, 9, (x, y, i) =>
+    mapleLeaf(
       c,
       x,
       y,
-      r(4) * TAU + sin(p * 5) * 0.8,
-      size * (0.45 + 0.55 * abs(cos(p * 4 + i))),
-      size,
-      () => {
-        c.fillStyle = grad(c, -0.4, -0.4, 0.4, 0.4, [rgba(light, a), rgba(dark, a)]);
-        mapleLeaf(c);
-        c.fill();
-        c.strokeStyle = rgba("#5a1c08", a * 0.55);
-        c.lineWidth = 0.022;
-        c.beginPath();
-        for (const [vx, vy] of [
-          [0, -0.4],
-          [0.36, -0.13],
-          [-0.36, -0.13],
-          [0.2, 0.2],
-          [-0.2, 0.2],
-        ] as Pt[]) {
-          c.moveTo(0, 0.24);
-          c.lineTo(vx, vy);
-        }
-        c.stroke();
-        c.lineWidth = 0.035;
-        c.beginPath();
-        c.moveTo(0, 0.2);
-        c.quadraticCurveTo(0.02, 0.36, 0.06, 0.5);
-        c.stroke();
-      },
+      u * (0.05 + 0.025 * rnd(i)),
+      i + sin(t + i) * 0.9,
+      ...pick(AUTUMN, i),
+      0.4 + 0.6 * abs(cos(t * 0.8 + i)),
+    ),
+  );
+  corner(g, "tr", 0, (k) => {
+    branch(
+      k,
+      [
+        [-0.04, 0.02],
+        [0.14, 0.08],
+        [0.3, 0.08],
+        [0.48, 0.15],
+      ],
+      0.045,
     );
+    branch(
+      k,
+      [
+        [0.12, 0.08],
+        [0.15, 0.2],
+        [0.11, 0.3],
+      ],
+      0.026,
+    );
+    for (const [i, [x, y, r, a]] of (
+      [
+        [0.05, 0.1, 0.11, 2.6],
+        [0.13, 0.31, 0.11, 3.2],
+        [0.2, 0.17, 0.12, 3.6],
+        [0.31, 0.12, 0.13, 2.8],
+        [0.49, 0.19, 0.12, 2.5],
+        [0.4, 0.09, 0.1, 0.8],
+        [0.21, 0.04, 0.1, 0.3],
+      ] as const
+    ).entries())
+      mapleLeaf(
+        k,
+        x,
+        y,
+        r * arrive(t, 0.3 + i * 0.07),
+        a + sin(t * 1.1 + i) * 0.08,
+        ...pick(AUTUMN, i),
+      );
   });
+  // A heap of leaves, deeper in the corners.
+  const n = floor((w / u) * 34);
+  for (let i = 0; i < n; i++) {
+    const x = rnd(i + 11);
+    const pile = 0.02 + 0.11 * pow(abs(x * 2 - 1), 2.2);
+    mapleLeaf(
+      c,
+      x * w,
+      h - rnd(i + 70) * pile * u + (1 - arrive(t, rnd(i) * 0.4)) * u * 0.2,
+      u * (0.075 + 0.035 * rnd(i + 30)),
+      rnd(i + 40) * TAU,
+      ...pick(AUTUMN, i),
+    );
+  }
 }
+
+const RAINY = ["#c4d4ea", "#8fa6c8", "#3a4a6e"] as const;
 
 function rain(g: Stage) {
   const { c, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#2b4a9f", "#3f7fd8", "#7fc0ff"],
-    y: 0.5,
-    height: 0.6,
-    seed: 8,
-    speed: 0.5,
-    a: 0.38,
-  });
-  mist(g, ["#5a8fd0", "#7fb4e8"], 0.2, 0.9, 0.25);
-  // A few fine threads of rain, and the rings they leave on the water.
-  visits(t, 22, 1.5, ({ a, r }) => {
-    const x = w * r(1);
-    const y = h * (0.05 + r(2) * 0.65);
-    c.strokeStyle = grad(c, x, y, x - u * 0.012, y + u * 0.13, [
-      rgba("#cfe8ff", 0),
-      rgba("#cfe8ff", a * 0.5),
-    ]);
-    c.lineWidth = max(0.7, u * 0.004);
+  c.lineCap = "round";
+  for (let i = 0; i < 40; i++) {
+    const q = (t * (0.75 + rnd(i) * 0.35) + rnd(i + 40)) % 1;
+    const x = rnd(i + 90) * w * 1.05;
+    const y = lerp(u * 0.05, h, q);
+    c.strokeStyle = i % 3 ? "rgba(150,200,255,0.75)" : "rgba(215,235,255,0.85)";
+    c.lineWidth = u * 0.006;
     trace(c, [
       [x, y],
-      [x - u * 0.012, y + u * 0.13],
+      [x - u * 0.012, y + u * 0.045],
     ]);
     c.stroke();
+  }
+  ground(g, 0.045, 0.008, "#4a86c4", "#1f4470", 2, 0.03);
+  visits(t, 9, 1.8, ({ p, r }) => {
+    c.strokeStyle = `rgba(225,242,255,${(1 - p).toFixed(3)})`;
+    c.lineWidth = u * 0.006;
+    c.beginPath();
+    c.ellipse(w * r(1), h - u * (0.008 + 0.024 * r(2)), u * 0.07 * p, u * 0.016 * p, 0, 0, TAU);
+    c.stroke();
   });
-  visits(t, 12, 3.2, ({ p, r }) => {
-    const x = w * r(1);
-    const y = h * (0.6 + r(2) * 0.36);
-    for (let i = 0; i < 3; i++) {
-      const q = clamp(p * 1.4 - i * 0.18);
-      if (q <= 0) continue;
-      const size = u * (0.05 + r(3) * 0.1) * q;
-      c.strokeStyle = rgba("#d8eeff", (1 - q) * 0.8);
-      c.lineWidth = max(0.6, u * 0.006 * (1 - q * 0.6));
-      c.beginPath();
-      c.ellipse(x, y, size, size * 0.32, 0, 0, TAU);
-      c.stroke();
-    }
+  corner(g, "tl", 0, (k) => {
+    cloud(k, 0.3, 0.0, 0.1, RAINY, 2);
+    cloud(k, 0.1, 0.02, 0.14, RAINY, 1);
+  });
+  corner(g, "tr", 0.1, (k) => {
+    cloud(k, 0.42, 0.01, 0.1, RAINY, 5);
+    cloud(k, 0.27, 0.04, 0.13, RAINY, 4);
+    cloud(k, 0.08, 0.05, 0.17, RAINY, 3);
   });
 }
 
 function music(g: Stage) {
-  const { w, u, t, p } = g;
-  const y = middle(g)[1];
-  // Five strings, plucked and left to settle back into silence.
-  const colors = ["#7f6bff", "#b48cff", "#ff8fd6", "#6fd8ff", "#c9b8ff"];
-  mist(g, ["#7f6bff", "#ff8fd6"], 0.14, 0.4, 0.5);
-  const loud = bloom(p, 0.3, 0.55);
-  colors.forEach((color, i) => {
-    const pts = curve(80, (q) => {
-      const body = pow(sin(q * PI), 1.6);
-      const wave =
-        sin(q * (14 + i * 5) - t * (3 + i * 0.7)) * 0.6 +
-        sin(q * (31 + i * 3) + t * 4) * 0.25 * noise(t + i * 3);
-      return [
-        q * w,
-        y +
-          (i - 2) * u * 0.035 * (1 + loud) +
-          wave * body * u * (0.05 + 0.13 * loud * noise(t * 0.8 + i * 5)),
-      ];
-    });
-    lightLine(g, (k) => trace(k, pts, ease(i * 0.03, 0.25 + i * 0.03, p)), color, u * 0.008, 0.75);
-  });
+  const { c, w, h, u, t } = g;
+  const dark = "#1a1230";
+  // Equaliser bars along the bottom, tallest at the sides.
+  const n = max(10, floor(w / (u * 0.052)));
+  for (let i = 0; i < n; i++) {
+    const q = (i + 0.5) / n;
+    const side = 0.35 + 0.65 * pow(abs(q * 2 - 1), 1.6);
+    const tall =
+      u * 0.25 * side * (0.25 + 0.75 * noise(t * 3.2 + i * 7)) * arrive(t, abs(q - 0.5) * 0.6);
+    const wide = (w / n) * 0.68;
+    c.beginPath();
+    c.roundRect(q * w - wide / 2, h - tall, wide, tall + u * 0.05, wide * 0.35);
+    inked(c, grad(c, 0, h - u * 0.24, 0, h, ["#ff7ad1", "#a35aff", "#4a6bff"]), dark, u * 0.007);
+    c.fillStyle = "rgba(255,255,255,0.5)";
+    c.fillRect(q * w - wide * 0.28, h - tall + wide * 0.3, wide * 0.16, max(0, tall - wide * 0.5));
+  }
+  corner(
+    g,
+    "tr",
+    0,
+    (k) => {
+      // A record, playing.
+      const [x, y, r] = [0.11, 0.1, 0.2];
+      ball(k, x, y, r, "#3a3350", "#15101f", "#07040d");
+      k.lineWidth = 0.004;
+      for (let i = 0; i < 5; i++) {
+        k.strokeStyle = "rgba(190,170,240,0.35)";
+        k.beginPath();
+        k.arc(x, y, r * (0.5 + i * 0.1), 0, TAU);
+        k.stroke();
+      }
+      at(k, x, y, t * 1.6, 1, 1, () => {
+        k.fillStyle = "rgba(255,255,255,0.14)";
+        for (const a of [0, PI]) {
+          k.beginPath();
+          k.moveTo(0, 0);
+          k.arc(0, 0, r * 0.95, a, a + 0.5);
+          k.fill();
+        }
+        k.beginPath();
+        k.arc(0, 0, r * 0.38, 0, TAU);
+        inked(k, "#ff5aa8", dark, 0.008);
+        k.beginPath();
+        k.arc(0, 0, r * 0.38, 0.2, 1.7);
+        k.lineTo(0, 0);
+        k.fillStyle = "#ffd23f";
+        k.fill();
+        k.beginPath();
+        k.arc(0, 0, r * 0.07, 0, TAU);
+        inked(k, "#ffffff", dark, 0.008);
+      });
+    },
+    0,
+  );
 }
 
 function matrix(g: Stage) {
@@ -546,6 +768,39 @@ function matrix(g: Stage) {
       if (a > 0.5) glow(s, px + cell * 0.35, py + cell * 0.45, cell * 1.4, "#0bd468", a * 0.4);
     }
   }
+}
+
+function matrixScene(g: Stage) {
+  const { c, w, h, u, t } = g;
+  c.globalAlpha = 0.9;
+  matrix(g);
+  c.globalAlpha = 1;
+  const q = arrive(t, 0, 0.6);
+  // Targeting brackets.
+  for (const [x, y, sx, sy] of [
+    [0, 0, 1, 1],
+    [w, 0, -1, 1],
+    [0, h, 1, -1],
+    [w, h, -1, -1],
+  ] as const)
+    at(c, x, y, 0, sx * u, sy * u, () => {
+      trace(c, [
+        [0.03, 0.17 * q],
+        [0.03, 0.06],
+        [0.06, 0.03],
+        [0.17 * q, 0.03],
+      ]);
+      c.strokeStyle = "#052a18";
+      c.lineCap = c.lineJoin = "round";
+      c.lineWidth = 0.02;
+      c.stroke();
+      c.strokeStyle = "#2dff8a";
+      c.lineWidth = 0.009;
+      c.stroke();
+      c.fillStyle = "#2dff8a";
+      for (let i = 0; i < 4; i++)
+        if (noise(t * 3 + i * 3) > 0.35) c.fillRect(0.05 + i * 0.022, 0.05, 0.014, 0.014);
+    });
 }
 
 function hyper(g: Stage) {
@@ -583,75 +838,183 @@ function hyper(g: Stage) {
   }
 }
 
-function ghosts(g: Stage) {
+function hyperScene(g: Stage) {
+  hyper(g);
+  corner(g, "br", 0.1, (k) =>
+    planet(k, 0.13, -0.09, 0.1, "#ffc48a", "#d0562e", "#4a1a2a", "#ffe3b0"),
+  );
+  corner(g, "tl", 0.2, (k) => ball(k, 0.09, 0.07, 0.045, "#b8f0ff", "#3a86d8", "#16305e"));
+}
+
+function bat(c: Ctx, x: number, y: number, r: number, flap: number) {
+  at(c, x, y, 0, r, r, () => {
+    c.beginPath();
+    c.moveTo(0, 0.3);
+    for (const s of [1, -1]) {
+      const pts: Pt[] = [
+        [0.18, 0.12],
+        [0.42, 0.28 - flap * 0.2],
+        [0.66, 0.1 - flap * 0.4],
+        [1, 0.16 - flap * 0.7],
+        [0.72, -0.28 - flap * 0.5],
+        [0.3, -0.12],
+        [0.16, -0.2],
+        [0.13, -0.42],
+        [0.04, -0.26],
+      ];
+      (s > 0 ? pts : [...pts].reverse()).forEach(([px, py]) => c.lineTo(px * s, py));
+    }
+    c.closePath();
+    inked(c, "#2a1c48", "#8f7fd0", 0.07);
+    c.fillStyle = "#ffd23f";
+    c.fillRect(-0.09, -0.12, 0.06, 0.06);
+    c.fillRect(0.03, -0.12, 0.06, 0.06);
+  });
+}
+
+function haunted(g: Stage) {
   const { c, s, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#2a3a8a", "#5f6fd0", "#8fc0d8"],
-    y: 0.46,
-    height: 0.5,
-    seed: 14,
-    speed: 0.4,
-    a: 0.34,
-  });
-  mist(g, ["#6f86c9", "#8f7fd0", "#5f9fb8"], 0.26, 0.85, 0.4);
-  // Pale figures gather out of the fog, look at you, and thin away. All mist, no outline.
-  visits(t, 3, 8, ({ i, a, r }) => {
-    const size = u * (0.19 + r(1) * 0.09);
-    const x = w * ((i + 0.25 + r(2) * 0.5) / 3);
-    const y = h * (0.22 + r(3) * 0.34);
-    const sway = (q: number) => sin(q * 3 - t * 1.1 + i * 2) * size * 0.45 * q * q;
-    for (let n = 0; n < 26; n++) {
-      const q = n / 25;
-      const wide = n < 6 ? lerp(0.34, 0.5, n / 6) : lerp(0.72, 0.3, (n - 6) / 19);
-      glow(
-        s,
-        x + sway(q),
-        y + (q * 2.3 - 0.15) * size,
-        size * wide,
-        "#cfdcff",
-        a * lerp(0.42, 0.02, pow(q, 0.8)),
-        size * 0.3,
+  corner(g, "tr", 0, (k) => moon(k, 0.14, 0.14, 0.1), 0);
+  for (let i = 0; i < 5; i++) {
+    const q = (t * 0.07 + i * 0.23) % 1;
+    bat(
+      c,
+      lerp(-0.1, 1.1, i % 2 ? q : 1 - q) * w,
+      h * (0.1 + 0.09 * i) + sin(t * 2 + i * 2) * u * 0.03,
+      u * (0.035 + 0.012 * (i % 3)),
+      sin(t * 9 + i),
+    );
+  }
+  ground(g, 0.085, 0.02, "#3a2f66", "#151030", 4, 0.07);
+  corner(
+    g,
+    "br",
+    0.1,
+    (k) => {
+      // A bare, crooked tree.
+      const wood = ["#2c2148", "#5a4a8a", "#0d0820"] as const;
+      branch(
+        k,
+        [
+          [0.08, 0],
+          [0.1, -0.13],
+          [0.07, -0.24],
+          [0.12, -0.36],
+          [0.1, -0.46],
+        ],
+        0.055,
+        ...wood,
       );
-    }
-    // Trailing wisps peel off the hem.
-    for (let n = 0; n < 5; n++) {
-      const pts = curve(24, (q) => [
-        x +
-          sway(0.35 + q * 0.65) +
-          (n - 2) * size * 0.16 * (1 - q * 0.4) +
-          sin(q * 5 + n * 2 - t * 1.3) * size * 0.13 * q,
-        y + size * (0.6 + q * (1.3 + rnd(n + i) * 0.5)),
+      branch(
+        k,
+        [
+          [0.09, -0.2],
+          [0.19, -0.28],
+          [0.22, -0.38],
+        ],
+        0.028,
+        ...wood,
+      );
+      branch(
+        k,
+        [
+          [0.17, -0.27],
+          [0.27, -0.28],
+        ],
+        0.016,
+        ...wood,
+      );
+      branch(
+        k,
+        [
+          [0.09, -0.28],
+          [0.02, -0.35],
+          [0.01, -0.44],
+        ],
+        0.024,
+        ...wood,
+      );
+      branch(
+        k,
+        [
+          [0.12, -0.36],
+          [0.19, -0.42],
+        ],
+        0.016,
+        ...wood,
+      );
+    },
+    0.006,
+  );
+  const stone = (k: Ctx, x: number, y: number, r: number, a: number) =>
+    at(k, x, y, a, r, r, () => {
+      k.beginPath();
+      k.moveTo(-0.4, 0.2);
+      k.lineTo(-0.4, -0.6);
+      k.arc(0, -0.6, 0.4, PI, 0);
+      k.lineTo(0.4, 0.2);
+      k.closePath();
+      inked(k, grad(k, -0.4, 0, 0.4, 0, ["#a8a6c8", "#6a6894"]), "#1d1838", 0.07);
+      k.strokeStyle = "#3f3b66";
+      k.lineWidth = 0.07;
+      trace(k, [
+        [0, -0.75],
+        [0, -0.35],
       ]);
-      s.strokeStyle = grad(s, 0, y + size * 0.6, 0, y + size * 2, [
-        rgba("#dfe9ff", 0),
-        rgba("#dfe9ff", a * 0.26),
-        rgba("#dfe9ff", 0),
+      k.stroke();
+      trace(k, [
+        [-0.13, -0.62],
+        [0.13, -0.62],
       ]);
-      s.lineWidth = size * 0.06;
-      s.lineCap = "round";
-      trace(s, pts);
-      s.stroke();
-    }
-    const look = sin(t * 0.6 + i) * size * 0.06;
-    const stare = a * a;
-    for (const side of [-1, 1]) {
-      const ex = x + side * size * 0.14 + look;
-      glow(c, ex, y + size * 0.02, size * 0.17, "#0a1030", stare * 0.95, size * 0.2);
-      glow(c, ex, y + size * 0.03, size * 0.045, "#9ff0ff", stare);
-    }
-  });
+      k.stroke();
+    });
+  corner(
+    g,
+    "bl",
+    0.15,
+    (k) => {
+      stone(k, 0.08, -0.08, 0.13, -0.09);
+      stone(k, 0.22, -0.05, 0.1, 0.08);
+    },
+    0,
+  );
+  corner(g, "br", 0.25, (k) => stone(k, 0.27, -0.05, 0.1, 0.07), 0);
+  ground(g, 0.04, 0.014, "#241c48", "#0d0820", 8, 0.04);
+  for (let i = 0; i < 6; i++)
+    glow(
+      c,
+      w * (((i / 5 + t * 0.02) % 1.2) - 0.1),
+      h - u * 0.04,
+      u * 0.26,
+      "#b8b4f0",
+      0.3,
+      u * 0.06,
+    );
+}
+
+function meadow({ c, w, h, u, t }: Stage, light: string, deep: string, line: string, tall: number) {
+  const n = floor((w / u) * 44);
+  for (let i = 0; i < n; i++) {
+    const x = (i + rnd(i)) / n;
+    const side = 0.3 + 0.7 * pow(abs(x * 2 - 1), 2);
+    const len = u * tall * side * (0.6 + 0.6 * rnd(i + 50)) * arrive(t, rnd(i) * 0.4);
+    const lean = (rnd(i + 80) - 0.5) * u * 0.1;
+    blade(
+      c,
+      x * w,
+      h + u * 0.01,
+      len,
+      u * 0.02,
+      (q) => q * q * (lean + sin(t * 1.3 + x * 6) * u * 0.02),
+      grad(c, 0, h, 0, h - u * tall, [deep, light]),
+      line,
+      u * 0.005,
+    );
+  }
 }
 
 function fireflies(g: Stage) {
   const { c, s, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#0b5a3a", "#1fa05a", "#8fd44a"],
-    y: 0.5,
-    height: 0.5,
-    seed: 3,
-    speed: 0.4,
-    a: 0.42,
-  });
   for (let i = 0; i < 20; i++) {
     const path = (v: number): Pt => [
       w * (0.5 + 0.46 * sin(v * (0.11 + rnd(i) * 0.1) + i * 2.4) + 0.05 * sin(v * 0.9 + i)),
@@ -669,6 +1032,32 @@ function fireflies(g: Stage) {
     glow(c, x, y, u * 0.02, "#fff08a", a);
     glow(c, x, y, u * 0.009, "#ffffff", a);
   }
+}
+
+function firefliesScene(g: Stage) {
+  const { t } = g;
+  corner(
+    g,
+    "bl",
+    0.1,
+    (k) => {
+      mushroom(k, 0.15, -0.02, 0.1, "#ff9a7a", "#c0344a");
+      mushroom(k, 0.06, -0.02, 0.16 * (1 + 0.02 * sin(t * 2)), "#ff7a6a", "#a81f3a");
+    },
+    0,
+  );
+  corner(
+    g,
+    "br",
+    0.2,
+    (k) => {
+      mushroom(k, 0.19, -0.02, 0.09, "#7fe0ff", "#3a6ad8");
+      mushroom(k, 0.08, -0.02, 0.15, "#8fd0ff", "#4a4ad0");
+    },
+    0,
+  );
+  meadow(g, "#4fae5a", "#0f4a34", "#06281e", 0.16);
+  fireflies(g);
 }
 
 function butterfly(c: Ctx, open: number, a: number, inner: string, outer: string) {
@@ -725,50 +1114,86 @@ function butterfly(c: Ctx, open: number, a: number, inner: string, outer: string
 }
 
 function butterflies(g: Stage) {
-  const { c, s, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#4a4fff", "#2fc0c8", "#8ff0b0"],
-    y: 0.48,
-    height: 0.48,
-    seed: 6,
-    speed: 0.5,
-    a: 0.44,
-  });
-  const wings = [
-    ["#d8f6ff", "#3a8bff"],
+  const { c, w, h, u, t } = g;
+  const wings: [string, string][] = [
+    ["#e0f8ff", "#3a8bff"],
     ["#ffe3f6", "#c04fe0"],
     ["#fff3c4", "#ff8a4a"],
-  ] as const;
-  visits(t, 6, 8, ({ i, p, a, r }) => {
-    const size = u * (0.13 + r(1) * 0.1);
-    const pos = (q: number): Pt => [
-      w * (0.12 + r(2) * 0.76) + sin(q * 5 + i) * u * 0.16,
-      h * (0.14 + r(3) * 0.68) + sin(q * 9 + i * 2) * u * 0.07,
-    ];
-    const [x, y] = pos(p);
-    const [bx, by] = pos(p - 0.01);
-    const [inner, outer] = wings[i % 3]!;
-    glow(s, x, y, size * 0.9, outer, a * 0.4);
-    at(
-      c,
-      x,
-      y,
-      clamp((x - bx) * 0.25, -0.6, 0.6) + clamp((y - by) * 0.05, -0.2, 0.2),
-      size,
-      size,
-      () => butterfly(c, 0.22 + 0.78 * abs(sin(t * 5 + i * 1.7)), a, inner, outer),
+  ];
+  visits(t, 5, 8, ({ i, p, a, r }) => {
+    const x = w * (0.12 + r(2) * 0.76) + sin(p * 5 + i) * u * 0.16;
+    const y = h * (0.1 + r(3) * 0.62) + sin(p * 9 + i * 2) * u * 0.06;
+    const size = u * (0.1 + r(1) * 0.05);
+    at(c, x, y, cos(p * 5 + i) * 0.45, size, size, () =>
+      butterfly(c, 0.22 + 0.78 * abs(sin(t * 5 + i * 1.7)), a, ...pick(wings, i)),
     );
-    // Wing dust left on the air.
-    for (let n = 1; n < 9; n++) {
-      const [dx, dy] = pos(p - n * 0.02);
-      glow(
-        c,
-        dx + sin(n * 7) * size * 0.15,
-        dy + n * size * 0.04,
-        u * 0.007,
-        inner,
-        a * (1 - n / 9),
+  });
+  meadow(g, "#7fd06a", "#23744a", "#0d3a26", 0.11);
+  const bed =
+    (delay: number, list: readonly (readonly [number, number, number, number])[]) => (k: Ctx) =>
+      list.forEach(([x, y, r, kind], i) => {
+        const q = arrive(t, delay + i * 0.09);
+        const lean = sin(t * 1.1 + i) * 0.008;
+        k.strokeStyle = "#1f6a3e";
+        k.lineWidth = 0.012;
+        trace(k, [
+          [x, 0.02],
+          [x + lean, y * q],
+        ]);
+        k.stroke();
+        leaf(k, x, y * 0.45, 0.06 * q, -0.6);
+        leaf(k, x, y * 0.3, 0.055 * q, PI + 0.6);
+        const [light, deep, line, petals] = (
+          [
+            ["#ffffff", "#e6e0ff", "#6a5aa0", 9],
+            ["#ffd0e6", "#ff6aa8", "#8a1f58", 5],
+            ["#ffe9a0", "#ff9a3c", "#8a3f0a", 7],
+          ] as const
+        )[kind]!;
+        flower(k, x + lean, y * q, r * q, i + lean * 6, light, deep, line, petals);
+      });
+  corner(
+    g,
+    "bl",
+    0.1,
+    bed(0.2, [
+      [0.05, -0.23, 0.048, 1],
+      [0.13, -0.14, 0.042, 0],
+      [0.21, -0.09, 0.034, 2],
+    ]),
+    0,
+  );
+  corner(
+    g,
+    "br",
+    0.2,
+    bed(0.3, [
+      [0.06, -0.28, 0.05, 2],
+      [0.15, -0.18, 0.046, 1],
+      [0.24, -0.1, 0.036, 0],
+    ]),
+    0,
+  );
+}
+
+function rock(c: Ctx, x: number, y: number, r: number, turn: number, seed: number) {
+  at(c, x, y, turn, r, r, () => {
+    c.beginPath();
+    for (let i = 0; i < 9; i++)
+      c.lineTo(
+        cos((i / 9) * TAU) * (0.75 + 0.3 * rnd(seed + i)),
+        sin((i / 9) * TAU) * (0.75 + 0.3 * rnd(seed + i)),
       );
+    c.closePath();
+    inked(c, grad(c, -0.7, -0.7, 0.7, 0.7, ["#c8a8c0", "#5a3f68"]), "#24142e", 0.12);
+    c.fillStyle = "rgba(50,28,64,0.5)";
+    for (const [dx, dy, k] of [
+      [0.2, 0.15, 0.2],
+      [-0.3, -0.1, 0.14],
+    ] as const) {
+      c.beginPath();
+      c.arc(dx, dy, k, 0, TAU);
+      c.fill();
     }
   });
 }
@@ -828,6 +1253,26 @@ function nova(g: Stage) {
   glow(s, x, y, u * 0.12, "#a8ccff", 0.8 * (1 - age * 0.6));
 }
 
+function novaScene(g: Stage) {
+  const { c, w, h, u, t, p } = g;
+  nova(g);
+  // Broken rock tumbles past, thrown outwards by each blast.
+  const push = ease(0.22, 0.4, p) * (1 - ease(0.5, 1, p));
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * TAU + 0.4;
+    const x = w / 2 + cos(a) * (w * 0.47 + push * u * 0.05) + sin(t * 0.5 + i) * u * 0.012;
+    const y = h / 2 + sin(a) * (h * 0.46 + push * u * 0.05) + cos(t * 0.4 + i) * u * 0.012;
+    rock(
+      c,
+      x,
+      y,
+      u * (0.022 + 0.035 * rnd(i + 4)) * arrive(t, i * 0.05),
+      t * (0.2 + 0.3 * rnd(i)) + i,
+      i * 13,
+    );
+  }
+}
+
 function galaxy(g: Stage) {
   const { c, s, u, t, p } = g;
   const [x, y] = middle(g);
@@ -857,9 +1302,31 @@ function galaxy(g: Stage) {
     c.arc(px, py, max(0.45, u * (0.0016 + rnd(i + 300) * 0.0026)), 0, TAU);
     c.fill();
   }
-  glow(s, x, y, u * 0.2, "#ffd9a8", 0.8 * open, u * 0.12);
+  glow(s, x, y, u * 0.2, "#ffd9a8", 0.45 * open, u * 0.12);
   glow(c, x, y, u * 0.06, "#ffffff", 0.9 * open, u * 0.04);
 }
+
+function galaxyScene(g: Stage) {
+  const { c, w, h, u, t } = g;
+  galaxy({ ...g, p: clamp(t / 3) });
+  for (let i = 0; i < 9; i++)
+    starShape(
+      c,
+      w * rnd(i + 60),
+      h * (0.35 + 0.6 * rnd(i + 80)),
+      u * 0.013 * (0.6 + 0.4 * sin(t * 2 + i)),
+      i,
+      "#ffffff",
+      "#c9a0ff",
+      "#5a35a0",
+    );
+  corner(g, "bl", 0.1, (k) =>
+    planet(k, 0.12, -0.08, 0.085, "#d8b0ff", "#6a3ad0", "#25104e", "#8ff0ff"),
+  );
+  corner(g, "br", 0.2, (k) => ball(k, 0.09, -0.07, 0.06, "#ffd0e0", "#e0508a", "#5a1038"));
+}
+
+const STORM = ["#7a7fae", "#4a4e7e", "#181a38"] as const;
 
 function boltPoints(
   x: number,
@@ -890,120 +1357,109 @@ function boltPoints(
 }
 
 function lightning(g: Stage) {
-  const { s, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#2a2f8a", "#5a4ad0", "#8a7fff"],
-    y: 0.5,
-    height: 0.5,
-    seed: 25,
-    speed: 0.7,
-    a: 0.34,
-  });
-  // Strikes are at least three seconds apart and fade softly, so nothing strobes.
+  const { c, s, w, h, u, t } = g;
+  // Strikes are over three seconds apart and fade softly, so nothing strobes.
   const life = t / 3.4;
   const k = floor(life);
   const p = life - k;
-  const x = w * (0.2 + rnd(k * 3) * 0.6);
   const lit = p < 0.12 ? 0 : pow(1 - (p - 0.12) / 0.88, 1.7);
-  for (let i = 0; i < 12; i++) {
-    const cx = w * (i / 11) + sin(t * 0.3 + i) * u * 0.05;
-    const near = clamp(1 - abs(cx - x) / (w * 0.6));
-    glow(
-      s,
-      cx,
-      h * (0.02 + rnd(i) * 0.12),
-      u * (0.28 + rnd(i + 5) * 0.16),
-      i % 2 ? "#4a55a8" : "#6a5cc0",
-      0.3 + lit * near * 0.6,
-      u * 0.17,
+  const x = w * (0.42 + rnd(k * 3) * 0.5);
+  glow(s, x, u * 0.1, u * 0.6, "#8fa4ff", lit * 0.5);
+  const bolt = (pts: Pt[], wide: number) => {
+    const reach = ease(0.12, 0.17, p);
+    for (const [col, k2] of [
+      ["#2a2470", 2],
+      ["#ffd93f", 1.15],
+      ["#fffbe0", 0.45],
+    ] as const) {
+      c.strokeStyle = rgba(col, min(1, lit * 1.6));
+      c.lineWidth = u * wide * k2;
+      c.lineJoin = "miter";
+      c.lineCap = "round";
+      trace(c, pts, reach);
+      c.stroke();
+    }
+  };
+  if (lit > 0.01) {
+    const main = boltPoints(
+      x,
+      u * 0.08,
+      x + (rnd(k * 3 + 1) - 0.5) * w * 0.3,
+      h * 0.92,
+      k * 17,
+      u * 0.34,
+    ).filter((_, i) => i % 6 === 0 || i === 64);
+    const from = main[4]!;
+    bolt(
+      boltPoints(
+        from[0],
+        from[1],
+        from[0] + (k % 2 ? 1 : -1) * u * 0.2,
+        from[1] + h * 0.22,
+        k * 17 + 9,
+        u * 0.12,
+      ).filter((_, i) => i % 12 === 0),
+      0.009,
     );
-    glow(s, cx, h * (0.08 + rnd(i) * 0.08), u * 0.2, "#c8d4ff", lit * near * 0.3, u * 0.1);
+    bolt(main, 0.016);
   }
-  if (lit <= 0.01) return;
-  // The bolt itself is brief; its glow lingers in the cloud.
-  const foot = x + (rnd(k * 3 + 1) - 0.5) * w * 0.35;
-  const main = boltPoints(x, h * 0.06, foot, h * 0.94, k * 17, u * 0.3);
-  const reach = ease(0.12, 0.17, p);
-  lightLine(g, (c) => trace(c, main, reach), "#8fa4ff", u * 0.013, lit);
-  for (let b = 0; b < 4; b++) {
-    const from = main[10 + b * 11]!;
-    const side = b % 2 ? 1 : -1;
-    const fork = boltPoints(
-      from[0],
-      from[1],
-      from[0] + side * u * (0.14 + rnd(k + b) * 0.16),
-      from[1] + h * 0.2,
-      k * 17 + b * 200 + 9,
-      u * 0.1,
+  c.lineCap = "round";
+  c.strokeStyle = "rgba(170,190,255,0.5)";
+  c.lineWidth = u * 0.005;
+  for (let i = 0; i < 26; i++) {
+    const q = (t * 1.1 + rnd(i)) % 1;
+    const rx = rnd(i + 40) * w * 1.1;
+    trace(c, [
+      [rx - q * u * 0.08, q * h],
+      [rx - q * u * 0.08 - u * 0.012, q * h + u * 0.05],
+    ]);
+    c.stroke();
+  }
+  const n = max(4, floor(w / (u * 0.2)));
+  for (let i = 0; i <= n; i++) {
+    const cx = (i / n) * w;
+    const near = lit * clamp(1 - abs(cx - x) / (w * 0.35));
+    const drop = (1 - arrive(t, i * 0.05)) * -u * 0.3;
+    cloud(
+      c,
+      cx + sin(t * 0.4 + i) * u * 0.012,
+      u * (0.01 + 0.03 * (i / n)) + drop,
+      u * (0.13 + 0.05 * rnd(i + 3)),
+      near > 0.35 ? ["#d8dcff", "#8f94d0", "#181a38"] : STORM,
+      i,
     );
-    lightLine(g, (c) => trace(c, fork, ease(0.15, 0.2, p)), "#8fa4ff", u * 0.006, lit * 0.7);
   }
 }
 
 function sunrise(g: Stage) {
-  const { c, s, w, h, u, t, p } = g;
-  const y = h > w * 0.8 ? h * 0.5 : h * 0.72;
+  const { c, s, w, h, u, t } = g;
+  const up = arrive(t, 0.1, 1.4);
   const x = w * 0.5;
-  // Light spreads along the horizon first, then the sun shows, then it all sinks back into dusk.
-  curtain(g, {
-    colors: ["#5a3ad0", "#d03a8a", "#ff8a5a"],
-    y: y / h,
-    height: 0.45,
-    sway: 0.03,
-    seed: 16,
-    speed: 0.5,
-    a: 0.4,
-  });
-  const line = ease(0, 0.25, p) * (1 - ease(0.85, 1, p));
-  const day = ease(0.12, 0.5, p) * (1 - ease(0.72, 0.98, p));
-  glow(s, x, y, w * 0.8 * line, "#ff5a5f", 0.5 * line, h * 0.28);
-  glow(s, x, y, w * 0.6 * line, "#ffb347", 0.7 * day, h * 0.22);
-  glow(s, x, h * 0.1, w * 0.8, "#6a4ad0", 0.3 * line, h * 0.3);
-  const r = u * 0.17;
-  c.save();
-  c.beginPath();
-  c.rect(0, 0, w, y);
-  c.clip();
-  for (let i = 0; i < 13; i++) {
-    const a = PI + ((i + 0.5) / 13) * PI + sin(t * 0.2) * 0.04;
-    const far = r * (1.7 + 1.9 * day * (0.6 + 0.4 * noise(t * 0.7 + i * 4)));
-    for (const wide of [0.03, 0.06, 0.09]) {
-      s.fillStyle = grad(s, x + cos(a) * r, y + sin(a) * r, x + cos(a) * far, y + sin(a) * far, [
-        rgba("#ffd08a", 0.24 * day),
-        rgba("#ffb347", 0),
+  const y = h + u * (0.16 - 0.24 * up);
+  const r = u * 0.16;
+  glow(s, x, y, u * 0.75, "#ff9a3c", 0.6);
+  // Flat rays turn slowly behind the sun.
+  for (let i = 0; i < 18; i++)
+    at(c, x, y, (i / 18) * TAU + t * 0.06, 1, 1, () => {
+      const far = r * (i % 2 ? 1.75 : 2.05) * up;
+      c.fillStyle = i % 2 ? "#ff8a3c" : "#ffc24a";
+      trace(c, [
+        [-r * 0.13, -r * 1.12],
+        [r * 0.13, -r * 1.12],
+        [0, -max(far, r * 1.12)],
       ]);
-      s.beginPath();
-      s.arc(x, y, r * 0.9, a - wide * 0.6, a + wide * 0.6);
-      s.lineTo(x + cos(a + wide) * far, y + sin(a + wide) * far);
-      s.lineTo(x + cos(a - wide) * far, y + sin(a - wide) * far);
-      s.fill();
-    }
-  }
-  const sy = y + r * (1 - day) * 1.05;
-  c.fillStyle = grad(c, x, sy - r, x, sy, [rgba("#fff6d0", 0.95), rgba("#ff9a3c", 0.95)]);
-  c.beginPath();
-  c.arc(x, sy, r, 0, TAU);
-  c.fill();
-  c.restore();
-  const half = w * 0.5 * line;
-  c.fillStyle = grad(c, x - half, y, x + half, y, [
-    rgba("#ffd9a0", 0),
-    rgba("#fff3d0", line),
-    rgba("#ffd9a0", 0),
-  ]);
-  c.fillRect(x - half, y - u * 0.004, half * 2, u * 0.008);
-  // The path of light on the water.
-  for (let i = 0; i < 9; i++) {
-    const yy = y + u * (0.03 + i * 0.028);
-    if (yy > h) break;
-    const wide = r * (1.1 - i * 0.07) * (0.6 + 0.4 * noise(t * 1.6 + i * 6));
-    c.fillStyle = grad(c, x - wide, yy, x + wide, yy, [
-      rgba("#ffb347", 0),
-      rgba("#ffd9a0", 0.65 * day * (1 - i / 10)),
-      rgba("#ffb347", 0),
-    ]);
-    c.fillRect(x - wide, yy, wide * 2, u * 0.008);
-  }
+      c.closePath();
+      c.fill();
+    });
+  ball(c, x, y, r, "#fff0a0", "#ff9a2e", "#a83a14");
+  const peach = ["#fff0dc", "#ffc0a0", "#a8506a"] as const;
+  corner(g, "tr", 0.2, (k) => {
+    cloud(k, 0.34, 0.04, 0.07, peach, 6);
+    cloud(k, 0.12, 0.06, 0.13, peach, 5);
+  });
+  corner(g, "tl", 0.3, (k) => cloud(k, 0.1, 0.05, 0.1, peach, 7));
+  ground(g, 0.07, 0.03, "#a8487a", "#4a1444", 6, 0.12);
+  ground(g, 0.035, 0.02, "#6a2f78", "#2e0f3e", 2, 0.09);
 }
 
 function dragons(g: Stage) {
@@ -1014,7 +1470,7 @@ function dragons(g: Stage) {
     w * 0.5 + sin(a) * w * 0.36,
     cy + sin(a * 2 + 0.5) * min(h * 0.3, u * 0.24),
   ];
-  const head = -0.6 + p * 5.4;
+  const head = p * TAU;
   const N = 64;
   const body: { x: number; y: number; n: Pt; r: number }[] = [];
   for (let i = 0; i <= N; i++) {
@@ -1182,517 +1638,544 @@ function dragons(g: Stage) {
   visits(t, 16, 2.2, ({ a, r }) => glow(c, w * r(1), h * r(2), u * 0.01, "#ff9a3c", a * 0.8));
 }
 
+function dragonsScene(g: Stage) {
+  dragons(g);
+  flameWall(g, FIRE, "#5e0f04", 0.17);
+}
+
 // ---------- Christmas ----------
-/** One loop and tail of a satin bow. */
-function bowSide(c: Ctx, side: number, q: number, a: number, red: string, dark: string) {
-  c.save();
-  c.scale(side * q, q);
-  c.fillStyle = grad(c, 0, 0, 0.55, 1, [rgba(red, a), rgba(dark, a)]);
-  c.beginPath();
-  c.moveTo(0, 0.05);
-  c.bezierCurveTo(0.2, 0.35, 0.35, 0.7, 0.55, 1);
-  c.lineTo(0.6, 0.78);
-  c.lineTo(0.8, 0.82);
-  c.bezierCurveTo(0.55, 0.5, 0.4, 0.2, 0, -0.05);
-  c.fill();
-  c.fillStyle = grad(c, 0, 0, 1, -0.4, [
-    rgba(dark, a),
-    rgba(red, a),
-    rgba("#ffb0b0", a),
-    rgba(red, a),
-  ]);
-  c.beginPath();
-  c.moveTo(0, 0);
-  c.bezierCurveTo(0.25, -0.6, 0.85, -0.75, 1, -0.35);
-  c.bezierCurveTo(1.08, 0.05, 0.6, 0.3, 0, 0);
-  c.fill();
-  c.fillStyle = rgba(dark, a * 0.85);
-  c.beginPath();
-  c.moveTo(0.12, -0.06);
-  c.bezierCurveTo(0.35, -0.4, 0.78, -0.5, 0.84, -0.28);
-  c.bezierCurveTo(0.86, -0.05, 0.5, 0.1, 0.12, -0.06);
-  c.fill();
-  c.restore();
-}
-
 function presents(g: Stage) {
-  const { c, s, w, h, u, t, p } = g;
-  const x = w * 0.8;
-  const y = h > w * 0.8 ? h * 0.13 : h * 0.4;
-  // The card itself is the present: ribbon wraps it, ties a bow, then slips undone.
-  const wrap = ease(0.02, 0.28, p);
-  const undo = ease(0.8, 1, p);
+  const { c, w, h, u, t } = g;
+  const x = w * 0.84;
+  const y = u * 0.12;
   const band = u * 0.05;
-  const satin = (vertical: boolean, from: number, to: number) => {
-    if (to - from < 1) return;
+  // The card is wrapped like a present: the ribbon runs round it and ties itself in a bow.
+  const satin = (vertical: boolean, len: number) => {
+    if (len < 1) return;
     const base = (vertical ? x : y) - band / 2;
-    const [sx, sy, bw, bh] = vertical
-      ? [base, from, band, to - from]
-      : [from, base, to - from, band];
-    c.fillStyle = vertical
-      ? grad(c, base, 0, base + band, 0, ["#8a0f1e", "#e0283c", "#ff8a8a", "#d41f34", "#8a0f1e"])
-      : grad(c, 0, base, 0, base + band, ["#8a0f1e", "#e0283c", "#ff8a8a", "#d41f34", "#8a0f1e"]);
-    c.fillRect(sx, sy, bw, bh);
-    c.fillStyle = rgba("#ffd98a", 0.9);
-    const e = max(0.7, band * 0.07);
-    if (vertical) {
-      c.fillRect(base + band * 0.1, from, e, to - from);
-      c.fillRect(base + band * 0.9 - e, from, e, to - from);
-    } else {
-      c.fillRect(from, base + band * 0.1, to - from, e);
-      c.fillRect(from, base + band * 0.9 - e, to - from, e);
+    c.beginPath();
+    if (vertical) c.rect(base, -u * 0.02, band, len);
+    else c.rect(-u * 0.02, base, len, band);
+    inked(
+      c,
+      vertical
+        ? grad(c, base, 0, base + band, 0, ["#ff6a78", "#e0283c", "#a81528"])
+        : grad(c, 0, base, 0, base + band, ["#ff6a78", "#e0283c", "#a81528"]),
+      "#4a0610",
+      u * 0.006,
+    );
+    c.fillStyle = "#ffd98a";
+    for (const e of [0.16, 0.76]) {
+      if (vertical) c.fillRect(base + band * e, 0, band * 0.08, len);
+      else c.fillRect(0, base + band * e, len, band * 0.08);
     }
-    // A shine slides along the satin.
-    const shine = (((t * 0.35) % 1.4) - 0.2) * (vertical ? h : w);
-    if (shine > from && shine < to)
-      glow(
-        c,
-        vertical ? x : shine,
-        vertical ? shine : y,
-        band * 1.6,
-        "#fff0e0",
-        0.55,
-        vertical ? band * 1.6 : band * 0.5,
-      );
   };
-  satin(false, w * undo, w * wrap);
-  satin(true, h * undo, h * ease(0.12, 0.38, p));
-  const tie = ease(0.34, 0.5, p) * (1 - ease(0.78, 0.9, p));
-  if (tie > 0.02) {
-    glow(s, x, y, u * 0.3, "#ff5a5a", 0.35 * tie);
-    at(c, x, y, sin(t * 1.3) * 0.03, u * 0.17, u * 0.17, () => {
-      bowSide(c, -1, tie, 1, "#e0283c", "#8a0f1e");
-      bowSide(c, 1, tie, 1, "#e0283c", "#8a0f1e");
-      c.fillStyle = grad(c, 0, -0.17, 0, 0.17, ["#ff8a8a", "#d41f34", "#8a0f1e"]);
-      c.beginPath();
-      c.ellipse(0, 0, 0.17 * tie, 0.2 * tie, 0, 0, TAU);
-      c.fill();
-    });
-  }
-  visits(t, 12, 3, ({ a, r }) =>
-    glint(c, w * r(1), h * r(2), u * 0.035, "#ffd98a", a * 0.8 * wrap),
+  satin(false, (w + u * 0.05) * ease(0.05, 0.6, t));
+  satin(true, (h + u * 0.05) * ease(0.3, 0.9, t));
+  bow(c, x, y, u * 0.15 * arrive(t, 0.8, 0.7));
+  corner(
+    g,
+    "bl",
+    0.3,
+    (k) => {
+      giftBox(k, 0.27, 0, 0.13, 0.05, "#7fd8a0", "#2a8a58", "#0a3a24", "#ffd23f");
+      giftBox(k, 0.12, 0, 0.21, -0.04, "#6fb0ff", "#2f5fd0", "#101f58", "#ffd23f");
+    },
+    0,
   );
+  corner(
+    g,
+    "br",
+    0.45,
+    (k) => giftBox(k, 0.33, 0, 0.12, 0.06, "#d8a0ff", "#8a3fd0", "#2f0f58", "#ffd23f"),
+    0,
+  );
+  visits(t, 9, 3, ({ a, r }) => glint(c, w * r(1), h * r(2), u * 0.03, "#ffd98a", a * 0.9));
 }
 
-/** Half the width of a bell, from its crown (0) to its lip (1). */
-const bellSide = (v: number) => 0.32 * sqrt(clamp(v * 4)) + 0.08 * v + 0.24 * pow(v, 5);
-/** Down one side, along the lip and back up, as a single line. */
-const BELL = curve(90, (q): Pt => {
-  const v = q * 3;
-  if (v < 1) return [-bellSide(v), v];
-  if (v < 2) return [lerp(-0.64, 0.64, v - 1), 1 + 0.07 * sin((v - 1) * PI)];
-  return [bellSide(3 - v), 3 - v];
-});
+function holly(c: Ctx, x: number, y: number, r: number, t: number) {
+  if (r <= 0) return;
+  leaf(c, x, y, r * 1.5, -0.5, "#5fc06a", "#1a6a3a", "#06301a");
+  leaf(c, x, y, r * 1.5, PI + 0.4, "#5fc06a", "#1a6a3a", "#06301a");
+  leaf(c, x, y, r * 1.4, 1.5 + sin(t) * 0.03, "#5fc06a", "#1a6a3a", "#06301a");
+  for (const [dx, dy] of [
+    [-0.24, 0.05],
+    [0.24, 0.02],
+    [0, -0.26],
+  ] as const)
+    ball(c, x + dx * r, y + dy * r, r * 0.26, "#ff8a8a", "#c0142c", "#4a0610");
+}
+
+const swag = ({ w, u }: Stage, loops: number, dip: number) =>
+  curve(max(24, floor((w / u) * 46)), (q) => [q * w, u * (0.018 + dip * abs(sin(q * PI * loops)))]);
 
 function bells(g: Stage) {
-  const { c, s, w, h, u, t, p } = g;
-  const tall = h > w * 0.8;
-  const x = w * (tall ? 0.64 : 0.5);
-  const top = h * (tall ? 0.09 : 0.14);
-  const size = u * (tall ? 0.23 : 0.3);
-  const ring = bloom(p, 0.25, 0.4);
-  curtain(g, {
-    colors: ["#c02a3a", "#ff8a1f", "#ffc85a"],
-    y: 0.5,
-    height: 0.5,
-    seed: 18,
-    speed: 0.6,
-    a: 0.36,
-  });
-  glow(s, x, top + size, u * 0.5, "#ffb52e", 0.35);
-  // Each chime sends a ring of warm light out across the card.
-  for (let i = 0; i < 4; i++) {
-    const q = (t * 0.45 + i / 4) % 1;
-    const r = size * (0.9 + q * 3.2);
-    lightLine(
-      g,
-      (k) => {
-        k.beginPath();
-        k.arc(x, top + size * 0.7, r, 0.25, PI - 0.25);
-      },
-      "#ffc95a",
-      u * 0.005,
-      pow(1 - q, 1.6) * ease(0, 0.12, q) * ring * 0.7,
-    );
-  }
-  // Two bells drawn in gold light, swinging against each other.
-  for (const side of [-1, 1]) {
-    const a = side * -0.1 + sin(t * 4 + (side > 0 ? 0.7 : 0)) * 0.22 * ring;
-    const hang = (px: number, py: number): Pt => [
-      x + side * size * 0.66 + (px * cos(a) - py * sin(a)) * size,
-      top + (px * sin(a) + py * cos(a)) * size,
-    ];
-    const line = BELL.map(([px, py]) => hang(px * 0.85, (py + (side > 0 ? 0.55 : 0.2)) * 0.85));
-    const drawn = ease(0.03, 0.32, p);
-    lightLine(
-      g,
-      (k) => trace(k, [hang(0, -1), hang(0, (side > 0 ? 0.55 : 0.2) * 0.85)]),
-      "#ff8a5a",
-      u * 0.004,
-      0.8 * drawn,
-    );
-    c.fillStyle = rgba("#ffb52e", 0.16 * drawn);
-    trace(c, line);
+  const { c, w, h, u, t } = g;
+  const drop = arrive(t, 0, 0.8);
+  c.save();
+  c.translate(0, (drop - 1) * u * 0.25);
+  garland(c, swag(g, 2, 0.06), u * 0.045, t);
+  for (const [i, x] of [0.02, 0.27, 0.5, 0.73].entries())
+    holly(c, x * w, u * (i % 2 ? 0.075 : 0.025), u * 0.034, t + i);
+  c.restore();
+  corner(
+    g,
+    "tr",
+    0.25,
+    (k) => {
+      for (const [i, side] of [-1, 1].entries()) {
+        const swing = sin(t * 3.4 + i * 0.6) * 0.2;
+        bell(k, 0.13 + side * 0.03, 0.06, 0.16, side * -0.36 + swing, -swing * 0.9);
+      }
+      bow(k, 0.13, 0.07, 0.085);
+    },
+    0,
+  );
+  falling(g, 16, 8, (x, y, i) => {
+    c.fillStyle = "rgba(255,255,255,0.9)";
+    c.beginPath();
+    c.arc(x, y, u * (0.004 + 0.006 * rnd(i)), 0, TAU);
     c.fill();
-    lightLine(g, (k) => trace(k, line, drawn), "#ffb52e", u * 0.009, 1, "#fff3c8");
-    lightLine(
-      g,
-      (k) =>
-        trace(
-          k,
-          curve(12, (q) =>
-            hang(lerp(-0.4, 0.4, q), (0.86 + 0.05 * sin(q * PI) + (side > 0 ? 0.55 : 0.2)) * 0.85),
-          ),
-          drawn,
-        ),
-      "#ffb52e",
-      u * 0.005,
-      0.7,
-      "#fff3c8",
-    );
-    const [bx, by] = hang(-sin(a) * 0.5, (1.17 + (side > 0 ? 0.55 : 0.2)) * 0.85);
-    glow(s, bx, by, u * 0.05, "#ffd98a", drawn);
-    glow(c, bx, by, u * 0.026, "#fff3c8", drawn);
-  }
-  visits(t, 14, 2.4, ({ a, r }) =>
-    glint(c, w * r(1), h * (0.1 + r(2) * 0.85), u * 0.03, "#ffe2a0", a * 0.8),
+  });
+  corner(g, "bl", 0.35, (k) => holly(k, 0.07, -0.05, 0.075, t));
+  corner(g, "br", 0.4, (k) => holly(k, 0.07, -0.05, 0.075, t + 1));
+  visits(t, 8, 2.4, ({ a, r }) =>
+    glint(c, w * r(1), h * (0.1 + r(2) * 0.85), u * 0.028, "#ffe2a0", a * 0.9),
   );
 }
 
 function twinkle(g: Stage) {
-  const { c, s, w, h, u, t, p } = g;
-  const colors = ["#ff4a4a", "#ffc93c", "#3ddc7a", "#4aa8ff", "#ff7ad1"];
-  const lines = h > w * 0.8 ? 4 : 2;
-  for (let l = 0; l < lines; l++) {
-    const y0 = h * ((l + 0.12) / lines);
-    const dip = min(u * 0.13, (h / lines) * 0.6);
-    const lean = (l % 2 ? -1 : 1) * dip * 0.35;
-    const wire = (q: number): Pt => [
-      q * w,
-      y0 + lean * (q - 0.5) + abs(sin(q * PI * 2)) * dip + sin(t * 0.7 + l + q * 4) * u * 0.006,
-    ];
-    c.strokeStyle = rgba("#123a24", 0.95);
-    c.lineWidth = max(1, u * 0.006);
-    trace(c, curve(60, wire));
+  const { c, s, w, h, u, t } = g;
+  const colors = [
+    ["#ff8a8a", "#e01f34"],
+    ["#ffe98a", "#f5a81c"],
+    ["#8af0a8", "#1fa858"],
+    ["#8fd0ff", "#2a6fe0"],
+    ["#ffb0e0", "#e03fa0"],
+  ] as const;
+  // One string of fat bulbs runs all the way round the card.
+  const m = u * 0.022;
+  const wire = (q: number): Pt => {
+    const around = 2 * (w + h);
+    const d = q * around;
+    const wave = abs(sin((d / u) * 9)) * u * 0.022;
+    if (d < w) return [d, m + wave];
+    if (d < w + h) return [w - m - wave, d - w];
+    if (d < 2 * w + h) return [2 * w + h - d, h - m - wave];
+    return [m + wave, around - d];
+  };
+  const lay = clamp(t / 1.3);
+  const pts = curve(floor(((w + h) / u) * 60), wire);
+  for (const [col, wide] of [
+    ["#06281a", 0.014],
+    ["#2a7a4a", 0.007],
+  ] as const) {
+    c.strokeStyle = col;
+    c.lineWidth = u * wide;
+    c.lineJoin = "round";
+    trace(c, pts, lay);
     c.stroke();
-    const n = 12;
-    for (let i = 0; i < n; i++) {
-      const [x, y] = wire((i + 0.5) / n);
-      const color = colors[(i + l * 2) % 5]!;
-      // The string lights up bulb by bulb, then breathes.
-      const on =
-        ease((i + l * 3) * 0.012, (i + l * 3) * 0.012 + 0.08, p) *
-        (0.35 + 0.65 * (0.5 + 0.5 * sin(t * 1.7 + i * 1.3 + l * 2)));
-      glow(s, x, y + u * 0.025, u * 0.11, color, on * 0.75);
-      at(c, x, y, sin(i * 5) * 0.3, u * 0.017, u * 0.017, () => {
-        c.fillStyle = "#123a24";
-        c.fillRect(-0.45, -0.2, 0.9, 0.7);
-        c.fillStyle = grad(c, 0, 0.4, 0, 2.6, [
-          rgba(color, 0.75 + on * 0.25),
-          rgba(color, 0.55 + on * 0.45),
-        ]);
+  }
+  const n = floor(((w + h) * 2) / (u * 0.115));
+  for (let i = 0; i < n; i++) {
+    const q = (i + 0.5) / n;
+    if (q > lay) break;
+    const [x, y] = wire(q);
+    const [light, deep] = colors[i % 5]!;
+    const on = 0.3 + 0.7 * pow(0.5 + 0.5 * sin(t * 2.2 + i * 1.26), 1.5);
+    const inward = atan2(h / 2 - y, w / 2 - x);
+    const a =
+      y < u * 0.06
+        ? PI / 2
+        : y > h - u * 0.06
+          ? -PI / 2
+          : inward > -PI / 2 && inward < PI / 2
+            ? 0
+            : PI;
+    glow(s, x + cos(a) * u * 0.03, y + sin(a) * u * 0.03, u * 0.12, deep, on * 0.9);
+    at(
+      c,
+      x,
+      y,
+      a - PI / 2 + sin(t + i) * 0.1,
+      u * 0.017 * arrive(t, q * 1.3, 0.4),
+      u * 0.017 * arrive(t, q * 1.3, 0.4),
+      () => {
         c.beginPath();
         c.moveTo(-0.5, 0.5);
-        c.bezierCurveTo(-1, 1.3, -0.5, 2.2, 0, 2.7);
-        c.bezierCurveTo(0.5, 2.2, 1, 1.3, 0.5, 0.5);
+        c.bezierCurveTo(-1.15, 1.3, -0.6, 2.3, 0, 2.9);
+        c.bezierCurveTo(0.6, 2.3, 1.15, 1.3, 0.5, 0.5);
+        inked(c, grad(c, 0, 0.4, 0, 2.8, [light, deep]), "#2a1020", 0.2);
+        c.fillStyle = rgba("#ffffff", 0.25 + 0.65 * on);
+        c.beginPath();
+        c.ellipse(-0.28, 1.35, 0.16, 0.42, 0.2, 0, TAU);
         c.fill();
-      });
-      glow(c, x, y + u * 0.024, u * 0.013, "#ffffff", on);
-    }
+        c.beginPath();
+        c.rect(-0.5, -0.3, 1, 0.85);
+        inked(c, "#2a7a4a", "#06281a", 0.18);
+      },
+    );
   }
 }
 
 function cocoa(g: Stage) {
-  const { c, s, w, h, u, t } = g;
-  const y = h * 0.9;
-  mist(g, ["#c0703a", "#8a4a22", "#ffb878"], 0.36, 1, 0.12);
-  glow(s, w / 2, h, w * 0.6, "#ffb878", 0.35, h * 0.16);
-  // Ribbons of steam curl where they are, thicken and thin out.
-  const tall = h * 0.8;
-  for (let i = 0; i < 6; i++) {
-    const a = bloom((t * 0.16 + i * 0.37) % 1, 0.4, 0.5);
-    const x = w * (0.12 + i * 0.152);
-    for (let n = 0; n < 44; n++) {
-      const q = n / 43;
-      const sway =
-        sin(q * 6.5 - t * 0.9 + i * 2.2) * u * 0.075 * q + sin(q * 13 + t * 0.6 + i) * u * 0.02 * q;
-      const r = u * (0.03 + q * 0.055);
-      glow(
-        s,
-        x + sway,
-        y - q * tall,
-        r,
-        "#fff0e0",
-        a * 0.34 * pow(1 - q, 0.7) * ease(0, 0.1, q),
-        r * 1.4,
-      );
-    }
-    for (const off of [-1, 1]) {
-      const pts = curve(40, (q) => [
-        x +
-          sin(q * 6.5 - t * 0.9 + i * 2.2) * u * 0.075 * q +
-          off * u * 0.02 * sin(q * PI) * (1 + sin(q * 9 + t)),
-        y - q * tall * 0.85,
-      ]);
-      c.strokeStyle = grad(c, 0, y, 0, y - tall * 0.85, [
-        rgba("#fff6ea", 0),
-        rgba("#fff6ea", a * 0.38),
-        rgba("#fff6ea", 0),
-      ]);
-      c.lineWidth = u * 0.005;
-      trace(c, pts);
-      c.stroke();
-    }
-  }
+  const { c, w, u, t } = g;
+  drip(g, "#a8683c", "#5e3018", "#2e1408", 3);
+  corner(
+    g,
+    "br",
+    0.15,
+    (k) => {
+      // Steam curls off the mug as solid, tapering ribbons.
+      for (let i = 0; i < 3; i++) {
+        const q = (t * 0.22 + i / 3) % 1;
+        const a = bloom(q, 0.3, 0.5);
+        blade(
+          k,
+          0.12 + i * 0.065,
+          -0.29 - q * 0.06,
+          0.2,
+          0.024,
+          (v) => sin(v * 6 - t * 1.4 + i * 2) * 0.026,
+          rgba("#fff4e6", a * 0.85),
+          rgba("#c9a78a", a * 0.6),
+          0.005,
+        );
+      }
+      k.beginPath();
+      k.arc(0.315, -0.12, 0.05, -PI / 2, PI / 2);
+      k.strokeStyle = "#4a0a18";
+      k.lineWidth = 0.042;
+      k.stroke();
+      k.strokeStyle = "#e0384c";
+      k.lineWidth = 0.024;
+      k.stroke();
+      k.beginPath();
+      k.moveTo(0.05, -0.23);
+      k.lineTo(0.065, 0.02);
+      k.lineTo(0.305, 0.02);
+      k.lineTo(0.32, -0.23);
+      k.closePath();
+      inked(k, grad(k, 0.05, 0, 0.32, 0, ["#a81528", "#e0384c", "#ff7a80"]), "#4a0a18", 0.009);
+      k.fillStyle = "#fff4e6";
+      for (let i = 0; i < 6; i++) {
+        trace(k, [
+          [0.063 + i * 0.041, -0.08],
+          [0.083 + i * 0.041, -0.12],
+          [0.103 + i * 0.041, -0.08],
+          [0.083 + i * 0.041, -0.04],
+        ]);
+        k.closePath();
+        k.fill();
+      }
+      k.beginPath();
+      k.ellipse(0.185, -0.23, 0.135, 0.032, 0, 0, TAU);
+      inked(k, "#7a4424", "#4a0a18", 0.009);
+      for (const [i, x] of [0.12, 0.19, 0.25].entries())
+        at(k, x, -0.24 + sin(t * 1.5 + i * 2) * 0.004, 0.2 * (i - 1), 1, 1, () => {
+          k.beginPath();
+          k.roundRect(-0.028, -0.03, 0.056, 0.046, 0.013);
+          inked(k, grad(k, 0, -0.03, 0, 0.02, ["#ffffff", "#f3d8d8"]), "#8a5a50", 0.006);
+        });
+    },
+    0,
+  );
+  corner(g, "bl", 0.3, (k) => {
+    // A peppermint stick and two squares of chocolate.
+    at(k, 0.24, 0.0, 0.5, 1, 1, () => {
+      k.beginPath();
+      k.roundRect(-0.018, -0.22, 0.036, 0.26, 0.016);
+      inked(k, "#ffffff", "#5a0a18", 0.008);
+      k.save();
+      k.clip();
+      k.strokeStyle = "#e0283c";
+      k.lineWidth = 0.018;
+      for (let i = 0; i < 7; i++) {
+        trace(k, [
+          [-0.03, -0.2 + i * 0.045],
+          [0.03, -0.235 + i * 0.045],
+        ]);
+        k.stroke();
+      }
+      k.restore();
+    });
+    for (const [x, y, a] of [
+      [0.08, -0.05, -0.12],
+      [0.19, -0.03, 0.1],
+    ] as const)
+      at(k, x, y, a, 1, 1, () => {
+        k.beginPath();
+        k.roundRect(-0.065, -0.05, 0.13, 0.11, 0.012);
+        inked(k, grad(k, 0, -0.05, 0, 0.05, ["#9a5c34", "#5e3018"]), "#2e1408", 0.008);
+        k.strokeStyle = "#c08a5e";
+        k.lineWidth = 0.006;
+        k.strokeRect(-0.045, -0.032, 0.09, 0.07);
+      });
+  });
+  visits(t, 6, 3, ({ a, r }) => glint(c, w * r(1), g.h * r(2), u * 0.024, "#ffd9a8", a * 0.8));
 }
 
 function cookies(g: Stage) {
-  const { c, s, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#8a3a1a", "#e08a3a", "#ffc87a"],
-    y: 0.5,
-    height: 0.5,
-    seed: 19,
-    speed: 0.5,
-    a: 0.42,
-  });
-  mist(g, ["#c98240", "#ffb86a"], 0.16, 0.8, 0.5);
-  // Biscuits piped in icing-white light. Each one holds its shape, then crumbles into glowing crumbs.
-  visits(t, 5, 7, ({ i, p, r }) => {
-    const size = u * (0.09 + r(1) * 0.05);
-    const x = w * ((i + 0.25 + r(2) * 0.5) / 5);
-    const y = h * (0.14 + r(3) * 0.7);
-    const born = ease(0, 0.3, p);
-    const crumble = ease(0.52, 1, p);
-    const solid = 1 - ease(0, 0.35, crumble);
-    const star = i % 2 === 0;
-    const turn = r(4) * TAU;
-    const rim = (q: number, k: number): Pt => {
-      const a = q * TAU;
-      const d = size * k * (star ? 0.82 + 0.2 * cos(a * 5) : 1 + 0.03 * cos(a * 14));
-      return [x + cos(a + turn) * d, y + sin(a + turn) * d];
-    };
-    glow(s, x, y, size * 1.5, "#d9853a", born * solid * 0.85);
-    lightLine(
-      g,
-      (k) =>
-        trace(
-          k,
-          curve(70, (q) => rim(q, 1)),
-          born,
-        ),
-      "#ffa64a",
-      u * 0.007,
-      solid,
-      "#ffe9c8",
+  const { c, w, h, u, t } = g;
+  drip(g, "#ffffff", "#ffd0e0", "#b85a80", 8);
+  for (let i = 0; i < floor((w / u) * 34); i++)
+    at(
+      c,
+      w * rnd(i + 20),
+      u * 0.045 * rnd(i + 60) * arrive(t, 0.5 + rnd(i) * 0.5),
+      i,
+      u * 0.012,
+      u * 0.012,
+      () => {
+        c.beginPath();
+        c.roundRect(-1, -0.32, 2, 0.64, 0.3);
+        c.fillStyle = PARTY[i % 5]!;
+        c.fill();
+      },
     );
-    if (star)
-      lightLine(
-        g,
-        (k) =>
-          trace(
-            k,
-            curve(70, (q) => rim(q, 0.72)),
-            born,
-          ),
-        "#fff0dc",
-        u * 0.004,
-        solid * 0.8,
-      );
-    else
-      for (let n = 0; n < 7; n++) {
-        const [dx, dy] = rim(n * 0.382, 0.25 + 0.5 * pow(n / 7, 0.6));
-        glow(c, dx, dy, size * 0.2, "#5a2a10", born * solid);
-        glow(c, dx - size * 0.03, dy - size * 0.03, size * 0.07, "#ffc88a", born * solid * 0.8);
-      }
-    for (let n = 0; n < 60; n++) {
-      const [ex, ey] = rim(rnd(n + i * 70), sqrt(rnd(n + 200)));
-      const far = 1 + crumble * (0.4 + rnd(n + 400) * 1.3);
-      glow(
-        c,
-        x + (ex - x) * far,
-        y + (ey - y) * far + crumble * crumble * size * 0.5,
-        size * (0.05 + rnd(n + 300) * 0.09),
-        n % 3 ? "#ffb86a" : "#fff0dc",
-        bloom(crumble, 0.2, 0.6),
-      );
-    }
+  falling(g, 18, 6, (x, y, i) => {
+    c.fillStyle = i % 3 ? "#e0a058" : "#7a4424";
+    at(c, x, y, i + t, u * 0.007, u * 0.007, () => c.fillRect(-0.8, -0.6, 1.6, 1.2));
   });
+  const pile =
+    (list: readonly (readonly [number, number, number, boolean])[], delay: number) => (k: Ctx) =>
+      list.forEach(([x, y, r, star], i) =>
+        cookie(k, x, y, r * arrive(t, delay + i * 0.1), i * 0.7 + sin(t * 0.8 + i) * 0.05, star),
+      );
+  corner(
+    g,
+    "bl",
+    0,
+    pile(
+      [
+        [0.3, -0.01, 0.07, false],
+        [0.05, -0.17, 0.08, false],
+        [0.18, -0.07, 0.1, true],
+        [0.05, -0.03, 0.1, false],
+      ],
+      0.1,
+    ),
+    0,
+  );
+  corner(
+    g,
+    "br",
+    0,
+    pile(
+      [
+        [0.33, -0.01, 0.06, true],
+        [0.07, -0.21, 0.085, true],
+        [0.2, -0.07, 0.095, false],
+        [0.05, -0.05, 0.11, true],
+      ],
+      0.2,
+    ),
+    0,
+  );
 }
 
 // ---------- 50-day anniversary ----------
 function glomes(g: Stage) {
-  const { c, s, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#8a2be0", "#f0601f", "#ffa94a"],
-    y: 0.46,
-    height: 0.5,
-    seed: 9,
-    speed: 0.7,
-    a: 0.5,
-  });
-  // Cut Glomes turn in the light. Each facet brightens as it faces you.
-  visits(t, 8, 6.5, ({ i, a, r }) => {
-    const size = u * (0.045 + r(1) * 0.05);
-    const x = w * (0.07 + r(2) * 0.86);
-    const y = h * (0.08 + r(3) * 0.82) + sin(t + i) * u * 0.012;
-    const turn = t * 0.9 + i * 2;
-    glow(s, x, y, size * 2.6, "#ff9a3c", a * 0.5);
-    at(c, x, y, 0, size, size * 1.15, () => {
-      for (let f = 0; f < 6; f++) {
-        const q0 = turn + (f * TAU) / 6;
-        const q1 = q0 + TAU / 6;
-        if (cos((q0 + q1) / 2) < -0.05) continue;
-        const x0 = sin(q0) * 0.86;
-        const x1 = sin(q1) * 0.86;
-        const lit = clamp(0.5 + 0.5 * cos((q0 + q1) / 2 - 0.7));
-        c.fillStyle =
-          lit > 0.86 ? rgba("#ffc37d", a) : lit > 0.55 ? rgba("#f0801f", a) : rgba("#c25a12", a);
-        c.beginPath();
-        c.moveTo(x0, -0.42);
-        c.lineTo(x1, -0.42);
-        c.lineTo(x1, 0.42);
-        c.lineTo(x0, 0.42);
-        c.fill();
-        c.fillStyle = rgba(lit > 0.7 ? "#fff0d8" : "#ffb466", a);
-        c.beginPath();
-        c.moveTo(0, -1);
-        c.lineTo(x0, -0.42);
-        c.lineTo(x1, -0.42);
-        c.fill();
-        c.fillStyle = rgba(lit > 0.7 ? "#e06f14" : "#9a430a", a);
-        c.beginPath();
-        c.moveTo(0, 1);
-        c.lineTo(x0, 0.42);
-        c.lineTo(x1, 0.42);
-        c.fill();
-      }
+  const { c, u, t } = g;
+  falling(g, 9, 7, (x, y, i) =>
+    gem(c, x, y, u * (0.018 + 0.014 * rnd(i)), t * 1.6 + i, 0.2 * sin(i)),
+  );
+  const heap =
+    (list: readonly (readonly [number, number, number, number])[], delay: number) => (k: Ctx) =>
+      list.forEach(([x, y, r, lean], i) => {
+        gem(k, x, y, r * arrive(t, delay + i * 0.08), 0.35 + i * 0.4, lean);
+        glint(
+          k,
+          x - r * 0.35,
+          y - r * 0.6,
+          r * 1.1,
+          "#fff0d8",
+          pow(max(0, sin(t * 1.5 + i * 1.7)), 10),
+        );
+      });
+  corner(
+    g,
+    "bl",
+    0,
+    heap(
+      [
+        [0.27, -0.03, 0.045, 0.5],
+        [0.05, -0.2, 0.06, -0.15],
+        [0.17, -0.08, 0.07, 0.28],
+        [0.06, -0.06, 0.09, -0.12],
+      ],
+      0.1,
+    ),
+    0,
+  );
+  corner(
+    g,
+    "br",
+    0,
+    heap(
+      [
+        [0.35, -0.02, 0.035, 0.6],
+        [0.04, -0.27, 0.06, -0.12],
+        [0.24, -0.05, 0.055, 0.4],
+        [0.15, -0.12, 0.075, 0.22],
+        [0.05, -0.09, 0.105, -0.08],
+      ],
+      0.2,
+    ),
+    0,
+  );
+  corner(
+    g,
+    "tr",
+    0.2,
+    heap(
+      [
+        [0.21, 0.03, 0.045, 2.6],
+        [0.05, 0.15, 0.05, 3.4],
+        [0.09, 0.05, 0.075, 2.9],
+      ],
+      0.3,
+    ),
+    0,
+  );
+}
+
+function horizonSun(c: Ctx, x: number, y: number, r: number, turn: number) {
+  if (r <= 0) return;
+  for (let i = 0; i < 8; i++)
+    at(c, x, y, turn + (i * PI) / 4, r, r, () => {
+      c.beginPath();
+      c.roundRect(-0.14, -2.05, 0.28, 0.66, 0.14);
+      inked(c, "#f0801f", "#1d1720", 0.1);
     });
-    glint(
-      c,
-      x - size * 0.4,
-      y - size * 0.5,
-      size * 1.1,
-      "#fff0d8",
-      a * pow(max(0, cos(turn * 3)), 14),
-    );
-  });
+  c.beginPath();
+  c.arc(x, y, r, 0, TAU);
+  inked(c, grad(c, x - r, y - r, x + r, y + r, ["#ffc37d", "#f0801f"]), "#1d1720", r * 0.1);
+  c.beginPath();
+  c.arc(x, y, r * 0.62, 0, TAU);
+  inked(c, "#f3efe8", "#1d1720", r * 0.08);
 }
 
 function suns(g: Stage) {
-  const { w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#d02a6a", "#f0601f", "#ffb04a"],
-    y: 0.5,
-    height: 0.52,
-    seed: 4,
-    speed: 0.7,
-    a: 0.5,
-  });
-  // Horizon's own sun, drawn in light: the ring closes, the rays reach out, then it dims.
-  const tall = h > w * 0.8;
-  const n = tall ? 4 : 3;
-  visits(t, n, 8, ({ i, p, a, r }) => {
-    const x =
-      w * (tall ? (i % 2 ? 0.72 : 0.25) + (r(2) - 0.5) * 0.2 : (i + 0.5) / n + (r(2) - 0.5) * 0.08);
-    const y = h * (tall ? (i + 0.6) / 4.3 : 0.5);
-    const size = (tall ? u : h) * (tall ? 0.08 + r(1) * 0.05 : 0.16 + r(1) * 0.05);
-    glow(g.s, x, y, size * 3, "#ff9a3c", a * 0.4);
-    lightLine(
-      g,
-      (k) =>
-        trace(
-          k,
-          curve(40, (q) => [x + sin(q * TAU) * size * 0.45, y - cos(q * TAU) * size * 0.45]),
-          ease(0, 0.3, p),
-        ),
-      "#f0801f",
-      size * 0.075,
-      a,
-      "#ffe6c4",
+  const { c, w, h, u, t } = g;
+  corner(g, "tr", 0, (k) => horizonSun(k, 0.12, 0.12, 0.075, t * 0.25), 0);
+  // Two small suns come up from behind the hills.
+  for (const [i, x] of [0.17, 0.72].entries())
+    horizonSun(
+      c,
+      x * w,
+      h - u * (0.13 + 0.012 * sin(t + i)) + (1 - arrive(t, 0.5 + i * 0.2, 1)) * u * 0.25,
+      u * 0.042,
+      -t * 0.3,
     );
-    for (let j = 0; j < 8; j++) {
-      const q = ease(0.2 + j * 0.018, 0.4 + j * 0.018, p);
-      if (q <= 0) continue;
-      const d = (j * PI) / 4 + sin(t * 0.3) * 0.12;
-      const far = size * (0.78 + 0.34 * q * (0.85 + 0.15 * sin(t * 2 + j)));
-      lightLine(
-        g,
-        (k) =>
-          trace(k, [
-            [x + cos(d) * size * 0.78, y + sin(d) * size * 0.78],
-            [x + cos(d) * far, y + sin(d) * far],
-          ]),
-        "#f0801f",
-        size * 0.075,
-        a * q,
-        "#ffe6c4",
-      );
-    }
-  });
+  ground(g, 0.09, 0.03, "#c25a12", "#1d1720", 5, 0.08);
+  ground(g, 0.06, 0.02, "#f3efe8", "#1d1720", 1, 0.06);
+  ground(g, 0.035, 0.018, "#3a3f52", "#1d1720", 8, 0.05);
 }
 
 // ---------- Gothic bug kingdom ----------
 function shade(g: Stage) {
-  const { c, s, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#1a1050", "#5a2fd0", "#8b5cf6"],
-    y: 0.5,
-    height: 0.55,
-    seed: 21,
-    speed: 0.8,
-    a: 0.42,
-  });
-  mist(g, ["#3a1f7a", "#5a35b0"], 0.24, 0.8, 0.5);
-  // A cloaked shadow cuts across, and the dark it tore open closes behind it.
-  visits(t, 3, 4.2, ({ i, p, r }) => {
-    const dir = r(1) > 0.5 ? 1 : -1;
-    const y = h * (0.14 + ((i + r(2) * 0.6) / 3) * 0.72);
-    const dash = ease(0.08, 0.5, p);
-    const fade = 1 - ease(0.45, 0.95, p);
-    if (dash <= 0 || fade <= 0) return;
-    const start = dir > 0 ? -0.1 * w : 1.1 * w;
-    const x0 = start + dir * w * ease(0.3, 0.95, p) * 0.6;
-    const x1 = start + dir * w * 1.25 * dash;
-    if ((x1 - x0) * dir <= 1) return;
-    const thick = u * 0.085 * fade;
-    // Ragged at the tail, swelling at the shoulders, and a sharp point at the front.
-    const edge = (off: number) =>
-      curve(48, (q) => {
-        const body = pow(q, 0.7) * (1 - ease(0.8, 1, q));
-        const torn = 0.5 + 0.8 * noise(q * 13 - t * 3, i + (off > 0 ? 5 : 0)) * (1 - q * 0.5);
-        return [lerp(x0, x1, q), y + sin(q * 5 + i * 2) * u * 0.03 + off * thick * body * torn];
-      });
-    const upper = edge(-1);
-    const lower = edge(1);
-    const veil = (k: Ctx, col: string, a: number) => {
-      k.fillStyle = grad(k, x0, 0, x1, 0, [rgba(col, 0), rgba(col, a)]);
-      k.beginPath();
-      upper.forEach(([x, yy]) => k.lineTo(x, yy));
-      [...lower].reverse().forEach(([x, yy]) => k.lineTo(x, yy));
-      k.fill();
-    };
-    lightLine(g, (k) => trace(k, upper), "#8b5cf6", u * 0.006, fade * 0.8, "#e4d8ff");
-    lightLine(g, (k) => trace(k, lower), "#8b5cf6", u * 0.006, fade * 0.8, "#e4d8ff");
-    veil(c, "#0a0618", 0.92 * fade);
-    const tip = upper[48]!;
-    glow(s, tip[0], tip[1], u * 0.12, "#b79bff", fade);
-    glow(c, tip[0], tip[1], u * 0.03, "#ffffff", fade);
-    for (let n = 0; n < 22; n++) {
-      const q = rnd(n + i * 20);
-      glow(
-        s,
-        lerp(x0, x1, q),
-        y + (rnd(n + 50) - 0.5) * u * 0.26,
-        u * 0.05,
-        "#8b5cf6",
-        fade * 0.6 * noise(t * 3 + n),
+  const { c, w, h, u, t } = g;
+  const claws =
+    (list: readonly (readonly [number, number, number, number])[], down: boolean) => (k: Ctx) => {
+      if (down) k.scale(1, -1);
+      list.forEach(([x, len, thick, bend], i) =>
+        blade(
+          k,
+          x,
+          0.03,
+          (len + 0.03) * (0.92 + 0.08 * sin(t * 1.4 + i)),
+          thick,
+          (q) => bend * q * q + sin(q * 5 - t * 1.6 + i * 2) * 0.02 * q,
+          grad(k, 0, 0, 0, -len, ["#0a0618", "#2a1660"]),
+          "#8b5cf6",
+          0.008,
+        ),
       );
+    };
+  const eyes = (k: Ctx, x: number, y: number, r: number, seed: number) => {
+    const open = clamp(4 - 60 * abs(((t * 0.23 + seed) % 1) - 0.5)) > 0 ? 0.12 : 1;
+    k.fillStyle = "#f4f0ff";
+    for (const side of [-1, 1]) {
+      k.beginPath();
+      k.ellipse(x + side * r * 1.3, y, r * 0.75, r * open, side * 0.15, 0, TAU);
+      k.fill();
     }
+  };
+  visits(t, 16, 3, ({ a, p, r }) => {
+    c.fillStyle = rgba("#a98bff", a);
+    c.beginPath();
+    c.arc(w * r(1), h * r(2) - p * u * 0.04, u * (0.004 + 0.006 * r(3)), 0, TAU);
+    c.fill();
   });
+  corner(
+    g,
+    "bl",
+    0,
+    claws(
+      [
+        [0.36, 0.09, 0.05, 0.05],
+        [0.25, 0.16, 0.07, 0.07],
+        [0.13, 0.25, 0.09, 0.06],
+        [0.02, 0.36, 0.1, 0.05],
+      ],
+      false,
+    ),
+    0,
+  );
+  corner(
+    g,
+    "br",
+    0.1,
+    (k) => {
+      claws(
+        [
+          [0.4, 0.09, 0.05, 0.05],
+          [0.29, 0.17, 0.08, 0.08],
+          [0.02, 0.44, 0.1, 0.05],
+          [0.15, 0.27, 0.13, 0.05],
+        ],
+        false,
+      )(k);
+      eyes(k, 0.13, -0.09, 0.017, 0.2);
+    },
+    0,
+  );
+  corner(
+    g,
+    "tr",
+    0.2,
+    (k) => {
+      k.save();
+      claws(
+        [
+          [0.42, 0.08, 0.05, 0.05],
+          [0.31, 0.14, 0.07, 0.07],
+          [0.02, 0.36, 0.09, 0.04],
+          [0.17, 0.22, 0.13, 0.07],
+        ],
+        true,
+      )(k);
+      k.restore();
+      eyes(k, 0.15, 0.065, 0.015, 0.7);
+    },
+    0,
+  );
+  corner(
+    g,
+    "tl",
+    0.3,
+    claws(
+      [
+        [0.2, 0.08, 0.05, 0.05],
+        [0.08, 0.14, 0.07, 0.04],
+      ],
+      true,
+    ),
+    0,
+  );
 }
 
-/** A made-up carved letter: a stem with a few strokes off it. */
 function rune(c: Ctx, seed: number) {
   c.beginPath();
   c.moveTo(0, -0.5);
@@ -1707,324 +2190,464 @@ function rune(c: Ctx, seed: number) {
 }
 
 function soul(g: Stage) {
-  const { c, s, u, t, p, w, h } = g;
-  const [x, y] = middle(g);
-  const focus = bloom(p, 0.45, 0.25);
-  glow(s, x, y, u * 0.55, "#7fb0ff", 0.4 * focus);
-  glow(s, x, y, u * 0.16 * (0.8 + 0.2 * sin(t * 3)), "#ffffff", 0.7 * focus);
-  [0.34, 0.255, 0.13].forEach((r, i) => {
-    const spin = t * (i % 2 ? -0.35 : 0.22);
-    const pts = curve(80, (q) => [
-      x + cos(q * TAU + spin) * u * r,
-      y + sin(q * TAU + spin) * u * r,
-    ]);
-    lightLine(
-      g,
-      (k) => trace(k, pts, ease(i * 0.05, 0.3 + i * 0.05, p)),
-      "#bcd8ff",
-      u * (i ? 0.004 : 0.007),
-      0.9,
-    );
-  });
-  const n = 14;
-  for (let i = 0; i < n; i++) {
-    const q = (i / n) * TAU + t * 0.22;
-    const on = ease(0.12 + i * 0.018, 0.2 + i * 0.018, p) * (0.55 + 0.45 * sin(t * 2.4 + i * 0.9));
-    const px = x + cos(q) * u * 0.298;
-    const py = y + sin(q) * u * 0.298;
-    glow(s, px, py, u * 0.04, "#bcd8ff", on * 0.6);
-    c.strokeStyle = rgba("#f4f9ff", on);
-    c.lineCap = "round";
-    c.lineWidth = 0.13;
-    at(c, px, py, q + PI / 2, u * 0.045, u * 0.045, () => {
-      rune(c, i * 11);
-      c.stroke();
+  const { c, s, w, u, t } = g;
+  const tall = g.h > w * 0.8;
+  const [x, y, r] = [tall ? w - u * 0.17 : w * 0.5, tall ? u * 0.18 : g.h * 0.42, u * 0.14];
+  const q = arrive(t, 0, 0.9);
+  glow(s, x, y, u * 0.34, "#7fb0ff", 0.7 * q);
+  // A carved seal turns in the corner.
+  if (q > 0)
+    at(c, x, y, t * 0.25, r * q, r * q, () => {
+      for (const [radius, wide] of [
+        [1, 0.07],
+        [0.6, 0.04],
+      ] as const)
+        for (const [col, k] of [
+          ["#1c2c58", 2.1],
+          ["#e8f2ff", 1],
+        ] as const) {
+          c.strokeStyle = col;
+          c.lineWidth = wide * k;
+          c.beginPath();
+          c.arc(0, 0, radius, 0, TAU);
+          c.stroke();
+        }
+      for (let i = 0; i < 10; i++)
+        at(
+          c,
+          sin((i / 10) * TAU) * 0.81,
+          -cos((i / 10) * TAU) * 0.81,
+          (i / 10) * TAU,
+          0.24,
+          0.24,
+          () => {
+            c.strokeStyle = rgba("#dcebff", 0.5 + 0.5 * sin(t * 2.4 + i));
+            c.lineWidth = 0.17;
+            c.lineCap = "round";
+            rune(c, i * 11);
+            c.stroke();
+          },
+        );
+      // A pale mask-like flame burns at its heart.
+      at(c, 0, 0, -t * 0.25, 1, 1, () => {
+        for (const [size, col] of [
+          [1, "#8fb8f5"],
+          [0.62, "#ffffff"],
+        ] as const) {
+          c.beginPath();
+          c.moveTo(0, 0.36 * size);
+          c.bezierCurveTo(
+            -0.42 * size,
+            0.3 * size,
+            -0.3 * size,
+            -0.1 * size,
+            0.05 * sin(t * 4),
+            -0.52 * size,
+          );
+          c.bezierCurveTo(0.12 * size, -0.15 * size, 0.42 * size, 0.2 * size, 0, 0.36 * size);
+          if (size === 1) inked(c, col, "#1c2c58", 0.07);
+          else {
+            c.fillStyle = col;
+            c.fill();
+          }
+        }
+      });
     });
-  }
-  // Motes are drawn in towards the centre.
-  for (let i = 0; i < 26; i++) {
-    const q = (t * 0.35 + rnd(i)) % 1;
-    const a = rnd(i + 40) * TAU + q * 1.2;
-    const d = (1 - q) * (1 - q) * hypot(w, h) * 0.45;
-    glow(c, x + cos(a) * d, y + sin(a) * d, u * 0.011, "#ffffff", bloom(q, 0.3, 0.3) * focus);
-  }
+  visits(t, 14, 3.4, ({ a, p, r: v }) => {
+    const px = w * v(1);
+    const py = g.h * (0.3 + v(2) * 0.6) - p * u * 0.06;
+    glow(c, px, py, u * 0.024, "#a8c8ff", a * 0.8);
+    c.fillStyle = rgba("#ffffff", a);
+    c.beginPath();
+    c.arc(px, py, u * 0.006, 0, TAU);
+    c.fill();
+  });
+  flameWall(g, ["#3f62b8", "#8fb8f5", "#ffffff"], "#152450", 0.17);
 }
 
 function radiance(g: Stage) {
-  const { c, s, w, h, u, t, p } = g;
-  const [x, y] = middle(g);
-  const open = ease(0.05, 0.45, p) * (1 - ease(0.8, 1, p) * 0.4);
-  const beat = sin(t * 1.4) * 0.05;
-  glow(s, x, y, u * 0.75, "#ffb52e", 0.42 * open);
-  glow(s, x, y, u * 0.25, "#fff6d8", 0.7 * open);
-  const reach = min(w * 0.46, u * 0.62);
-  // Long feathers of light fan out from the centre, three layers deep.
-  for (const side of [-1, 1]) {
-    for (let layer = 2; layer >= 0; layer--) {
-      const n = 9 - layer * 2;
+  const { c, s, w, h, u, t } = g;
+  const beat = sin(t * 1.5) * 0.045;
+  // Two great feathered wings rise from the bottom corners and fold round the card.
+  const wing = (delay: number) => (k: Ctx) => {
+    const open = arrive(t, delay, 1.1);
+    for (const [layer, n, len, light, deep] of [
+      [0, 8, 0.5, "#fff1c4", "#e8a83c"],
+      [1, 7, 0.34, "#fffbe8", "#ffd27a"],
+      [2, 6, 0.2, "#ffffff", "#ffeab8"],
+    ] as const)
       for (let i = 0; i < n; i++) {
         const q = i / (n - 1);
-        const a = lerp(1.15, -0.95, q * open) + beat * (1 + q);
-        const l =
-          reach *
-          (1 - layer * 0.26) *
-          (0.55 + 0.45 * sin(lerp(0.6, 2.5, q))) *
-          (0.35 + 0.65 * open);
-        at(c, x + side * u * 0.03, y, 0, side, 1, () => {
-          c.rotate(a);
-          c.fillStyle = grad(c, 0, 0, l, 0, [
-            rgba("#fff6d8", 0.34 * open),
-            rgba("#ffd96a", 0.3 * open),
-            rgba("#ffb52e", 0.06 * open),
-          ]);
-          c.strokeStyle = rgba("#fffbe6", 0.55 * open);
-          c.lineWidth = max(0.5, u * 0.0028);
-          c.beginPath();
-          c.moveTo(0, 0);
-          c.bezierCurveTo(l * 0.35, -l * 0.11, l * 0.85, -l * 0.1, l, l * 0.02);
-          c.bezierCurveTo(l * 0.8, l * 0.07, l * 0.4, l * 0.07, 0, 0);
-          c.fill();
-          c.stroke();
-        });
+        const l = len * (1 - q * 0.45) * (0.4 + 0.6 * open);
+        at(
+          k,
+          0.0,
+          -0.01,
+          lerp(-0.15, -1.5 + q * 1.42, open) + beat * (1 - q) + layer * 0.03,
+          l,
+          l,
+          () => {
+            k.beginPath();
+            k.moveTo(0, -0.05);
+            k.bezierCurveTo(0.35, -0.16, 0.8, -0.15, 1, 0.02);
+            k.bezierCurveTo(0.82, 0.11, 0.35, 0.1, 0, 0.05);
+            k.closePath();
+            inked(k, grad(k, 0, 0, 1, 0, [light, light, deep]), "#8a5a1c", 0.006 / l);
+            k.strokeStyle = "rgba(170,110,30,0.5)";
+            k.lineWidth = 0.005 / l;
+            trace(k, [
+              [0.1, 0],
+              [0.88, 0.01],
+            ]);
+            k.stroke();
+          },
+        );
       }
-    }
-  }
-  glow(c, x, y, u * 0.07, "#ffffff", open);
-  visits(t, 16, 3, ({ a, r }) => glint(c, w * r(1), h * r(2), u * 0.03, "#ffe9a0", a * 0.8));
+  };
+  glow(s, 0, h, u * 0.5, "#ffc85a", 0.45);
+  glow(s, w, h, u * 0.5, "#ffc85a", 0.45);
+  corner(g, "bl", 0, wing(0.05), 0);
+  corner(g, "br", 0, wing(0.05), 0);
+  // A crown of light at the top.
+  const q = arrive(t, 0.5, 0.8);
+  for (let i = -4; i <= 4; i++)
+    at(c, w / 2, -u * 0.06, i * 0.3, 1, 1, () => {
+      const l = u * (i % 2 ? 0.12 : 0.17) * q * (1 + 0.06 * sin(t * 2 + i));
+      trace(c, [
+        [-u * 0.017, u * 0.06],
+        [u * 0.017, u * 0.06],
+        [0, u * 0.06 + l],
+      ]);
+      c.closePath();
+      inked(c, i % 2 ? "#ffd27a" : "#fff1c4", "#8a5a1c", u * 0.005);
+    });
+  visits(t, 10, 3, ({ a, r }) => glint(c, w * r(1), h * r(2), u * 0.028, "#ffe9a0", a * 0.9));
 }
 
 // ---------- Banana lab ----------
-/** A banana as one closed line: outer curve, tip, inner curve and stalk. */
-const BANANA: Pt[] = (() => {
-  const arc = (r: number, x: number, y: number, a0: number, a1: number) =>
-    curve(24, (q) => [x + cos(lerp(a0, a1, q)) * r, y + sin(lerp(a0, a1, q)) * r]);
-  const outer = arc(1, 0, -0.45, 0.12, PI - 0.12);
-  const inner = arc(1.02, 0, -0.92, PI - 0.55, 0.55);
-  return [...outer, [-1.1, -0.62], [-0.98, -0.66], ...inner, outer[0]!];
-})();
-
 function bananas(g: Stage) {
-  const { c, s, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#2a5fe0", "#e0a81f", "#ffe04a"],
-    y: 0.5,
-    height: 0.5,
-    seed: 12,
-    speed: 1.6,
-    a: 0.46,
+  const { c, u, t } = g;
+  falling(g, 6, 6, (x, y, i) => banana(c, x, y, u * 0.036, t * (i % 2 ? 2 : -2) + i));
+  corner(g, "tr", 0, (k) => {
+    for (const [a, l] of [
+      [0.05, 0.42],
+      [1.5, 0.4],
+      [0.45, 0.4],
+      [1.05, 0.38],
+    ] as const)
+      jungleLeaf(k, -0.01, -0.01, l, a + sin(t + a * 4) * 0.025);
+    // A hand of bananas.
+    for (const [i, a] of [1.0, 0.55, 0.1, -0.35].entries())
+      banana(k, 0.13 + i * 0.014, 0.15 - i * 0.012, 0.1 * arrive(t, 0.3 + i * 0.08), a + 0.5);
   });
-  // Neon bananas flick on in one stroke, spin, and burn out.
-  visits(t, 7, 4.5, ({ i, p, a, r }) => {
-    const size = u * (0.065 + r(1) * 0.045);
-    const x = (w * (((i * 3) % 7) + 0.15 + r(2) * 0.7)) / 7;
-    const y = h * (0.12 + r(3) * 0.74);
-    const way = i % 2 ? 1 : -1;
-    const place = (turn: number) =>
-      BANANA.map(([bx, by]): Pt => [
-        x + (bx * cos(turn) - by * sin(turn)) * size,
-        y + (bx * sin(turn) + by * cos(turn)) * size,
-      ]);
-    const turn = r(4) * TAU + way * ease(0.1, 0.95, p) * 5;
-    glow(s, x, y, size * 1.7, "#ffc81f", a * 0.35);
-    // Fading afterimages give the spin some speed.
-    for (let n = 1; n <= 3; n++) {
-      c.strokeStyle = rgba("#ffd21f", a * 0.22 * (1 - n / 4));
-      c.lineWidth = u * 0.005;
-      trace(c, place(turn - way * n * 0.2));
-      c.stroke();
-    }
-    const line = place(turn);
-    c.fillStyle = rgba("#ffd21f", a * 0.14);
-    trace(c, line);
-    c.fill();
-    lightLine(g, (k) => trace(k, line, ease(0, 0.3, p)), "#ffc81f", u * 0.008, a, "#fffbe0");
+  corner(g, "bl", 0.1, (k) => {
+    for (const [a, l] of [
+      [-0.08, 0.34],
+      [-1.45, 0.3],
+      [-0.5, 0.31],
+      [-1, 0.32],
+    ] as const)
+      jungleLeaf(k, -0.01, 0.01, l, a + sin(t * 1.1 + a * 4) * 0.025);
+    banana(k, 0.11, -0.06, 0.085 * arrive(t, 0.4), 0.2);
+  });
+  corner(g, "br", 0.2, (k) => {
+    for (const [a, l] of [
+      [-0.05, 0.36],
+      [-1.5, 0.34],
+      [-0.75, 0.33],
+    ] as const)
+      jungleLeaf(k, -0.01, 0.01, l, a + sin(t * 0.9 + a * 4) * 0.025);
+    banana(k, 0.17, -0.05, 0.075 * arrive(t, 0.5), -0.2);
+    banana(k, 0.09, -0.1, 0.085 * arrive(t, 0.6), 0.5);
   });
 }
 
+const GAS = ["#c8f07a", "#86c43a", "#2a5a1c"] as const;
+
 function gas(g: Stage) {
-  const { s, w, h, u, t } = g;
-  curtain(g, {
-    colors: ["#0f6a3a", "#4fc02a", "#c0f04a"],
-    y: 0.62,
-    height: 0.6,
-    sway: 0.16,
-    seed: 23,
-    speed: 1.1,
-    a: 0.5,
+  const { c, w, h, u, t } = g;
+  // Puffs swell, drift and burst into smaller ones.
+  visits(t, 6, 4.5, ({ i, p, r }) => {
+    const x = w * (0.08 + 0.84 * r(1)) + sin(p * 5 + i) * u * 0.03;
+    const y = h * (0.12 + r(2) * 0.6);
+    const pop = ease(0.75, 1, p);
+    const size = u * (0.05 + 0.04 * r(3)) * arrive(p, 0, 0.3);
+    if (!pop) cloud(c, x, y, size * (1 + 0.05 * sin(t * 4 + i)), GAS, i, 0.09);
+    else
+      for (let n = 0; n < 5; n++)
+        cloud(
+          c,
+          x + cos(n * 1.26) * size * (0.4 + pop),
+          y + sin(n * 1.26) * size * (0.4 + pop) * 0.8,
+          size * 0.4 * (1 - pop),
+          GAS,
+          n,
+          0.12,
+        );
   });
-  // Heavy clouds roll in, swell and thin out to nothing.
-  visits(t, 7, 6, ({ i, p, a, r }) => {
-    const x = w * ((i + r(1)) / 7) + (p - 0.5) * u * 0.2;
-    const y = h * (0.2 + r(2) * 0.7);
-    const size = u * (0.2 + r(3) * 0.12) * (0.45 + 0.55 * pow(p, 0.5));
-    for (let n = 0; n < 16; n++) {
-      const q = n * 2.4 + t * 0.3 * (n % 2 ? 1 : -1);
-      const d = size * 0.8 * sqrt(n / 15);
-      const px = x + cos(q) * d * 1.3;
-      const py = y + sin(q) * d * 0.65;
-      const pr = size * (0.75 + 0.25 * rnd(n + i));
-      glow(s, px, py, pr, n % 3 ? "#3f8f2a" : "#7fc23a", a * 0.2, pr * 0.8);
-      glow(s, px - pr * 0.15, py - pr * 0.3, pr * 0.45, "#c8f07a", a * 0.12);
-    }
+  clouds(g, GAS, 0.15, 5);
+  corner(g, "tr", 0.2, (k) => {
+    cloud(k, 0.26, 0.0, 0.08, GAS, 8);
+    cloud(k, 0.08, 0.03, 0.13, GAS, 9);
   });
 }
 
 // ---------- Power-ups ----------
-function fireflower(g: Stage) {
-  const { c, s, u, t, p } = g;
-  const [x, y] = middle(g);
-  const open = ease(0.04, 0.42, p) * (1 - ease(0.78, 1, p));
-  flames(g, ["#a01a00", "#ff6a14", "#ffd23f"], 0.42, 7);
-  glow(s, x, y, u * 0.62, "#ff5a14", 0.5 * open);
-  // A flower whose petals are flames, opening ring by ring.
-  const rings = [
-    ["#c81e0a", "#ff5a14", 1, 10],
-    ["#ff6a14", "#ffb02e", 0.74, 10],
-    ["#ffb02e", "#fff0a0", 0.5, 8],
-  ] as const;
-  rings.forEach(([dark, light, size, n], k) => {
-    const bud = ease(k * 0.12, 0.6 + k * 0.2, open);
-    for (let i = 0; i < n; i++) {
-      const l = u * 0.31 * size * bud * (0.88 + 0.2 * noise(t * 2.6 + i * 7, k));
-      if (l < 0.5) continue;
-      const lean = (i / n) * TAU + k * 0.3 + t * 0.08;
-      glow(s, x + sin(lean) * l * 0.7, y - cos(lean) * l * 0.7, l * 0.42, dark, 0.45);
-      at(c, x, y, lean, 1, 1, () => {
-        const lick = sin(t * 3.4 + i * 2 + k) * l * 0.1;
-        c.fillStyle = grad(c, 0, 0, 0, -l, [rgba(light, 0.55), rgba(light, 0.4), rgba(dark, 0.3)]);
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.bezierCurveTo(-l * 0.42, -l * 0.35, -l * 0.2, -l * 0.75, lick, -l);
-        c.bezierCurveTo(l * 0.2, -l * 0.7, l * 0.42, -l * 0.35, 0, 0);
-        c.fill();
-        c.strokeStyle = grad(c, 0, 0, 0, -l, [rgba(light, 0), rgba(light, 0.9)]);
-        c.lineWidth = u * 0.0035;
-        c.stroke();
-      });
-    }
-  });
-  glow(c, x, y, u * 0.09 * open, "#fffbe0", 0.95);
+function blaze(c: Ctx, x: number, y: number, r: number, t: number) {
+  if (r <= 0) return;
+  for (const [ring, n, size, light, deep] of [
+    [0, 9, 1, "#ff7a14", "#c8200a"],
+    [1, 8, 0.72, "#ffc42e", "#ff7a14"],
+    [2, 7, 0.45, "#fff8c8", "#ffd23f"],
+  ] as const)
+    for (let i = 0; i < n; i++)
+      at(
+        c,
+        x,
+        y,
+        (i / n) * TAU + ring * 0.35 + sin(t * 0.8) * 0.06,
+        r * size,
+        r * size * (0.9 + 0.16 * noise(t * 3 + i * 7, ring)),
+        () => {
+          const lick = sin(t * 3.6 + i * 2 + ring) * 0.08;
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.bezierCurveTo(-0.45, -0.35, -0.22, -0.72, lick, -1);
+          c.bezierCurveTo(0.24, -0.7, 0.45, -0.35, 0, 0);
+          inked(c, grad(c, 0, 0, 0, -1, [light, deep]), "#5e0f04", 0.045 / size);
+        },
+      );
+  ball(c, x, y, r * 0.17, "#ffffff", "#ffd23f", "#a83a0a");
 }
+
+function fireflower(g: Stage) {
+  const { t } = g;
+  embers(g, "#ff7a1f", 20);
+  const stem =
+    (list: readonly (readonly [number, number, number])[], delay: number, y: number) => (k: Ctx) =>
+      list.forEach(([x, fy, r], i) => {
+        const q = arrive(t, delay + i * 0.14);
+        k.strokeStyle = "#0d3a1c";
+        k.lineCap = "round";
+        k.lineWidth = 0.028;
+        trace(k, [
+          [x * 0.5, 0],
+          [x, fy * y * q],
+        ]);
+        k.stroke();
+        k.strokeStyle = "#3fa04a";
+        k.lineWidth = 0.015;
+        k.stroke();
+        leaf(k, x * 0.7, fy * y * 0.4, 0.1 * q, -0.35 * -y, "#7fd06a", "#23744a");
+        blaze(k, x, fy * y, r * q, t + i);
+      });
+  corner(
+    g,
+    "bl",
+    0,
+    stem(
+      [
+        [0.24, 0.06, 0.07],
+        [0.08, 0.12, 0.12],
+      ],
+      0.1,
+      -1,
+    ),
+  );
+  corner(
+    g,
+    "br",
+    0.1,
+    stem(
+      [
+        [0.3, 0.06, 0.065],
+        [0.06, 0.29, 0.075],
+        [0.14, 0.12, 0.14],
+      ],
+      0.2,
+      -1,
+    ),
+  );
+  corner(
+    g,
+    "tr",
+    0.2,
+    stem(
+      [
+        [0.26, 0.04, 0.06],
+        [0.1, 0.1, 0.12],
+      ],
+      0.3,
+      1,
+    ),
+  );
+}
+
+const WHITE = ["#ffffff", "#d4e0ff", "#6a74b0"] as const;
 
 function superstar(g: Stage) {
-  const { c, s, w, h, u, t, p } = g;
-  const [x, y] = middle(g);
-  // Curtains of every colour, with one star drawn in light. The rainbow runs round its edge.
-  const bow = ["#ff2d4a", "#ff8a1f", "#ffd91f", "#2fd86a", "#2f9aff", "#9a4aff"];
-  bow.forEach((color, i) =>
-    curtain(g, {
-      colors: [bow[(i + 5) % 6]!, color],
-      y: 0.2 + i * 0.16,
-      height: 0.3,
-      sway: 0.06,
-      seed: i + 20,
-      speed: 1.4,
-      a: 0.36,
-    }),
-  );
-  const lean = sin(t * 1.2) * 0.14;
-  const star = (r: number) =>
-    curve(100, (q) => {
-      // A star with softly rounded points.
-      const a = q * TAU;
-      const point = pow(0.5 + 0.5 * cos(a * 5), 1.5);
-      const d = r * (0.56 + 0.44 * point);
-      return [x + sin(a + lean) * d, y - cos(a + lean) * d];
-    });
-  glow(s, x, y, u * 0.4, "#ffe23f", 0.4);
-  const beat = 1 + 0.04 * sin(t * 5);
-  [0.25, 0.19].forEach((size, n) => {
-    const pts = star(u * size * beat);
-    const drawn = floor(100 * ease(0.03 + n * 0.06, 0.35 + n * 0.06, p));
-    for (let i = 0; i < drawn; i += 4) {
-      const color = bow[floor(((i / 100 + t * 0.4) % 1) * 6)]!;
-      lightLine(
-        g,
-        (k) => trace(k, pts.slice(i, i + 5)),
-        color,
-        u * (n ? 0.006 : 0.012),
-        n ? 0.6 : 1,
+  const { c, w, h, u, t } = g;
+  const colors = ["#ff4a5a", "#ff9a2e", "#ffe03f", "#3fdc7a", "#3fa8ff", "#a35aff"];
+  corner(
+    g,
+    "tr",
+    0,
+    (k) => {
+      // A rainbow sweeps out of the corner and lands in a cloud.
+      const sweep = clamp((t - 0.1) / 1);
+      const band = 0.026;
+      k.lineCap = "butt";
+      const arc = (r: number) => {
+        k.beginPath();
+        k.arc(0, 0, r, PI * 0.56, PI * 0.56 - PI * 0.62 * sweep, true);
+      };
+      k.strokeStyle = "#2a1a4a";
+      k.lineWidth = band * 6 + 0.014;
+      arc(0.33);
+      k.stroke();
+      colors.forEach((col, i) => {
+        k.strokeStyle = col;
+        k.lineWidth = band * 1.05;
+        arc(0.33 + band * (2.5 - i));
+        k.stroke();
+      });
+      cloud(k, 0.33, 0.0, 0.11 * arrive(t, 0.7), WHITE, 1);
+      cloud(k, 0.0, 0.33, 0.11 * arrive(t, 0.9), WHITE, 2);
+      starShape(
+        k,
+        0.11,
+        0.11,
+        0.095 * arrive(t, 0.4) * (1 + 0.05 * sin(t * 4)),
+        sin(t * 1.6) * 0.18,
       );
-    }
+    },
+    0,
+  );
+  visits(t, 7, 4, ({ a, r, i }) => {
+    const col = colors[i % 6]!;
+    starShape(
+      c,
+      w * r(1),
+      h * (0.15 + r(2) * 0.65),
+      u * 0.026 * a,
+      t + i,
+      "#ffffff",
+      col,
+      "#3a2060",
+    );
   });
-  visits(t, 16, 2, ({ i, a, r: q }) => glint(c, w * q(1), h * q(2), u * 0.04, bow[i % 6]!, a));
+  clouds(g, WHITE, 0.12, 9);
+  corner(
+    g,
+    "bl",
+    0.3,
+    (k) => {
+      starShape(k, 0.22, -0.06, 0.05 * arrive(t, 0.6), -0.3 + sin(t * 1.4) * 0.12);
+      starShape(k, 0.09, -0.12, 0.09 * arrive(t, 0.5), 0.2 + sin(t * 1.7) * 0.12);
+    },
+    0,
+  );
+  corner(
+    g,
+    "br",
+    0.4,
+    (k) => starShape(k, 0.1, -0.1, 0.07 * arrive(t, 0.7), 0.2 + sin(t * 1.5) * 0.12),
+    0,
+  );
 }
 
+const CANDY = ["#fff0fa", "#ffb8dc", "#a8508a"] as const;
+
 function vortex(g: Stage) {
-  const { c, s, w, h, u, t, p } = g;
-  const [x, y] = middle(g);
-  const pull = bloom(p, 0.3, 0.3);
-  const reach = hypot(w, h) * 0.5;
-  glow(s, x, y, u * 0.7, "#ff7ac0", 0.4 * pull);
-  // Ribbons of air wind into the middle, dragging sparkles with them.
-  const turn = t * 1.5;
-  for (let i = 0; i < 9; i++) {
-    const seed = rnd(i);
-    const pts = curve(50, (q) => {
-      const d = reach * pow(1 - q, 1.7) * (0.7 + seed * 0.4) + u * 0.035;
-      const a = (i / 9) * TAU + turn + q * (4 + seed);
-      return [x + cos(a) * d, y + sin(a) * d * 0.72];
+  const { c, w, h, u, t } = g;
+  const tall = h > w * 0.8;
+  const [x, y] = tall ? [w - u * 0.19, u * 0.19] : [w * 0.5, h * 0.42];
+  const r = u * 0.2 * arrive(t, 0, 0.9);
+  // Stars and puffs are pulled across the card into a swirl.
+  for (let i = 0; i < 16; i++) {
+    const q = (t * 0.2 + rnd(i + 30)) % 1;
+    const d = hypot(w, h) * 0.75 * pow(1 - q, 1.4);
+    const a = rnd(i + 90) * 2.2 + 1.2 + q * 3.4;
+    const size = u * 0.032 * (0.35 + 0.65 * (1 - q)) * ease(0, 0.12, q);
+    const [px, py] = [x + cos(a) * d, y + sin(a) * d];
+    if (i % 3)
+      starShape(
+        c,
+        px,
+        py,
+        size,
+        t * 3 + i,
+        i % 2 ? "#fff3a8" : "#ffffff",
+        i % 2 ? "#ffb21f" : "#ff9ed8",
+        "#7a2f6a",
+      );
+    else cloud(c, px, py, size * 1.2, CANDY, i, 0.1);
+  }
+  if (r > 0)
+    at(c, x, y, -t * 1.1, r, r, () => {
+      c.beginPath();
+      c.arc(0, 0, 1, 0, TAU);
+      inked(c, "#ff8fc8", "#6a1f5a", 0.07);
+      c.save();
+      c.clip();
+      // Swirling arms, wide at the rim and thin at the eye.
+      for (let i = 0; i < 6; i++) {
+        const arm = (start: number) =>
+          curve(24, (q) => [
+            cos(start + q * 4.2) * pow(1 - q, 1.15) * 1.06,
+            sin(start + q * 4.2) * pow(1 - q, 1.15) * 1.06,
+          ]);
+        c.beginPath();
+        arm((i / 6) * TAU).forEach(([px, py]) => c.lineTo(px, py));
+        arm((i / 6) * TAU + 0.52)
+          .reverse()
+          .forEach(([px, py]) => c.lineTo(px, py));
+        c.closePath();
+        c.fillStyle = i % 2 ? "#ffffff" : "#ffd0ea";
+        c.fill();
+      }
+      c.restore();
+      c.beginPath();
+      c.arc(0, 0, 0.17, 0, TAU);
+      inked(c, "#4a1a5e", "#6a1f5a", 0.05);
     });
-    const color = ["#ff9ed8", "#ffffff", "#b79bff"][i % 3]!;
-    lightLine(
-      g,
-      (k) => trace(k, pts, ease(0, 0.4, p)),
-      color,
-      u * (0.004 + seed * 0.006),
-      pull * (0.35 + 0.4 * noise(t + i * 4)),
-    );
-  }
-  for (let i = 0; i < 30; i++) {
-    const q = (t * 0.32 + rnd(i + 30)) % 1;
-    const d = reach * pow(1 - q, 1.6);
-    const a = rnd(i + 90) * TAU + turn * 0.6 + q * 5;
-    glint(
-      c,
-      x + cos(a) * d,
-      y + sin(a) * d * 0.72,
-      u * 0.034 * (1 - q * 0.7),
-      i % 2 ? "#ffd0ee" : "#d8c8ff",
-      bloom(q, 0.2, 0.15) * pull,
-      a,
-    );
-  }
-  glow(s, x, y, u * 0.14, "#ffffff", 0.6 * pull);
+  clouds(g, CANDY, 0.12, 12);
 }
 
 export const SCENES: Record<string, Scene> = {
-  snow: { seconds: 11, draw: snow },
-  blossom: { seconds: 11, draw: blossom },
-  hearts: { seconds: 8, draw: hearts },
-  bubbles: { seconds: 11, draw: bubbles },
-  confetti: { seconds: 9, draw: confetti },
-  fire: { seconds: 9, draw: fire },
-  stars: { seconds: 11, draw: stars },
-  leaves: { seconds: 11, draw: leaves },
+  snow: { seconds: 10, draw: snow },
+  blossom: { seconds: 10, draw: blossom },
+  hearts: { seconds: 10, draw: hearts },
+  bubbles: { seconds: 10, draw: bubblesScene },
+  confetti: { seconds: 6, draw: confetti },
+  fire: { seconds: 10, draw: fire },
+  stars: { seconds: 8, draw: stars },
+  leaves: { seconds: 10, draw: leaves },
   rain: { seconds: 10, draw: rain },
-  music: { seconds: 9, draw: music },
-  matrix: { seconds: 10, draw: matrix },
-  hyper: { seconds: 8, draw: hyper },
-  ghosts: { seconds: 11, draw: ghosts },
-  fireflies: { seconds: 12, draw: fireflies },
-  butterflies: { seconds: 11, draw: butterflies },
-  nova: { seconds: 8, draw: nova },
-  galaxy: { seconds: 11, draw: galaxy },
-  lightning: { seconds: 11, draw: lightning },
+  music: { seconds: 10, draw: music },
+  matrix: { seconds: 10, draw: matrixScene },
+  hyper: { seconds: 7, draw: hyperScene },
+  ghosts: { seconds: 10, draw: haunted },
+  fireflies: { seconds: 10, draw: firefliesScene },
+  butterflies: { seconds: 10, draw: butterflies },
+  nova: { seconds: 7, draw: novaScene },
+  galaxy: { seconds: 10, draw: galaxyScene },
+  lightning: { seconds: 10, draw: lightning },
   sunrise: { seconds: 10, draw: sunrise },
-  dragons: { seconds: 9, draw: dragons },
-  xm_presents: { seconds: 9, draw: presents },
-  xm_bells: { seconds: 9, draw: bells },
-  xm_twinkle: { seconds: 11, draw: twinkle },
-  xm_cocoa: { seconds: 11, draw: cocoa },
-  xm_cookies: { seconds: 11, draw: cookies },
-  an_glomes: { seconds: 11, draw: glomes },
-  an_suns: { seconds: 11, draw: suns },
-  hk_shade: { seconds: 9, draw: shade },
-  hk_soul: { seconds: 9, draw: soul },
-  hk_radiance: { seconds: 9, draw: radiance },
+  dragons: { seconds: 9, draw: dragonsScene },
+  xm_presents: { seconds: 10, draw: presents },
+  xm_bells: { seconds: 10, draw: bells },
+  xm_twinkle: { seconds: 10, draw: twinkle },
+  xm_cocoa: { seconds: 10, draw: cocoa },
+  xm_cookies: { seconds: 10, draw: cookies },
+  an_glomes: { seconds: 10, draw: glomes },
+  an_suns: { seconds: 10, draw: suns },
+  hk_shade: { seconds: 10, draw: shade },
+  hk_soul: { seconds: 10, draw: soul },
+  hk_radiance: { seconds: 10, draw: radiance },
   mn_banana: { seconds: 10, draw: bananas },
   mn_fart: { seconds: 10, draw: gas },
-  mk_fireflower: { seconds: 9, draw: fireflower },
-  mk_star: { seconds: 9, draw: superstar },
-  mk_vortex: { seconds: 9, draw: vortex },
+  mk_fireflower: { seconds: 10, draw: fireflower },
+  mk_star: { seconds: 10, draw: superstar },
+  mk_vortex: { seconds: 10, draw: vortex },
 };

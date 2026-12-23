@@ -2424,7 +2424,7 @@ export function ProfileCard({
       <FrameWrap frame={user.frame}>
         <div className={cn("hz-card relative overflow-hidden rounded-[calc(var(--radius)+7px)]", mat ? `hz-mat hz-mat-${mat.id}` : "bg-card")}>
           <MaterialLayers material={user.card_material} />
-          <EffectLayer effect={user.effect} card />
+          <EffectLayer effect={user.effect} />
           <div
             className={cn("relative bg-gradient-banner bg-cover bg-center", compact ? "h-24" : "h-32")}
             style={user.banner_url ? { backgroundImage: `url(${user.banner_url})` } : undefined}

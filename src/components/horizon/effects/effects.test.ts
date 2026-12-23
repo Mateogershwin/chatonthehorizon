@@ -63,26 +63,4 @@ describe("profile effects", () => {
       expect([...new Set(problems)]).toEqual([]);
     },
   );
-
-  it.each(EFFECTS.map((e) => e.id))(
-    "%s starts and ends invisible and is fully shown in between",
-    (id) => {
-      const scene = SCENES[id]!;
-      const canvas = fakeCanvas([]);
-      const shown = (p: number) => {
-        paintEffect(
-          { ...scene, draw: () => {} },
-          canvas,
-          fakeCanvas([]),
-          340,
-          400,
-          scene.seconds * p,
-        );
-        return Number(canvas.style.opacity);
-      };
-      expect(shown(0)).toBe(0);
-      expect(shown(0.5)).toBe(1);
-      expect(shown(0.9999)).toBeLessThan(0.01);
-    },
-  );
 });
