@@ -987,6 +987,49 @@
     transform: scaleY(0.1);
   }
 }
+/* Ramen Bowl: the chopsticks dip into the bowl and lift noodles. Both parts use the same timing, so the
+   noodles stay on the chopsticks: they meet at y = 59 when lifted and y = 75 when dipped. */
+.hz-ramen-lift,
+.hz-ramen-pull {
+  transform-box: view-box;
+  animation: hz-ramen-lift 4.2s ease-in-out infinite;
+}
+.hz-ramen-pull {
+  transform-origin: 45px 88px;
+  animation-name: hz-ramen-pull;
+}
+@keyframes hz-ramen-lift {
+  0%,
+  12%,
+  100% {
+    transform: translateY(16px);
+  }
+  42%,
+  56%,
+  72% {
+    transform: translateY(0);
+  }
+  49%,
+  64% {
+    transform: translateY(3px);
+  }
+}
+@keyframes hz-ramen-pull {
+  0%,
+  12%,
+  100% {
+    transform: scaleY(0.448);
+  }
+  42%,
+  56%,
+  72% {
+    transform: scaleY(1);
+  }
+  49%,
+  64% {
+    transform: scaleY(0.897);
+  }
+}
 .hz-an-shelf {
   background:
     radial-gradient(ellipse 60% 90% at 50% 120%, #ff8a0088, transparent 70%),
@@ -1024,6 +1067,8 @@
   .hz-ny-sparks,
   .hz-ny-twinkle,
   .hz-ny-tick,
+  .hz-ramen-lift,
+  .hz-ramen-pull,
   .hz-an-string,
   .hz-an-tail,
   .hz-an-glint,

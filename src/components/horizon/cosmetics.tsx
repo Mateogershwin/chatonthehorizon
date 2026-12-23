@@ -12,6 +12,7 @@ import {
 } from "@/lib/cosmetics";
 import { EffectLayer } from "@/components/horizon/effects";
 import { AnniversaryFrameArt, GlomeBotBuddy, GlomeCrown, HorizonCap, HorizonHeadset, HorizonHoodie, HorizonScarf } from "@/components/horizon/anniversary";
+import { RamenBowl } from "@/components/horizon/ramen";
 import { badgeForUser, findBadge } from "@/lib/badges";
 import { adjustTransform, useCommunityCosmetic } from "@/lib/community-cosmetics";
 import { activeBadges, type HUser, type Presence, type TagServer } from "@/lib/horizon/data";
@@ -2014,6 +2015,7 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   xm_baubles: () => <HangingBaubles key="xb" />,
   xm_snowman: (s) => [<SnowmanBuddy key="xsn" />, rise("❄", 4, s * 0.13, "#e6f4ff", 33)],
   xm_gingerbread: () => <GingerbreadPal key="xg" />,
+  ramen: () => <RamenBowl key="rb" />,
   an_headset: () => <HorizonHeadset key="an" />,
   an_hoodie: () => <HorizonHoodie key="an" />,
   an_cap: () => <HorizonCap key="an" />,

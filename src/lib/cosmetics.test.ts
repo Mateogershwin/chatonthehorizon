@@ -48,6 +48,15 @@ describe("Horizon cosmetics", () => {
     expect(limitedOnSale(Date.parse("2027-01-07T00:00:00Z"))).toBe(false);
   });
 
+  it("sells the Ramen Bowl decoration all year round", () => {
+    expect(DECORATIONS.find((d) => d.id === "ramen")?.name).toBe("Ramen Bowl");
+    expect(itemInfo("deco", "ramen")).toMatchObject({ rarity: "Epic", price: 900 });
+    expect(collectionOf("deco", "ramen")).toBe("classic");
+    expect(isLimited("deco", "ramen")).toBe(false);
+    expect(canUseItem("deco", "ramen", { isOwner: false, owned: [] })).toBe(false);
+    expect(canUseItem("deco", "ramen", { isOwner: false, owned: ["deco:ramen"] })).toBe(true);
+  });
+
   it("sells eight original gothic bug-kingdom decorations in the Hollow Knight shelf", () => {
     const ids = ["hk_mothwing", "hk_lantern", "hk_antlers", "hk_thorns", "hk_spores", "hk_wisp", "hk_spire", "hk_silk"];
     for (const id of ids) {
