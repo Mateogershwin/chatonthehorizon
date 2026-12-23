@@ -171,59 +171,53 @@ export const DECORATIONS: Decoration[] = [
   { id: "halo", name: "Founder's Halo", ring: "conic-gradient(#fff,#ffe9a8,#fff,#ffd27a,#fff)", anim: pulse(2.4) },
 ];
 
+/** Each effect is drawn by the scene with the same id in components/horizon/effects/scenes.ts. */
 export interface ProfileEffect {
   id: string;
   name: string;
-  chars: string;
-  /** d = falls down, u = rises up, t = twinkles in place, v = spirals into the middle */
-  mode: "d" | "u" | "t" | "v";
-  color?: string;
-  mono?: boolean;
-  /** Drawn pieces instead of characters (see components/horizon/anniversary.tsx). */
-  art?: "glome" | "sun";
 }
 
 export const EFFECTS: ProfileEffect[] = [
-  { id: "snow", name: "Cozy Snowfall", chars: "❄", mode: "d", color: "#ffffff" },
-  { id: "blossom", name: "Falling Sakura", chars: "🌸", mode: "d" },
-  { id: "hearts", name: "Love Storm", chars: "💗💖", mode: "u" },
-  { id: "bubbles", name: "Bubbles", chars: "🫧", mode: "u" },
-  { id: "confetti", name: "Confetti", chars: "🎉🎊", mode: "d" },
-  { id: "fire", name: "Ember Rise", chars: "🔥", mode: "u" },
-  { id: "stars", name: "Starry Night", chars: "✦★", mode: "t", color: "#ffe9a8" },
-  { id: "leaves", name: "Autumn Leaves", chars: "🍂🍁", mode: "d" },
-  { id: "rain", name: "Gentle Rain", chars: "💧", mode: "d" },
-  { id: "music", name: "Melody", chars: "♪♫♬", mode: "u", color: "#c9b8ff" },
-  { id: "matrix", name: "Digital Rain", chars: "01アネ", mode: "d", color: "#00ff66", mono: true },
-  { id: "hyper", name: "Hyperspace Jump", chars: "✦·•", mode: "u", color: "#99ccff" },
-  { id: "ghosts", name: "Haunted", chars: "👻", mode: "u" },
-  { id: "fireflies", name: "Fireflies", chars: "•", mode: "t", color: "#ffe066" },
-  { id: "butterflies", name: "Butterfly Garden", chars: "🦋", mode: "u" },
-  { id: "nova", name: "Supernova Explosion", chars: "💥✨", mode: "u" },
-  { id: "galaxy", name: "Galaxy Dust", chars: "✦✧⋆", mode: "t", color: "#e0aaff" },
-  { id: "lightning", name: "Lightning Storm", chars: "⚡", mode: "t" },
-  { id: "sunrise", name: "Horizon Sunrise", chars: "☀️✦", mode: "u", color: "#ffb347" },
-  { id: "dragons", name: "Dragonfire", chars: "🐉🔥", mode: "u" },
+  { id: "snow", name: "Cozy Snowfall" },
+  { id: "blossom", name: "Falling Sakura" },
+  { id: "hearts", name: "Love Storm" },
+  { id: "bubbles", name: "Bubbles" },
+  { id: "confetti", name: "Confetti" },
+  { id: "fire", name: "Ember Rise" },
+  { id: "stars", name: "Starry Night" },
+  { id: "leaves", name: "Autumn Leaves" },
+  { id: "rain", name: "Gentle Rain" },
+  { id: "music", name: "Melody" },
+  { id: "matrix", name: "Digital Rain" },
+  { id: "hyper", name: "Hyperspace Jump" },
+  { id: "ghosts", name: "Haunted" },
+  { id: "fireflies", name: "Fireflies" },
+  { id: "butterflies", name: "Butterfly Garden" },
+  { id: "nova", name: "Supernova Explosion" },
+  { id: "galaxy", name: "Galaxy Dust" },
+  { id: "lightning", name: "Lightning Storm" },
+  { id: "sunrise", name: "Horizon Sunrise" },
+  { id: "dragons", name: "Dragonfire" },
   // Christmas
-  { id: "xm_presents", name: "Present Drop", chars: "🎁🎄❄", mode: "d" },
-  { id: "xm_bells", name: "Jingle Bells", chars: "🔔✨", mode: "d" },
-  { id: "xm_twinkle", name: "Fairy Lights", chars: "●", mode: "t", color: "#ffd56b" },
-  { id: "xm_cocoa", name: "Hot Cocoa Steam", chars: "☕🍫☁", mode: "u" },
-  { id: "xm_cookies", name: "Cookie Crumble", chars: "🍪⭐❄", mode: "d" },
+  { id: "xm_presents", name: "Present Drop" },
+  { id: "xm_bells", name: "Jingle Bells" },
+  { id: "xm_twinkle", name: "Fairy Lights" },
+  { id: "xm_cocoa", name: "Hot Cocoa Steam" },
+  { id: "xm_cookies", name: "Cookie Crumble" },
   // 50-day anniversary
-  { id: "an_glomes", name: "Glome Rain", chars: "", mode: "d", art: "glome" },
-  { id: "an_suns", name: "Rising Suns", chars: "", mode: "u", art: "sun" },
+  { id: "an_glomes", name: "Glome Rain" },
+  { id: "an_suns", name: "Rising Suns" },
   // Hollow Knight
-  { id: "hk_shade", name: "Shade Cloak Dash", chars: "◐●◑", mode: "u", color: "#8b5cf6" },
-  { id: "hk_soul", name: "Soul Focus Runes", chars: "ᚱᛟᚹᛉ◯", mode: "t", color: "#e8f4ff" },
-  { id: "hk_radiance", name: "Radiance Wings of Light", chars: "✺☀✦", mode: "u", color: "#ffe9a0" },
+  { id: "hk_shade", name: "Shade Cloak Dash" },
+  { id: "hk_soul", name: "Soul Focus Runes" },
+  { id: "hk_radiance", name: "Radiance Wings of Light" },
   // Minions
-  { id: "mn_banana", name: "Banana Frenzy", chars: "🍌⭐🍌🎉", mode: "d" },
-  { id: "mn_fart", name: "Fart Gun Clouds", chars: "☁✦☁", mode: "u", color: "#9bff6b" },
+  { id: "mn_banana", name: "Banana Frenzy" },
+  { id: "mn_fart", name: "Fart Gun Clouds" },
   // Mario & Kirby
-  { id: "mk_fireflower", name: "Fire Flower Aura", chars: "🔥✹🌼", mode: "u" },
-  { id: "mk_star", name: "Invincible Super Star", chars: "⭐🌈✦", mode: "t" },
-  { id: "mk_vortex", name: "Kirby Inhale Vortex", chars: "★✦⋆☆", mode: "v", color: "#ffb3e6" },
+  { id: "mk_fireflower", name: "Fire Flower Aura" },
+  { id: "mk_star", name: "Invincible Super Star" },
+  { id: "mk_vortex", name: "Kirby Inhale Vortex" },
 ];
 
 export interface Nameplate {
@@ -588,7 +582,6 @@ export function canUseItem(
 }
 
 export const findDecoration = (id?: string | null) => DECORATIONS.find((d) => d.id === id);
-export const findEffect = (id?: string | null) => EFFECTS.find((d) => d.id === id);
 export const findNameplate = (id?: string | null) => NAMEPLATES.find((d) => d.id === id);
 export const findFrame = (id?: string | null) => FRAMES.find((d) => d.id === id);
 export const findMaterial = (id?: string | null) => MATERIALS.find((d) => d.id === id);

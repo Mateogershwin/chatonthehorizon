@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { Avatar, EffectLayer, FrameWrap, NameplateChip, StyledName } from "./cosmetics";
+import { Avatar, FrameWrap, NameplateChip, StyledName } from "./cosmetics";
+import { EffectLayer } from "./effects";
 import { useHorizon } from "./app-context";
 import { errMsg, type HUser } from "@/lib/horizon/data";
 import { useShopVersion } from "@/lib/horizon/shop-rows";
@@ -17,7 +18,7 @@ export function ItemPreview({ kind, id, user }: { kind: ItemKind; id: string | n
   if (kind === "fx")
     return (
       <div className="relative h-20 w-full overflow-hidden rounded-xl bg-gradient-banner">
-        <EffectLayer effect={id} count={10} />
+        <EffectLayer effect={id} />
       </div>
     );
   if (kind === "plate")
