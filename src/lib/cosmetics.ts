@@ -101,6 +101,8 @@ export const DECORATIONS: Decoration[] = [
   { id: "anime", name: "Anime Power-Up", ring: "conic-gradient(#fff,#7df9ff,#fff,#ff4df0,#fff)", anim: spin(1.2) },
   { id: "visor", name: "Cyber Visor", ring: "conic-gradient(#00f0ff,#0a0f2a,#00f0ff,#ff2bd6,#00f0ff)", anim: spin(3) },
   { id: "dragonbreath", name: "Dragon's Breath", ring: "conic-gradient(#ff3d00,#ffb300,#ff3d00,#7a0000,#ff3d00)", anim: spin(1.6), emoji: "🐲" },
+  // Art in components/horizon/ramen.tsx. No ring: the bowl is the whole decoration.
+  { id: "ramen", name: "Ramen Bowl", ring: "none", anim: "" },
   // Hollow Knight
   { id: "hk_horns", name: "Void Vessel Horns", ring: "conic-gradient(#0b0b12,#3a3a55,#0b0b12,#6b6b8a,#0b0b12)", anim: spin(6) },
   { id: "hk_nail", name: "Pure Nail", ring: "conic-gradient(#e8f0ff,#8899bb,#fff,#8899bb,#e8f0ff)", anim: spin(4) },
@@ -358,7 +360,7 @@ const PREMIUM: Record<string, [Rarity, number]> = {};
 const set = (kind: ItemKind, ids: string[], rarity: Rarity, price: number) =>
   ids.forEach((id) => (PREMIUM[`${kind}:${id}`] = [rarity, price]));
 set("deco", ["angel", "party", "cupid", "slime", "wave", "comet", "koi", "pumpkin", "hk_lumafly", "hk_nail", "mk_mushroom", "mn_cyclops", "mn_goggles"], "Rare", 500);
-set("deco", ["cherry", "moon", "disco", "phoenix", "synth", "bloodmoon", "jade", "anime", "visor", "hk_grimm", "hk_horns", "mk_pipe", "mk_warpstar", "mn_evil", "mn_scarf"], "Epic", 900);
+set("deco", ["cherry", "moon", "disco", "phoenix", "synth", "bloodmoon", "jade", "anime", "visor", "hk_grimm", "hk_horns", "mk_pipe", "mk_warpstar", "mn_evil", "mn_scarf", "ramen"], "Epic", 900);
 set("deco", ["crystal", "prime", "blackhole", "unicorn", "dark", "dragonbreath", "mk_metaknight", "mn_kingbob"], "Legendary", 1500);
 set("fx", ["matrix", "hyper", "ghosts", "fireflies", "butterflies", "hk_soul", "mn_banana", "mn_fart"], "Rare", 400);
 set("fx", ["nova", "galaxy", "lightning", "hk_shade", "mk_fireflower", "mk_vortex"], "Epic", 800);
