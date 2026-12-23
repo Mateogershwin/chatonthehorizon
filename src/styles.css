@@ -1233,6 +1233,9 @@
   .hz-an-glint,
   .hz-an-wave,
   .hz-an-blink,
+  .hz-aq-spin,
+  .hz-aq-chase,
+  .hz-aq-edge,
   .hz-xm-bulb,
   .hz-xm-sway,
   .hz-xm-swing,
@@ -1568,6 +1571,64 @@
   line-height: 1;
   pointer-events: none;
   animation: hz-bob 2.4s ease-in-out infinite;
+}
+
+/* Aquatic collection (aquatic.tsx) */
+.hz-aq-spin {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  animation: hz-spin 14s linear infinite;
+}
+.hz-aq-chase {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  animation: hz-aq-chase 2.4s ease-in-out infinite;
+}
+.hz-aq-edge {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+}
+.hz-aq-edge.top {
+  animation: hz-aq-right 3s linear infinite;
+}
+.hz-aq-edge.bottom {
+  animation: hz-aq-left 3s linear infinite;
+}
+.hz-aq-edge.right {
+  animation: hz-aq-down 3s linear infinite;
+}
+.hz-aq-edge.left {
+  animation: hz-aq-up 3s linear infinite;
+}
+@keyframes hz-aq-chase {
+  0%,
+  100% {
+    transform: rotate(-5deg) scale(0.98);
+  }
+  50% {
+    transform: rotate(5deg) scale(1.02);
+  }
+}
+@keyframes hz-aq-right {
+  to {
+    background-position: 64px 0, 48px 0;
+  }
+}
+@keyframes hz-aq-left {
+  to {
+    background-position: -64px 0, -16px 0;
+  }
+}
+@keyframes hz-aq-down {
+  to {
+    background-position: 0 64px, 0 48px;
+  }
+}
+@keyframes hz-aq-up {
+  to {
+    background-position: 0 -64px, 0 -16px;
+  }
 }
 
 /* 50-day anniversary frames: flat and thicker, with drawn corners. */
