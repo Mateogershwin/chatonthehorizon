@@ -12,6 +12,7 @@ import {
 } from "@/lib/cosmetics";
 import { EffectLayer } from "@/components/horizon/effects";
 import { AnniversaryFrameArt, GlomeBotBuddy, GlomeCrown, HorizonCap, HorizonHeadset, HorizonHoodie, HorizonScarf } from "@/components/horizon/anniversary";
+import { BobaTea, Dango, DumplingSteamer, Onigiri, PizzaParty, SushiBoard } from "@/components/horizon/food";
 import { RamenBowl } from "@/components/horizon/ramen";
 import { badgeForUser, findBadge } from "@/lib/badges";
 import { adjustTransform, useCommunityCosmetic } from "@/lib/community-cosmetics";
@@ -2016,6 +2017,12 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   xm_snowman: (s) => [<SnowmanBuddy key="xsn" />, rise("❄", 4, s * 0.13, "#e6f4ff", 33)],
   xm_gingerbread: () => <GingerbreadPal key="xg" />,
   ramen: () => <RamenBowl key="rb" />,
+  food_dumplings: () => <DumplingSteamer key="fd" />,
+  food_sushi: () => <SushiBoard key="fd" />,
+  food_pizza: () => <PizzaParty key="fd" />,
+  food_boba: () => <BobaTea key="fd" />,
+  food_onigiri: () => <Onigiri key="fd" />,
+  food_dango: () => <Dango key="fd" />,
   an_headset: () => <HorizonHeadset key="an" />,
   an_hoodie: () => <HorizonHoodie key="an" />,
   an_cap: () => <HorizonCap key="an" />,

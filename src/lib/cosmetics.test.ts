@@ -57,6 +57,17 @@ describe("Horizon cosmetics", () => {
     expect(canUseItem("deco", "ramen", { isOwner: false, owned: ["deco:ramen"] })).toBe(true);
   });
 
+  it("sells six food decorations priced around the Ramen Bowl", () => {
+    const prices = { food_dumplings: 900, food_sushi: 900, food_pizza: 900, food_boba: 1500, food_onigiri: 500, food_dango: 500 };
+    expect(DECORATIONS.filter((d) => d.id.startsWith("food_")).map((d) => d.id).sort()).toEqual(Object.keys(prices).sort());
+    for (const [id, price] of Object.entries(prices)) {
+      expect(itemInfo("deco", id)?.price).toBe(price);
+      expect(isLimited("deco", id)).toBe(false);
+      expect(canUseItem("deco", id, { isOwner: false, owned: [] })).toBe(false);
+      expect(canUseItem("deco", id, { isOwner: false, owned: [`deco:${id}`] })).toBe(true);
+    }
+  });
+
   it("sells eight original gothic bug-kingdom decorations in the Hollow Knight shelf", () => {
     const ids = ["hk_mothwing", "hk_lantern", "hk_antlers", "hk_thorns", "hk_spores", "hk_wisp", "hk_spire", "hk_silk"];
     for (const id of ids) {
