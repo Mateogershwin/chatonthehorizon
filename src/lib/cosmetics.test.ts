@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { canUseItem, collectionOf, DECORATIONS, MATERIALS, NAME_STYLES, isLimited, limitedOnSale, EFFECTS, FRAMES, itemInfo, NAMEPLATES, PLUS_GBP_MONTHLY, PLUS_PRICE } from "./cosmetics";
 import { BADGES, GRANTABLE_BADGES, POWER_BADGES } from "./badges";
@@ -66,6 +67,15 @@ describe("Horizon cosmetics", () => {
       expect(canUseItem("deco", id, { isOwner: false, owned: [] })).toBe(false);
       expect(canUseItem("deco", id, { isOwner: false, owned: [`deco:${id}`] })).toBe(true);
     }
+  });
+
+  it("names every animation, because the production build drops shorthands without a name", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    const words = /^(infinite|linear|ease|ease-in|ease-out|ease-in-out|alternate|reverse|both|forwards|backwards|[\d.]+m?s|[\d.]+)$/;
+    const nameless = [...css.matchAll(/animation:\s*([^;{}]+);/g)]
+      .map((m) => m[1]!.trim())
+      .filter((v) => v.replace(/(steps|cubic-bezier)\([^)]*\)/g, "").split(/\s+/).filter(Boolean).every((w) => words.test(w)));
+    expect(nameless).toEqual([]);
   });
 
   it("sells eight original gothic bug-kingdom decorations in the Hollow Knight shelf", () => {
