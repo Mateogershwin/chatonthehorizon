@@ -11,6 +11,7 @@ import {
   seeded,
   type Decoration,
 } from "@/lib/cosmetics";
+import { GlomeBotBuddy, GlomeCrown, HorizonCap, HorizonHeadset, HorizonHoodie, HorizonScarf } from "@/components/horizon/anniversary";
 import { badgeForUser, findBadge } from "@/lib/badges";
 import { adjustTransform, useCommunityCosmetic } from "@/lib/community-cosmetics";
 import { activeBadges, type HUser, type Presence, type TagServer } from "@/lib/horizon/data";
@@ -2013,6 +2014,12 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   xm_baubles: () => <HangingBaubles key="xb" />,
   xm_snowman: (s) => [<SnowmanBuddy key="xsn" />, rise("❄", 4, s * 0.13, "#e6f4ff", 33)],
   xm_gingerbread: () => <GingerbreadPal key="xg" />,
+  an_headset: () => <HorizonHeadset key="an" />,
+  an_hoodie: () => <HorizonHoodie key="an" />,
+  an_cap: () => <HorizonCap key="an" />,
+  an_scarf: () => <HorizonScarf key="an" />,
+  an_crown: () => <GlomeCrown key="an" />,
+  an_glomebot: () => <GlomeBotBuddy key="an" />,
   ny_fireworks: () => <MidnightFireworks key="nf" />,
   ny_partyhat: (s) => [<PartyHat key="nh" />, orb(6, ["#ffd36e", "#ff5fa2", "#5fd4ff"], 7, s * 0.12, false, 56)],
   ny_clock: () => <MidnightClock key="nc" />,

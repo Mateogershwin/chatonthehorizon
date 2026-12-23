@@ -926,6 +926,73 @@
     transform: rotate(360deg);
   }
 }
+/* 50-day anniversary set. Origins are in avatar units (see .hz-ad-sweep). */
+.hz-an-string,
+.hz-an-tail {
+  transform-box: view-box;
+  animation: hz-an-swing 3.6s ease-in-out infinite;
+}
+.hz-an-tail {
+  transform-origin: 18px 98px;
+}
+@keyframes hz-an-swing {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+.hz-an-glint {
+  animation: hz-an-glint 3s ease-in-out infinite;
+}
+@keyframes hz-an-glint {
+  50% {
+    opacity: 0.2;
+  }
+}
+.hz-an-wave {
+  transform-box: view-box;
+  transform-origin: 11px 18px;
+  animation: hz-an-wave 3.4s ease-in-out infinite;
+}
+@keyframes hz-an-wave {
+  0%,
+  45%,
+  100% {
+    transform: rotate(0deg);
+  }
+  55%,
+  75% {
+    transform: rotate(-16deg);
+  }
+  65%,
+  85% {
+    transform: rotate(7deg);
+  }
+}
+.hz-an-blink {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hz-an-blink 3.4s linear infinite;
+}
+@keyframes hz-an-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+.hz-an-shelf {
+  background:
+    radial-gradient(ellipse 60% 90% at 50% 120%, #ff8a0088, transparent 70%),
+    radial-gradient(circle at 15% 25%, #fff5 0 1px, transparent 2px) 0 0 / 70px 70px,
+    linear-gradient(#1b1236, #43206e 60%, #8a2f5c);
+}
 .hz-ny-shelf {
   background:
     radial-gradient(circle at 12% 20%, #ffd36e22 0 2px, transparent 3px),
@@ -957,6 +1024,11 @@
   .hz-ny-sparks,
   .hz-ny-twinkle,
   .hz-ny-tick,
+  .hz-an-string,
+  .hz-an-tail,
+  .hz-an-glint,
+  .hz-an-wave,
+  .hz-an-blink,
   .hz-xm-bulb,
   .hz-xm-sway,
   .hz-xm-swing,
