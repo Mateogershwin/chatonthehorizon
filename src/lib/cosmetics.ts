@@ -179,6 +179,8 @@ export interface ProfileEffect {
   mode: "d" | "u" | "t" | "v";
   color?: string;
   mono?: boolean;
+  /** Drawn pieces instead of characters (see components/horizon/anniversary.tsx). */
+  art?: "glome" | "sun";
 }
 
 export const EFFECTS: ProfileEffect[] = [
@@ -208,6 +210,9 @@ export const EFFECTS: ProfileEffect[] = [
   { id: "xm_twinkle", name: "Fairy Lights", chars: "●", mode: "t", color: "#ffd56b" },
   { id: "xm_cocoa", name: "Hot Cocoa Steam", chars: "☕🍫☁", mode: "u" },
   { id: "xm_cookies", name: "Cookie Crumble", chars: "🍪⭐❄", mode: "d" },
+  // 50-day anniversary
+  { id: "an_glomes", name: "Glome Rain", chars: "", mode: "d", art: "glome" },
+  { id: "an_suns", name: "Rising Suns", chars: "", mode: "u", art: "sun" },
   // Hollow Knight
   { id: "hk_shade", name: "Shade Cloak Dash", chars: "◐●◑", mode: "u", color: "#8b5cf6" },
   { id: "hk_soul", name: "Soul Focus Runes", chars: "ᚱᛟᚹᛉ◯", mode: "t", color: "#e8f4ff" },
@@ -258,6 +263,9 @@ export const NAMEPLATES: Nameplate[] = [
   { id: "xm_northpole", name: "North Pole Night", style: { background: "radial-gradient(circle at 15% 30%,#fff 0 1px,transparent 2px),radial-gradient(circle at 55% 70%,#fff 0 1px,transparent 2px),radial-gradient(circle at 85% 25%,#fff 0 1px,transparent 2px),linear-gradient(90deg,#0b1d3a,#1c3f6e,#0b1d3a)", color: "#e6f4ff", border: "1px solid #bfe3ff66" } },
   { id: "xm_fireplace", name: "Cosy Fireplace", style: { background: "radial-gradient(ellipse 30% 70% at 82% 100%,#ffb300cc,#ff5e0066 45%,transparent 70%),repeating-linear-gradient(0deg,transparent 0 9px,#3a1a10 9px 10px),repeating-linear-gradient(90deg,#8c2f1b 0 22px,#3a1a10 22px 23px),#7a2816", color: "#fff1d6", textShadow: "0 1px 2px #000a, 0 0 6px #ff9a3c", animation: "hz-xm-flicker 2.4s ease-in-out infinite" } },
   { id: "xm_snowyroof", name: "Snowy Rooftop", style: { background: "radial-gradient(ellipse 10% 42% at 6% 0,#fff 60%,transparent 62%),radial-gradient(ellipse 12% 50% at 28% 0,#fff 60%,transparent 62%),radial-gradient(ellipse 10% 42% at 52% 0,#fff 60%,transparent 62%),radial-gradient(ellipse 12% 50% at 76% 0,#fff 60%,transparent 62%),radial-gradient(ellipse 10% 42% at 97% 0,#fff 60%,transparent 62%),linear-gradient(#1b3a5c,#0e2238)", color: "#eaf6ff", textShadow: "0 1px 2px #000c" } },
+  // 50-day anniversary
+  { id: "an_horizon", name: "Over the Horizon", style: { background: "url(\"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 240 32%27 preserveAspectRatio=%27xMaxYMax slice%27%3E%3Crect width=%27240%27 height=%2732%27 fill=%27%233a3f52%27/%3E%3Cg stroke=%27%23f0801f%27 stroke-width=%273%27 stroke-linecap=%27round%27%3E%3Cpath d=%27M204 6V3M190 10l-3-3M218 10l3-3M183 21h-5M225 21h5%27/%3E%3C/g%3E%3Ccircle cx=%27204%27 cy=%2725%27 r=%2713%27 fill=%27%23f0801f%27/%3E%3Cpath d=%27M204 12a13 13 0 0 1 13 13h-6a17 17 0 0 0-7-13z%27 fill=%27%23c25a12%27/%3E%3Crect y=%2725%27 width=%27240%27 height=%277%27 fill=%27%2323273a%27/%3E%3Cpath d=%27M194 28h20M199 30.6h10%27 stroke=%27%23f0801f%27 stroke-width=%271.4%27 stroke-linecap=%27round%27/%3E%3Cpath d=%27M0 25h240%27 stroke=%27%23f3efe8%27 stroke-width=%271.2%27/%3E%3C/svg%3E\") right bottom / cover, #3a3f52", color: "#f3efe8", paddingRight: "72px", textShadow: "0 1px 2px #1d1720" } },
+  { id: "an_knit", name: "Scarf Knit", style: { background: "linear-gradient(#3a3f52 0 2px,#f3efe8 2px 4px,#3a3f52 4px 5px,transparent 5px calc(100% - 5px),#3a3f52 calc(100% - 5px) calc(100% - 4px),#f3efe8 calc(100% - 4px) calc(100% - 2px),#3a3f52 calc(100% - 2px)),url(\"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%277%27%3E%3Cpath d=%27M0.6 1 L4 4.6 L7.4 1%27 fill=%27none%27 stroke=%27%23c25a12%27 stroke-width=%271.5%27 stroke-linecap=%27round%27/%3E%3C/svg%3E\") 0 0 / 8px 7px,#f0801f", color: "#fff", padding: "7px 14px", textShadow: "-1px 0 #1d1720,1px 0 #1d1720,0 -1px #1d1720,0 1px #1d1720,0 2px 2px #1d1720" } },
   { id: "sovereign", name: "Starlight Sovereign", style: { background: "radial-gradient(circle at 18% 40%,#fff 0 1px,transparent 2px),radial-gradient(circle at 72% 65%,#fff 0 1px,transparent 2px),radial-gradient(circle at 45% 20%,#fff 0 1px,transparent 2px),linear-gradient(110deg,#1a0b3d 20%,#3d1a7a 40%,#ffd700 50%,#3d1a7a 60%,#1a0b3d 80%)", backgroundSize: "100% 100%,100% 100%,100% 100%,200% 100%", color: "#fff3c4", border: "1px solid #ffd70088", boxShadow: "0 0 12px #ffd70066", textShadow: "0 0 6px #ffd700", animation: "hz-shimmer 3s linear infinite" } },
 ];
 
@@ -268,6 +276,8 @@ export interface ProfileFrame {
   glow: string;
   spin?: boolean;
   corner?: string;
+  /** A thicker, flat frame with drawn corner pieces (see components/horizon/anniversary.tsx). */
+  art?: "patch" | "glome";
 }
 
 export const FRAMES: ProfileFrame[] = [
@@ -295,6 +305,9 @@ export const FRAMES: ProfileFrame[] = [
   { id: "xm_lights", name: "String Lights", colors: "#ff3b3b 0 10deg,#3bff6b 10deg 20deg,#ffd23b 20deg 30deg,#3bb4ff 30deg 40deg", glow: "#ffd23b66", spin: true, corner: "🎄" },
   { id: "xm_holly", name: "Holly & Berries", colors: "#0b5d1e,#2e9e4f,#d0142c,#2e9e4f,#0b5d1e", glow: "#d0142c55", corner: "🎅" },
   { id: "xm_peppermint", name: "Peppermint Swirl", colors: "#d0142c 0 15deg,#fff 15deg 30deg,#1f8a3a 30deg 45deg,#fff 45deg 60deg", glow: "#ff4d6d55", spin: true, corner: "⛄" },
+  // 50-day anniversary
+  { id: "an_stitched", name: "Stitched Patch", colors: "#f0801f,#f0801f", glow: "transparent", art: "patch" },
+  { id: "an_glomes", name: "Glome Setting", colors: "#3a3f52,#3a3f52", glow: "transparent", art: "glome" },
   { id: "eclipse", name: "Obsidian Eclipse", colors: "#000,#1a0033,#ffb300,#fff3a0,#000,#000,#7b2ff7,#000", glow: "#ffb30077", spin: true, corner: "🌑" },
 ];
 
@@ -314,6 +327,8 @@ export const MATERIALS: CardMaterial[] = [
   { id: "xm_frost", name: "Frosted Window", blurb: "Icy glass with frost creeping in from the corners." },
   { id: "xm_giftwrap", name: "Gift Wrap", blurb: "Glossy red paper tied with a gold ribbon." },
   { id: "xm_gingerbread", name: "Gingerbread", blurb: "Warm baked gingerbread with white icing trim." },
+  // 50-day anniversary
+  { id: "an_jacket", name: "Team Jacket", blurb: "Dark twill with orange and cream stripes and a ribbed hem." },
 ];
 
 export interface NameStyle {
@@ -339,6 +354,9 @@ export const NAME_STYLES: NameStyle[] = [
   { id: "xm_frosty", name: "Frosty" },
   { id: "xm_tinsel", name: "Tinsel" },
   { id: "xm_icing", name: "Gingerbread Icing" },
+  // 50-day anniversary
+  { id: "an_stitched", name: "Stitched Letters" },
+  { id: "an_stripes", name: "Sunrise Stripes" },
 ];
 
 /** Premium items (anything not listed is free). Mirrors the shop_items table. */
@@ -399,6 +417,15 @@ set("deco", ["ny_fireworks", "ny_clock"], "Legendary", 1500);
 set("deco", ["an_cap", "an_scarf"], "Rare", 40);
 set("deco", ["an_crown", "an_glomebot"], "Epic", 40);
 set("deco", ["an_headset", "an_hoodie"], "Legendary", 40);
+set("fx", ["an_suns"], "Rare", 40);
+set("fx", ["an_glomes"], "Epic", 40);
+set("plate", ["an_knit"], "Rare", 40);
+set("plate", ["an_horizon"], "Epic", 40);
+set("frame", ["an_stitched"], "Epic", 40);
+set("frame", ["an_glomes"], "Legendary", 40);
+set("mat", ["an_jacket"], "Legendary", 40);
+set("name", ["an_stitched"], "Rare", 40);
+set("name", ["an_stripes"], "Epic", 40);
 set("mat", ["glass"], "Rare", 800);
 set("mat", ["obsidian"], "Epic", 1500);
 set("mat", ["holo"], "Legendary", 2500);
@@ -421,7 +448,7 @@ export const limitedOnSale = (now: number = Date.now()) => now < XMAS_ENDS.getTi
  */
 export const ANNIV_STARTS = new Date("2026-12-26T00:00:00Z");
 export const ANNIV_ENDS = new Date("2027-01-02T00:00:00Z");
-export const isAnniversary = (kind: ItemKind, id: string) => kind === "deco" && id.startsWith("an_");
+export const isAnniversary = (_kind: ItemKind, id: string) => id.startsWith("an_");
 export function anniversaryPhase(now: number = Date.now()): "soon" | "open" | "over" {
   if (now < ANNIV_STARTS.getTime()) return "soon";
   return now < ANNIV_ENDS.getTime() ? "open" : "over";

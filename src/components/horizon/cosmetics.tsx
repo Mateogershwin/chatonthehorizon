@@ -11,7 +11,7 @@ import {
   seeded,
   type Decoration,
 } from "@/lib/cosmetics";
-import { GlomeBotBuddy, GlomeCrown, HorizonCap, HorizonHeadset, HorizonHoodie, HorizonScarf } from "@/components/horizon/anniversary";
+import { AnniversaryFrameArt, FxPiece, GlomeBotBuddy, GlomeCrown, HorizonCap, HorizonHeadset, HorizonHoodie, HorizonScarf } from "@/components/horizon/anniversary";
 import { badgeForUser, findBadge } from "@/lib/badges";
 import { adjustTransform, useCommunityCosmetic } from "@/lib/community-cosmetics";
 import { activeBadges, type HUser, type Presence, type TagServer } from "@/lib/horizon/data";
@@ -2202,7 +2202,7 @@ export function EffectLayer({ effect, count = 16 }: { effect?: string | null; co
         }
         return (
           <span key={i} style={style}>
-            {chars[i % chars.length]}
+            {f.art ? <FxPiece art={f.art} /> : chars[i % chars.length]}
           </span>
         );
       })}
@@ -2217,7 +2217,8 @@ export function FrameWrap({ frame, children, className }: { frame?: string | nul
   const isRepeating = f.colors.includes("deg");
   const bg = `${isRepeating ? "repeating-conic-gradient" : "conic-gradient"}(from var(--frame-angle), ${f.colors})`;
   return (
-    <div className={cn("hz-frame", f.spin && "spin", className)} style={{ "--frame-bg": bg, "--frame-glow": f.glow } as CSSProperties}>
+    <div className={cn("hz-frame", f.spin && "spin", f.art && "hz-frame-an", className)} style={{ "--frame-bg": bg, "--frame-glow": f.glow } as CSSProperties}>
+      {f.art && <AnniversaryFrameArt art={f.art} />}
       {f.corner && (
         <>
           <span className="hz-frame-corner -left-2 -top-2 text-xl">{f.corner}</span>

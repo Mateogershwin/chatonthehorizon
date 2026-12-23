@@ -1381,6 +1381,22 @@
   animation: hz-bob 2.4s ease-in-out infinite;
 }
 
+/* 50-day anniversary frames: flat and thicker, with drawn corners. */
+.hz-frame-an {
+  padding: 7px;
+  box-shadow: 0 0 0 1.5px #1d1720;
+}
+.hz-frame-line {
+  position: absolute;
+  inset: 2.5px;
+  border: 1.5px solid #6a7189;
+  border-radius: calc(var(--radius) + 8px);
+  pointer-events: none;
+}
+.hz-frame-line.stitched {
+  border: 1.5px dashed #f3efe8;
+}
+
 /* ---------- Nameplates ---------- */
 .hz-plate {
   display: inline-flex;
@@ -1677,6 +1693,26 @@
   border: 3px dashed #fff8ee !important;
   box-shadow: 0 10px 30px rgba(40, 15, 0, 0.55), inset 0 0 18px rgba(255, 200, 140, 0.2);
 }
+/* 50-day anniversary: dark twill, two stripes across the lower corner and a ribbed hem. Always light text. */
+.hz-mat-an_jacket {
+  --foreground: #f3efe8;
+  --muted-foreground: #b9bccb;
+  --sunk: #22263a;
+  color: #f3efe8;
+  background:
+    repeating-linear-gradient(90deg, #1d1720 0 1.5px, transparent 1.5px 6px) 0 100% / 100% 12px no-repeat,
+    linear-gradient(#f0801f, #f0801f) 0 100% / 100% 12px no-repeat,
+    linear-gradient(
+      135deg,
+      transparent calc(100% - 92px),
+      #f0801f calc(100% - 92px) calc(100% - 74px),
+      transparent calc(100% - 74px) calc(100% - 66px),
+      #f3efe8 calc(100% - 66px) calc(100% - 58px),
+      transparent calc(100% - 58px)
+    ),
+    repeating-linear-gradient(60deg, #2f3447 0 2px, #353a4e 2px 4px) !important;
+  border: 1.5px solid #1d1720 !important;
+}
 @keyframes hz-xm-snowdrift {
   to {
     background-position: 0 340px, 11px 227px;
@@ -1801,6 +1837,27 @@
     -1px 1px 0 #fff,
     1px 1px 0 #fff,
     0 2px 3px #0006;
+}
+.hz-name-an_stitched {
+  font-family: var(--font-display);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #f0801f;
+  text-shadow:
+    -1px -1px 0 #f3efe8,
+    1px -1px 0 #f3efe8,
+    -1px 1px 0 #f3efe8,
+    1px 1px 0 #f3efe8,
+    0 3px 0 #3a3f52;
+}
+.hz-name-an_stripes {
+  font-family: var(--font-display);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  background-image: linear-gradient(#ffd9a8 0 38%, #ffae5c 38% 52%, #f0801f 52% 68%, #c25a12 68%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 @keyframes hz-name-shimmer {
   to {
