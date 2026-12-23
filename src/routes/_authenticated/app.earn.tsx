@@ -80,7 +80,7 @@ const SURVEYS = [
     r: 100,
     q: [
       ["Favourite decoration style?", ["Neon", "Elegant", "Cute", "Spooky"]],
-      ["Favourite profile effect?", ["Falling", "Rising", "Twinkling"]],
+      ["Favourite profile effect?", ["Glowing lights", "Nature", "Fire and storms"]],
     ],
   },
   {

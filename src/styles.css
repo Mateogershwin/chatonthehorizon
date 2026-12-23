@@ -1334,28 +1334,19 @@
 }
 
 /* ---------- Profile effects ---------- */
+/* One canvas, drawn by components/horizon/effects. */
 .hz-fx {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   z-index: 2;
 }
-.hz-fx span {
-  position: absolute;
-  line-height: 1;
-}
-.hz-fx.mode-d span {
-  top: -12%;
-  animation: hz-fall linear infinite;
-}
-.hz-fx.mode-u span {
-  bottom: -12%;
-  animation: hz-rise-fx linear infinite;
-}
-.hz-fx.mode-t span {
-  animation: hz-fx-twinkle ease-in-out infinite;
-  text-shadow: 0 0 8px currentColor;
+/* On a profile the lights are strongest over the banner and gentler over the words. */
+.hz-fx-card {
+  -webkit-mask-image: linear-gradient(#000 35%, rgb(0 0 0 / 0.6) 60%);
+  mask-image: linear-gradient(#000 35%, rgb(0 0 0 / 0.6) 60%);
 }
 
 /* ---------- Profile frames ---------- */
@@ -1521,27 +1512,6 @@
   }
 }
 
-@keyframes hz-fall {
-  to {
-    top: 105%;
-  }
-}
-@keyframes hz-rise-fx {
-  to {
-    bottom: 105%;
-  }
-}
-@keyframes hz-fx-twinkle {
-  0%,
-  100% {
-    opacity: 0;
-    transform: scale(0.3);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.2);
-  }
-}
 @keyframes hz-frame-spin {
   to {
     --frame-angle: 360deg;

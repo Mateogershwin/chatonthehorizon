@@ -3,7 +3,6 @@ import { cn } from "@/lib/utils";
 import { Flame } from "lucide-react";
 import {
   findDecoration,
-  findEffect,
   findFrame,
   findMaterial,
   findNameplate,
@@ -11,7 +10,8 @@ import {
   seeded,
   type Decoration,
 } from "@/lib/cosmetics";
-import { AnniversaryFrameArt, FxPiece, GlomeBotBuddy, GlomeCrown, HorizonCap, HorizonHeadset, HorizonHoodie, HorizonScarf } from "@/components/horizon/anniversary";
+import { EffectLayer } from "@/components/horizon/effects";
+import { AnniversaryFrameArt, GlomeBotBuddy, GlomeCrown, HorizonCap, HorizonHeadset, HorizonHoodie, HorizonScarf } from "@/components/horizon/anniversary";
 import { badgeForUser, findBadge } from "@/lib/badges";
 import { adjustTransform, useCommunityCosmetic } from "@/lib/community-cosmetics";
 import { activeBadges, type HUser, type Presence, type TagServer } from "@/lib/horizon/data";
@@ -2178,38 +2178,6 @@ export function Avatar({
   );
 }
 
-// ---------- Profile effect ----------
-export function EffectLayer({ effect, count = 16 }: { effect?: string | null; count?: number }) {
-  const f = findEffect(effect);
-  if (!f) return null;
-  const chars = [...f.chars];
-  return (
-    <div className={cn("hz-fx", `mode-${f.mode}`)}>
-      {Array.from({ length: count }, (_, i) => {
-        const style: CSSProperties = {
-          left: `${(seeded(i + 1) * 95).toFixed(1)}%`,
-          animationDuration: `${(2 + seeded(i + 40) * 3).toFixed(2)}s`,
-          animationDelay: `${(-seeded(i + 80) * 4).toFixed(2)}s`,
-          fontSize: `${(12 + seeded(i + 120) * 10).toFixed(0)}px`,
-          color: f.color,
-          fontFamily: f.mono ? "var(--font-mono)" : undefined,
-        };
-        if (f.mode === "t") style.top = `${(seeded(i + 160) * 90).toFixed(1)}%`;
-        if (f.mode === "v") {
-          style.left = "50%";
-          style.top = "45%";
-          (style as Record<string, string>)["--a"] = `${Math.round(seeded(i + 200) * 360)}deg`;
-        }
-        return (
-          <span key={i} style={style}>
-            {f.art ? <FxPiece art={f.art} /> : chars[i % chars.length]}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
 // ---------- Frame ----------
 export function FrameWrap({ frame, children, className }: { frame?: string | null; children: ReactNode; className?: string }) {
   const f = findFrame(frame);
@@ -2456,7 +2424,7 @@ export function ProfileCard({
       <FrameWrap frame={user.frame}>
         <div className={cn("hz-card relative overflow-hidden rounded-[calc(var(--radius)+7px)]", mat ? `hz-mat hz-mat-${mat.id}` : "bg-card")}>
           <MaterialLayers material={user.card_material} />
-          <EffectLayer effect={user.effect} />
+          <EffectLayer effect={user.effect} card />
           <div
             className={cn("relative bg-gradient-banner bg-cover bg-center", compact ? "h-24" : "h-32")}
             style={user.banner_url ? { backgroundImage: `url(${user.banner_url})` } : undefined}

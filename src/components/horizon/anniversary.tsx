@@ -327,16 +327,7 @@ export function GlomeBotBuddy() {
   );
 }
 
-// ---------- Pieces for the set's profile effects and frames ----------
-/** One falling or rising piece of a profile effect, sized by the text around it. */
-export function FxPiece({ art }: { art: "glome" | "sun" }) {
-  return (
-    <svg viewBox="-12 -12 24 24" className="block h-[1.5em] w-[1.5em]" aria-hidden="true">
-      {art === "glome" ? <Glome /> : <Sun colour={ORANGE} width={2.6} />}
-    </svg>
-  );
-}
-
+// ---------- Pieces for the set's profile frames ----------
 /** The stitching or gems on an anniversary profile frame. */
 export function AnniversaryFrameArt({ art }: { art: "patch" | "glome" }) {
   const spots = art === "patch" ? ["-left-3 -top-3", "-bottom-3 -right-3"] : ["-left-1.5 -top-1.5", "-right-1.5 -top-1.5", "-bottom-1.5 -left-1.5", "-bottom-1.5 -right-1.5"];
