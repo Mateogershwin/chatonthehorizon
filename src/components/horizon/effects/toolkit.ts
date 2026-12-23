@@ -1,5 +1,5 @@
 // Brushes shared by the profile effects. Everything is drawn on one canvas: soft light goes on a
-// small buffer that is blurred by scaling it up, crisp lines and shapes go on the full-size canvas.
+// small buffer that is blurred by scaling it up, illustrated shapes go on the full-size canvas.
 import { seeded } from "@/lib/cosmetics";
 
 export type Ctx = CanvasRenderingContext2D;
@@ -8,7 +8,7 @@ export type Pt = [number, number];
 export interface Stage {
   /** Full-size canvas for crisp art. */
   c: Ctx;
-  /** Small buffer in the same coordinates for glows, mist and curtains of light. Adds light by default. */
+  /** Small buffer in the same coordinates for soft glows. Adds light by default. */
   s: Ctx;
   w: number;
   h: number;
@@ -16,9 +16,9 @@ export interface Stage {
   u: number;
   /** Seconds since the effect began. */
   t: number;
-  /** How far through this showing we are, 0 to 1. */
+  /** How far through the current loop we are, 0 to 1. */
   p: number;
-  /** Which showing this is, so each one can look a little different. */
+  /** Which loop this is, so each one can look a little different. */
   k: number;
 }
 
@@ -74,84 +74,6 @@ export function glow(c: Ctx, x: number, y: number, r: number, color: string, a =
   c.globalAlpha = old * clamp(a);
   c.drawImage(el, x - r, y - ry, r * 2, ry * 2);
   c.globalAlpha = old;
-}
-
-export interface CurtainOptions {
-  /** From the faint top of the curtain down to its bright hem. */
-  colors: string[];
-  /** Where the hem hangs, as a share of the height. */
-  y?: number;
-  height?: number;
-  sway?: number;
-  seed?: number;
-  speed?: number;
-  a?: number;
-}
-
-/** One hanging curtain of light, like the northern lights: folds, rays and a bright lower hem. */
-export function curtain({ s, w, h, t }: Stage, o: CurtainOptions) {
-  const { colors, y = 0.5, height = 0.45, sway = 0.12, seed = 0, speed = 1, a = 0.5 } = o;
-  const strip = sprite(`c${colors.join()}`, 1, 128, (g) => {
-    const f = g.createLinearGradient(0, 0, 0, 128);
-    f.addColorStop(0, rgba(colors[0]!, 0));
-    colors.forEach((col, i) => {
-      const q = (i + 1) / colors.length;
-      f.addColorStop(q * 0.93, rgba(col, 0.14 + 0.86 * pow(q, 1.4)));
-    });
-    f.addColorStop(1, rgba(colors[colors.length - 1]!, 0));
-    g.fillStyle = f;
-    g.fillRect(0, 0, 1, 128);
-  });
-  const step = 3;
-  const n = Math.ceil((w * 1.3) / step);
-  const v = t * speed;
-  const old = s.globalAlpha;
-  // Sliding the columns sideways bunches them up into folds.
-  const across = (q: number) =>
-    (q * 1.3 -
-      0.15 +
-      sin(q * 9 + v * 0.35 + seed * 2.1) * 0.06 +
-      sin(q * 21 - v * 0.5 + seed) * 0.022) *
-    w;
-  for (let i = 0; i < n; i++) {
-    const q = i / n;
-    const x = across(q);
-    const wide = max(step, across(q + 1 / n) - x) + 0.5;
-    const hem =
-      (y + sway * (sin(q * 5 + v * 0.3 + seed * 3.7) * 0.6 + sin(q * 11 - v * 0.42 + seed) * 0.4)) *
-      h;
-    const rays = 0.55 + 0.45 * noise(q * 46 + v * 0.9, seed + 3);
-    const patch = 0.12 + 0.88 * ease(0.08, 0.62, noise(q * 3.4 - v * 0.22, seed + 7));
-    const tall = height * h * (0.7 + 0.5 * noise(q * 14 + v * 0.35, seed + 11));
-    s.globalAlpha = clamp(old * a * rays * patch * ease(0, 0.12, q) * ease(1, 0.88, q));
-    s.drawImage(strip, x, hem - tall, wide, tall);
-  }
-  s.globalAlpha = old;
-}
-
-/** Slow drifting patches of coloured mist. */
-export function mist(
-  { s, w, h, t, u }: Stage,
-  colors: string[],
-  a = 0.3,
-  y = 0.5,
-  spread = 0.5,
-  seed = 0,
-) {
-  for (let i = 0; i < 9; i++) {
-    const r = u * (0.35 + rnd(i + seed) * 0.4);
-    const x = w * (rnd(i * 3 + seed) + 0.14 * sin(t * 0.25 + i * 2.1));
-    const yy = h * (y + (rnd(i * 5 + seed) - 0.5) * spread) + h * 0.04 * sin(t * 0.33 + i);
-    glow(
-      s,
-      x,
-      yy,
-      r * 1.5,
-      colors[i % colors.length]!,
-      a * (0.45 + 0.55 * noise(t * 0.3 + i * 5, seed + i)),
-      r,
-    );
-  }
 }
 
 /** The first q of a line through these points. */
@@ -252,4 +174,20 @@ export function grad(c: Ctx, x0: number, y0: number, x1: number, y1: number, sto
   const g = c.createLinearGradient(x0, y0, x1, y1);
   stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s));
   return g;
+}
+
+/** Springs from 0 to 1, a touch past, then settles. Used for the opening animation. */
+export function arrive(t: number, delay = 0, seconds = 0.7) {
+  const q = clamp((t - delay) / seconds) - 1;
+  return q <= -1 ? 0 : 1 + 2.4 * q * q * q + 1.4 * q * q;
+}
+
+/** Fills the current shape and gives it a darker outline, like an inked drawing. */
+export function inked(c: Ctx, fill: string | CanvasGradient, line: string, width: number) {
+  c.fillStyle = fill;
+  c.fill();
+  c.strokeStyle = line;
+  c.lineWidth = width;
+  c.lineJoin = c.lineCap = "round";
+  c.stroke();
 }
