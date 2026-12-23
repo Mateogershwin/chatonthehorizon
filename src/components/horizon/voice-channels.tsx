@@ -25,6 +25,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { sendVoiceMinute } from "@/lib/horizon/frostfall";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { PeerLink, type SignalPayload } from "@/lib/horizon/rtc";
@@ -445,6 +446,14 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     },
     [leave],
   );
+
+  // Minutes in voice count towards a Frostfall Festival quest.
+  const channelId = current?.channelId;
+  useEffect(() => {
+    if (!channelId) return;
+    const timer = setInterval(() => void sendVoiceMinute(channelId), 60_000);
+    return () => clearInterval(timer);
+  }, [channelId]);
 
   return (
     <Ctx.Provider

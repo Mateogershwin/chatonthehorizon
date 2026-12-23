@@ -22,11 +22,12 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   name: "Name style",
 };
 
-export type Collection = "anniv" | "ny" | "xmas" | "aqua" | "food" | "mn" | "mk" | "hk" | "classic" | "relic" | "owner" | "admin";
+export type Collection = "anniv" | "ny" | "frost" | "xmas" | "aqua" | "food" | "mn" | "mk" | "hk" | "classic" | "relic" | "owner" | "admin";
 /** Named groups of items, in the order the shop and Settings show them. */
 export const COLLECTIONS: { id: Collection; name: string; blurb: string }[] = [
   { id: "anniv", name: "Horizon 50th Anniversary", blurb: "Made for Horizon's 50th day." },
   { id: "ny", name: "New Year", blurb: "Ring in 2027 with fireworks and confetti." },
+  { id: "frost", name: "Frostfall Festival", blurb: "Earned on the reward track in January 2027. Never sold." },
   { id: "xmas", name: "First Christmas with Horizon", blurb: "From our very first Christmas together." },
   { id: "aqua", name: "Aquatic", blurb: "Straight out of the deep blue sea." },
   { id: "food", name: "Food", blurb: "Something tasty for your avatar." },
@@ -164,6 +165,12 @@ export const DECORATIONS: Decoration[] = [
   { id: "an_scarf", name: "Horizon Scarf", ring: "none", anim: "" },
   { id: "an_crown", name: "Glome Crown", ring: "none", anim: "" },
   { id: "an_glomebot", name: "GlomeBot Buddy", ring: "none", anim: "" },
+  // Frostfall Festival (ids start with "ff_"): earned on the January reward track, never sold.
+  // Art in components/horizon/frostfall-art.tsx.
+  { id: "ff_hat", name: "Bobble Hat", ring: "none", anim: "" },
+  { id: "ff_penguin", name: "Penguin Pal", ring: "none", anim: "" },
+  { id: "ff_globe", name: "Snow Globe", ring: "none", anim: "" },
+  { id: "ff_fox", name: "Frostfall Fox", ring: "none", anim: "" },
   // Admin only (ids start with "ad_"): only Horizon admins can wear these
   { id: "ad_aegis", name: "Aegis Shield", ring: "conic-gradient(#b3122e,#c9d2e3,#ff4d4d,#c9d2e3,#b3122e)", anim: spin(5) },
   { id: "ad_radar", name: "Overwatch Radar", ring: "conic-gradient(#0f2a1e,#3dff9a,#0f2a1e,#9dffcb,#0f2a1e)", anim: spin(3.2) },
@@ -234,6 +241,8 @@ export const EFFECTS: ProfileEffect[] = [
   { id: "mk_vortex", name: "Kirby Inhale Vortex" },
   // Aquatic
   { id: "aq_leap", name: "First Leap" },
+  // Frostfall Festival
+  { id: "ff_cabin", name: "Winter Cabin" },
 ];
 
 export interface Nameplate {
@@ -276,6 +285,9 @@ export const NAMEPLATES: Nameplate[] = [
   // 50-day anniversary
   { id: "an_horizon", name: "Over the Horizon", style: { background: "url(\"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 240 32%27 preserveAspectRatio=%27xMaxYMax slice%27%3E%3Crect width=%27240%27 height=%2732%27 fill=%27%233a3f52%27/%3E%3Cg stroke=%27%23f0801f%27 stroke-width=%273%27 stroke-linecap=%27round%27%3E%3Cpath d=%27M204 6V3M190 10l-3-3M218 10l3-3M183 21h-5M225 21h5%27/%3E%3C/g%3E%3Ccircle cx=%27204%27 cy=%2725%27 r=%2713%27 fill=%27%23f0801f%27/%3E%3Cpath d=%27M204 12a13 13 0 0 1 13 13h-6a17 17 0 0 0-7-13z%27 fill=%27%23c25a12%27/%3E%3Crect y=%2725%27 width=%27240%27 height=%277%27 fill=%27%2323273a%27/%3E%3Cpath d=%27M194 28h20M199 30.6h10%27 stroke=%27%23f0801f%27 stroke-width=%271.4%27 stroke-linecap=%27round%27/%3E%3Cpath d=%27M0 25h240%27 stroke=%27%23f3efe8%27 stroke-width=%271.2%27/%3E%3C/svg%3E\") right bottom / cover, #3a3f52", color: "#f3efe8", paddingRight: "72px", textShadow: "0 1px 2px #1d1720" } },
   { id: "an_knit", name: "Scarf Knit", style: { background: "linear-gradient(#3a3f52 0 2px,#f3efe8 2px 4px,#3a3f52 4px 5px,transparent 5px calc(100% - 5px),#3a3f52 calc(100% - 5px) calc(100% - 4px),#f3efe8 calc(100% - 4px) calc(100% - 2px),#3a3f52 calc(100% - 2px)),url(\"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%277%27%3E%3Cpath d=%27M0.6 1 L4 4.6 L7.4 1%27 fill=%27none%27 stroke=%27%23c25a12%27 stroke-width=%271.5%27 stroke-linecap=%27round%27/%3E%3C/svg%3E\") 0 0 / 8px 7px,#f0801f", color: "#fff", padding: "7px 14px", textShadow: "-1px 0 #1d1720,1px 0 #1d1720,0 -1px #1d1720,0 1px #1d1720,0 2px 2px #1d1720" } },
+  // Frostfall Festival
+  { id: "ff_pines", name: "Snowy Pines", style: { background: "url(\"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 240 32%27 preserveAspectRatio=%27xMaxYMax slice%27%3E%3Crect width=%27240%27 height=%2732%27 fill=%27%2327406b%27/%3E%3Ccircle cx=%27190%27 cy=%277%27 r=%274%27 fill=%27%23f7e9c0%27/%3E%3Cg fill=%27%23f7fbff%27%3E%3Ccircle cx=%2724%27 cy=%277%27 r=%271%27/%3E%3Ccircle cx=%2762%27 cy=%2714%27 r=%271.2%27/%3E%3Ccircle cx=%2798%27 cy=%276%27 r=%271%27/%3E%3Ccircle cx=%27128%27 cy=%2717%27 r=%271.1%27/%3E%3Ccircle cx=%27172%27 cy=%276%27 r=%271.1%27/%3E%3Ccircle cx=%27232%27 cy=%279%27 r=%271%27/%3E%3C/g%3E%3Cpath d=%27M0 30Q90 22 150 26T240 22V32H0Z%27 fill=%27%237fa6cc%27/%3E%3Cg transform=%27translate(180 28) scale(0.72)%27%3E%3Cpath d=%27M-1.6 -3H1.6V2H-1.6Z%27 fill=%27%237a4b2c%27 stroke=%27%231b2540%27 stroke-width=%271.4%27/%3E%3Cpath d=%27M0 -28 7 -18H4L10 -10H6L12 -2H-12L-6 -10H-10L-4 -18H-7Z%27 fill=%27%2324614a%27 stroke=%27%231b2540%27 stroke-width=%271.8%27 stroke-linejoin=%27round%27/%3E%3Cpath d=%27M0 -28 5 -21Q0 -18 -5 -21ZM-7 -14 -10 -10H-6Q-4 -12 -7 -14ZM-9 -6 -12 -2H-6Q-5 -5 -9 -6Z%27 fill=%27%23f7fbff%27/%3E%3C/g%3E%3Cg transform=%27translate(224 28) scale(0.95)%27%3E%3Cpath d=%27M-1.6 -3H1.6V2H-1.6Z%27 fill=%27%237a4b2c%27 stroke=%27%231b2540%27 stroke-width=%271.4%27/%3E%3Cpath d=%27M0 -28 7 -18H4L10 -10H6L12 -2H-12L-6 -10H-10L-4 -18H-7Z%27 fill=%27%232f7a5b%27 stroke=%27%231b2540%27 stroke-width=%271.8%27 stroke-linejoin=%27round%27/%3E%3Cpath d=%27M0 -28 5 -21Q0 -18 -5 -21ZM-7 -14 -10 -10H-6Q-4 -12 -7 -14ZM-9 -6 -12 -2H-6Q-5 -5 -9 -6Z%27 fill=%27%23f7fbff%27/%3E%3C/g%3E%3Cg transform=%27translate(204 30) scale(0.8)%27%3E%3Cpath d=%27M-1.6 -3H1.6V2H-1.6Z%27 fill=%27%237a4b2c%27 stroke=%27%231b2540%27 stroke-width=%271.4%27/%3E%3Cpath d=%27M0 -28 7 -18H4L10 -10H6L12 -2H-12L-6 -10H-10L-4 -18H-7Z%27 fill=%27%232f7a5b%27 stroke=%27%231b2540%27 stroke-width=%271.8%27 stroke-linejoin=%27round%27/%3E%3Cpath d=%27M0 -28 5 -21Q0 -18 -5 -21ZM-7 -14 -10 -10H-6Q-4 -12 -7 -14ZM-9 -6 -12 -2H-6Q-5 -5 -9 -6Z%27 fill=%27%23f7fbff%27/%3E%3C/g%3E%3Cpath d=%27M0 32V30Q60 26 120 29T190 28T240 29V32Z%27 fill=%27%23f7fbff%27/%3E%3C/svg%3E\") right bottom / cover, #27406b", color: "#f7fbff", paddingRight: "72px", textShadow: "0 1px 2px #1b2540" } },
+  { id: "ff_tracks", name: "Fox Tracks", style: { background: "url(\"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 240 32%27 preserveAspectRatio=%27xMaxYMax slice%27%3E%3Crect width=%27240%27 height=%2732%27 fill=%27%23e6f0f9%27/%3E%3Cpath d=%27M0 20Q70 12 130 20T240 16V32H0Z%27 fill=%27%23d3e3f1%27/%3E%3Cg fill=%27%239dbbd6%27%3E%3Cg transform=%27translate(12 10) rotate(82)%27%3E%3Cellipse cy=%271.6%27 rx=%272.5%27 ry=%272%27/%3E%3Ccircle cx=%27-3%27 cy=%27-1.4%27 r=%271.1%27/%3E%3Ccircle cx=%27-1.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%271.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%273%27 cy=%27-1.4%27 r=%271.1%27/%3E%3C/g%3E%3Cg transform=%27translate(29 22) rotate(90)%27%3E%3Cellipse cy=%271.6%27 rx=%272.5%27 ry=%272%27/%3E%3Ccircle cx=%27-3%27 cy=%27-1.4%27 r=%271.1%27/%3E%3Ccircle cx=%27-1.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%271.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%273%27 cy=%27-1.4%27 r=%271.1%27/%3E%3C/g%3E%3Cg transform=%27translate(46 10) rotate(98)%27%3E%3Cellipse cy=%271.6%27 rx=%272.5%27 ry=%272%27/%3E%3Ccircle cx=%27-3%27 cy=%27-1.4%27 r=%271.1%27/%3E%3Ccircle cx=%27-1.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%271.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%273%27 cy=%27-1.4%27 r=%271.1%27/%3E%3C/g%3E%3Cg transform=%27translate(63 22) rotate(82)%27%3E%3Cellipse cy=%271.6%27 rx=%272.5%27 ry=%272%27/%3E%3Ccircle cx=%27-3%27 cy=%27-1.4%27 r=%271.1%27/%3E%3Ccircle cx=%27-1.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%271.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%273%27 cy=%27-1.4%27 r=%271.1%27/%3E%3C/g%3E%3Cg transform=%27translate(80 10) rotate(90)%27%3E%3Cellipse cy=%271.6%27 rx=%272.5%27 ry=%272%27/%3E%3Ccircle cx=%27-3%27 cy=%27-1.4%27 r=%271.1%27/%3E%3Ccircle cx=%27-1.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%271.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%273%27 cy=%27-1.4%27 r=%271.1%27/%3E%3C/g%3E%3Cg transform=%27translate(97 22) rotate(98)%27%3E%3Cellipse cy=%271.6%27 rx=%272.5%27 ry=%272%27/%3E%3Ccircle cx=%27-3%27 cy=%27-1.4%27 r=%271.1%27/%3E%3Ccircle cx=%27-1.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%271.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%273%27 cy=%27-1.4%27 r=%271.1%27/%3E%3C/g%3E%3Cg transform=%27translate(114 10) rotate(82)%27%3E%3Cellipse cy=%271.6%27 rx=%272.5%27 ry=%272%27/%3E%3Ccircle cx=%27-3%27 cy=%27-1.4%27 r=%271.1%27/%3E%3Ccircle cx=%27-1.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%271.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%273%27 cy=%27-1.4%27 r=%271.1%27/%3E%3C/g%3E%3Cg transform=%27translate(131 22) rotate(90)%27%3E%3Cellipse cy=%271.6%27 rx=%272.5%27 ry=%272%27/%3E%3Ccircle cx=%27-3%27 cy=%27-1.4%27 r=%271.1%27/%3E%3Ccircle cx=%27-1.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%271.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%273%27 cy=%27-1.4%27 r=%271.1%27/%3E%3C/g%3E%3Cg transform=%27translate(148 10) rotate(98)%27%3E%3Cellipse cy=%271.6%27 rx=%272.5%27 ry=%272%27/%3E%3Ccircle cx=%27-3%27 cy=%27-1.4%27 r=%271.1%27/%3E%3Ccircle cx=%27-1.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%271.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%273%27 cy=%27-1.4%27 r=%271.1%27/%3E%3C/g%3E%3Cg transform=%27translate(165 22) rotate(82)%27%3E%3Cellipse cy=%271.6%27 rx=%272.5%27 ry=%272%27/%3E%3Ccircle cx=%27-3%27 cy=%27-1.4%27 r=%271.1%27/%3E%3Ccircle cx=%27-1.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%271.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%273%27 cy=%27-1.4%27 r=%271.1%27/%3E%3C/g%3E%3Cg transform=%27translate(182 10) rotate(90)%27%3E%3Cellipse cy=%271.6%27 rx=%272.5%27 ry=%272%27/%3E%3Ccircle cx=%27-3%27 cy=%27-1.4%27 r=%271.1%27/%3E%3Ccircle cx=%27-1.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%271.1%27 cy=%27-3%27 r=%271.1%27/%3E%3Ccircle cx=%273%27 cy=%27-1.4%27 r=%271.1%27/%3E%3C/g%3E%3C/g%3E%3Cpath d=%27M176 32Q206 24 240 28V32Z%27 fill=%27%23f7fbff%27/%3E%3Cg stroke=%27%231b2540%27 stroke-width=%271.5%27 stroke-linejoin=%27round%27 stroke-linecap=%27round%27%3E%3Cpath d=%27M222 27C232 28 237 22 233 14C231 11 228 13 229 16C230 20 226 22 222 21Z%27 fill=%27%23f7fbff%27/%3E%3Cpath d=%27M208 29C207 20 211 15 217 15C224 16 227 23 226 29Z%27 fill=%27%23f7fbff%27/%3E%3Cpath d=%27M203 6 201 0 207 3H212L218 0 216 6C218 9 219 10 221 11C217 13 213 17 209.5 17C206 17 202 13 198 11C200 10 202 9 203 6Z%27 fill=%27%23f7fbff%27/%3E%3Cpath d=%27M205 17C208 20 213 20 217 16%27 fill=%27none%27 stroke=%27%23dc4a3f%27 stroke-width=%273%27/%3E%3C/g%3E%3Cg fill=%27%231b2540%27%3E%3Ccircle cx=%27206%27 cy=%279%27 r=%271.1%27/%3E%3Ccircle cx=%27213%27 cy=%279%27 r=%271.1%27/%3E%3Cpath d=%27M208 12.6H211L209.5 14.4Z%27/%3E%3C/g%3E%3C/svg%3E\") right bottom / cover, #e6f0f9", color: "#1b2540", paddingRight: "56px", textShadow: "-1px 0 #e6f0f9,1px 0 #e6f0f9,0 -1px #e6f0f9,0 1px #e6f0f9" } },
   { id: "sovereign", name: "Starlight Sovereign", style: { background: "radial-gradient(circle at 18% 40%,#fff 0 1px,transparent 2px),radial-gradient(circle at 72% 65%,#fff 0 1px,transparent 2px),radial-gradient(circle at 45% 20%,#fff 0 1px,transparent 2px),linear-gradient(110deg,#1a0b3d 20%,#3d1a7a 40%,#ffd700 50%,#3d1a7a 60%,#1a0b3d 80%)", backgroundSize: "100% 100%,100% 100%,100% 100%,200% 100%", color: "#fff3c4", border: "1px solid #ffd70088", boxShadow: "0 0 12px #ffd70066", textShadow: "0 0 6px #ffd700", animation: "hz-shimmer 3s linear infinite" } },
 ];
 
@@ -286,8 +298,8 @@ export interface ProfileFrame {
   glow: string;
   spin?: boolean;
   corner?: string;
-  /** A thicker, flat frame with drawn pieces (see components/horizon/anniversary.tsx and aquatic.tsx). */
-  art?: "patch" | "glome" | "waves";
+  /** A thicker, flat frame with drawn pieces (see components/horizon/anniversary.tsx, aquatic.tsx and frostfall-art.tsx). */
+  art?: "patch" | "glome" | "waves" | "ice";
 }
 
 export const FRAMES: ProfileFrame[] = [
@@ -320,6 +332,8 @@ export const FRAMES: ProfileFrame[] = [
   { id: "an_glomes", name: "Glome Setting", colors: "#3a3f52,#3a3f52", glow: "transparent", art: "glome" },
   // Aquatic
   { id: "aq_waves", name: "Ocean Waves", colors: "#2a70c4,#2a70c4", glow: "transparent", art: "waves" },
+  // Frostfall Festival
+  { id: "ff_icicles", name: "Icicles", colors: "#8cc6e8,#8cc6e8", glow: "transparent", art: "ice" },
   { id: "eclipse", name: "Obsidian Eclipse", colors: "#000,#1a0033,#ffb300,#fff3a0,#000,#000,#7b2ff7,#000", glow: "#ffb30077", spin: true, corner: "🌑" },
 ];
 
@@ -341,6 +355,8 @@ export const MATERIALS: CardMaterial[] = [
   { id: "xm_gingerbread", name: "Gingerbread", blurb: "Warm baked gingerbread with white icing trim." },
   // 50-day anniversary
   { id: "an_jacket", name: "Team Jacket", blurb: "Dark twill with orange and cream stripes and a ribbed hem." },
+  // Frostfall Festival
+  { id: "ff_pond", name: "Frozen Pond", blurb: "Deep blue ice, scratched by skates and rimmed with snow." },
 ];
 
 export interface NameStyle {
@@ -369,6 +385,8 @@ export const NAME_STYLES: NameStyle[] = [
   // 50-day anniversary
   { id: "an_stitched", name: "Stitched Letters" },
   { id: "an_stripes", name: "Sunrise Stripes" },
+  // Frostfall Festival
+  { id: "ff_ice", name: "Carved Ice" },
 ];
 
 /** Premium items (anything not listed is free). Mirrors the shop_items table. */
@@ -557,9 +575,28 @@ export const RELIC_LORE: Record<string, string> = {
   au_sigil: "Sixteen runes no one can read, and a circle that never stops turning.",
 };
 
+/**
+ * Frostfall Festival items: earned on the January 2027 reward track and never sold. Their shop rows are
+ * exclusive (docs/database/frostfall_festival.sql), so the database only lets people who earned them wear them.
+ */
+const FESTIVAL: Record<string, Rarity> = {
+  "plate:ff_pines": "Rare",
+  "deco:ff_hat": "Rare",
+  "name:ff_ice": "Rare",
+  "frame:ff_icicles": "Epic",
+  "deco:ff_penguin": "Epic",
+  "mat:ff_pond": "Epic",
+  "fx:ff_cabin": "Epic",
+  "plate:ff_tracks": "Epic",
+  "deco:ff_globe": "Legendary",
+  "deco:ff_fox": "Legendary",
+};
+export const isFestival = (kind: ItemKind, id: string) => itemKey(kind, id) in FESTIVAL;
+
 export function itemInfo(kind: ItemKind, id: string): { rarity: Rarity; price: number; exclusive: boolean; hidden: boolean } {
   if (isAdminOnly(kind, id)) return { rarity: "Admin", price: 0, exclusive: false, hidden: true };
   if (isRelic(kind, id)) return { rarity: "Mythic", price: 0, exclusive: true, hidden: true };
+  if (isFestival(kind, id)) return { rarity: FESTIVAL[itemKey(kind, id)]!, price: 0, exclusive: true, hidden: true };
   const row = shopRows.get(itemKey(kind, id));
   if (row) {
     if (row.exclusive) return { rarity: "Exclusive", price: 0, exclusive: true, hidden: !!row.hidden };
@@ -581,6 +618,7 @@ export const isPremium = (kind: ItemKind, id: string) => {
 export function collectionOf(kind: ItemKind, id: string): Collection {
   if (isAdminOnly(kind, id)) return "admin";
   if (isRelic(kind, id)) return "relic";
+  if (isFestival(kind, id)) return "frost";
   if (itemInfo(kind, id).exclusive) return "owner";
   if (isAnniversary(kind, id)) return "anniv";
   if (id.startsWith("ny_")) return "ny";

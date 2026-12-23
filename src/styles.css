@@ -1254,6 +1254,13 @@
   .hz-aq-spin,
   .hz-aq-chase,
   .hz-aq-edge,
+  .hz-ff-pom,
+  .hz-ff-peek,
+  .hz-ff-blink,
+  .hz-ff-tail,
+  .hz-ff-nod,
+  .hz-ff-paw,
+  .hz-ff-flake,
   .hz-xm-bulb,
   .hz-xm-sway,
   .hz-xm-swing,
@@ -1649,6 +1656,100 @@
   }
 }
 
+/* Frostfall Festival (frostfall-art.tsx) */
+.hz-ff-pom {
+  transform-box: view-box;
+  transform-origin: 50px -14px;
+  animation: hz-ff-pom 3s ease-in-out infinite;
+}
+.hz-ff-peek {
+  transform-box: view-box;
+  animation: hz-ff-peek 6s ease-in-out infinite;
+}
+.hz-ff-blink {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: hz-ff-blink 4.2s linear infinite;
+}
+.hz-ff-tail {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  animation: hz-ff-tail 3.4s ease-in-out infinite;
+}
+.hz-ff-nod {
+  transform-box: view-box;
+  transform-origin: 18px 22px;
+  animation: hz-ff-nod 5s ease-in-out infinite;
+}
+.hz-ff-paw {
+  transform-box: view-box;
+  transform-origin: 31px 6px;
+  animation: hz-ff-nod 2.5s ease-in-out infinite;
+}
+.hz-ff-flake {
+  transform-box: view-box;
+  animation: hz-ff-flake 6s linear infinite;
+}
+@keyframes hz-ff-pom {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes hz-ff-peek {
+  0%,
+  58%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-2.5px);
+  }
+  70%,
+  78% {
+    transform: translateY(17px);
+  }
+  88% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes hz-ff-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes hz-ff-tail {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+@keyframes hz-ff-nod {
+  0%,
+  100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes hz-ff-flake {
+  to {
+    transform: translate(6px, 104px);
+  }
+}
+
 /* 50-day anniversary frames: flat and thicker, with drawn corners. */
 .hz-frame-an {
   padding: 7px;
@@ -1960,6 +2061,21 @@
     repeating-linear-gradient(60deg, #2f3447 0 2px, #353a4e 2px 4px) !important;
   border: 1.5px solid #1d1720 !important;
 }
+/* Frostfall Festival: deep blue ice with skate marks and a rim of snow. Always light text. */
+.hz-mat-ff_pond {
+  --foreground: #f7fbff;
+  --muted-foreground: #bcd7ec;
+  --sunk: #17375a;
+  color: #f7fbff;
+  background:
+    radial-gradient(ellipse 26% 14px at 14% 100%, #f7fbff 96%, transparent),
+    radial-gradient(ellipse 24% 9px at 40% 100%, #f7fbff 95%, transparent),
+    radial-gradient(ellipse 26% 12px at 66% 100%, #f7fbff 96%, transparent),
+    radial-gradient(ellipse 22% 17px at 94% 100%, #f7fbff 96%, transparent),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='260'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cg stroke='%235f9fd0' stroke-width='2'%3E%3Cpath d='M-10 40C60 90 150 60 190 10M40 280C30 190 120 150 210 180S310 150 340 90'/%3E%3Cpath d='M230 -10C200 60 250 100 330 80'/%3E%3C/g%3E%3Cg stroke='%23d8effc' stroke-width='1.5'%3E%3Cpath d='M96 118 122 104 138 112 170 92M122 104 116 84M138 112 146 134M250 214 268 202 286 210M268 202 266 186'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #2f74ac 0 40%, #275f92 40% 72%, #1f4e7c 72%) !important;
+  border: 1.5px solid #f7fbff !important;
+}
 @keyframes hz-xm-snowdrift {
   to {
     background-position: 0 340px, 11px 227px;
@@ -2105,6 +2221,16 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+.hz-name-ff_ice {
+  font-family: var(--font-display);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  background-image: linear-gradient(#ffffff 0 40%, #bfe6fb 40% 56%, #7cc0ea 56% 72%, #3d8fcb 72%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 0 #1b2540) drop-shadow(0 0 0.6px #1b2540);
 }
 @keyframes hz-name-shimmer {
   to {

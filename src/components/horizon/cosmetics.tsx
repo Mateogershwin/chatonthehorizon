@@ -12,6 +12,7 @@ import {
 } from "@/lib/cosmetics";
 import { EffectLayer } from "@/components/horizon/effects";
 import { AnniversaryFrameArt, GlomeBotBuddy, GlomeCrown, HorizonCap, HorizonHeadset, HorizonHoodie, HorizonScarf } from "@/components/horizon/anniversary";
+import { BobbleHat, FrostfallFox, IcicleFrameArt, PenguinPal, SnowGlobe } from "@/components/horizon/frostfall-art";
 import { NeonDolphins, SwirlingOcean, WaveFrameArt } from "@/components/horizon/aquatic";
 import { BobaTea, Dango, DumplingSteamer, Onigiri, PizzaParty, SushiBoard } from "@/components/horizon/food";
 import { RamenBowl } from "@/components/horizon/ramen";
@@ -2018,6 +2019,10 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   xm_snowman: (s) => [<SnowmanBuddy key="xsn" />, rise("❄", 4, s * 0.13, "#e6f4ff", 33)],
   xm_gingerbread: () => <GingerbreadPal key="xg" />,
   ramen: () => <RamenBowl key="rb" />,
+  ff_hat: () => <BobbleHat key="ff" />,
+  ff_penguin: () => <PenguinPal key="ff" />,
+  ff_globe: () => <SnowGlobe key="ff" />,
+  ff_fox: () => <FrostfallFox key="ff" />,
   aq_swirl: () => <SwirlingOcean key="aq" />,
   aq_dolphins: () => <NeonDolphins key="aq" />,
   food_dumplings: () => <DumplingSteamer key="fd" />,
@@ -2198,7 +2203,7 @@ export function FrameWrap({ frame, children, className }: { frame?: string | nul
   const bg = `${isRepeating ? "repeating-conic-gradient" : "conic-gradient"}(from var(--frame-angle), ${f.colors})`;
   return (
     <div className={cn("hz-frame", f.spin && "spin", f.art && "hz-frame-an", className)} style={{ "--frame-bg": bg, "--frame-glow": f.glow } as CSSProperties}>
-      {f.art === "waves" ? <WaveFrameArt /> : f.art && <AnniversaryFrameArt art={f.art} />}
+      {f.art === "waves" ? <WaveFrameArt /> : f.art === "ice" ? <IcicleFrameArt /> : f.art && <AnniversaryFrameArt art={f.art} />}
       {f.corner && (
         <>
           <span className="hz-frame-corner -left-2 -top-2 text-xl">{f.corner}</span>

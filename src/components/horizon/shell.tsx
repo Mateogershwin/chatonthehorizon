@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles, Compass, Palette, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,6 +22,8 @@ import { StatusPicker } from "./status-picker";
 import { BotTutorialButton } from "./bot-tutorial";
 import { STATUS_LABEL } from "./cosmetics";
 import { SnowToggle } from "./christmas-snow";
+import { SnowflakeIcon } from "./frostfall-art";
+import { frostPhase, frostWaiting, useFrostState, type FrostPhase } from "@/lib/horizon/frostfall";
 
 // ---------- Rail ----------
 export function ServerRail({ className }: { className?: string }) {
@@ -249,7 +251,7 @@ function UserBar() {
 }
 
 // ---------- Home sidebar ----------
-function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/earn" | "/app/admin" | "/app/discover" | "/app/community"; icon: ReactNode; label: string; extra?: ReactNode }) {
+function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/earn" | "/app/admin" | "/app/discover" | "/app/community" | "/app/frostfall"; icon: ReactNode; label: string; extra?: ReactNode }) {
   const location = useLocation();
   const active = location.pathname === to;
   return (
@@ -264,6 +266,32 @@ function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/
       <span className="flex-1">{label}</span>
       {extra}
     </Link>
+  );
+}
+
+/** The Frostfall Festival, from its announcement until the last day to collect rewards. */
+function FrostfallNavItem() {
+  const { uid } = useHorizon();
+  const [phase, setPhase] = useState<FrostPhase>("over");
+  useEffect(() => setPhase(frostPhase()), []);
+  const state = useFrostState(uid, phase === "open" || phase === "collect");
+  if (phase === "over") return null;
+  const waiting = frostWaiting(state.data);
+  return (
+    <NavItem
+      to="/app/frostfall"
+      icon={<SnowflakeIcon className="h-4 w-4" />}
+      label="Frostfall Festival"
+      extra={
+        phase === "soon" ? (
+          <span className="rounded-full bg-sky-400/20 px-1.5 text-[10px] font-bold text-sky-400">1 JAN</span>
+        ) : waiting ? (
+          <span className="rounded-full bg-sky-500 px-1.5 text-[11px] font-bold text-white" title={`${waiting} to collect`}>
+            {waiting}
+          </span>
+        ) : null
+      }
+    />
   );
 }
 
@@ -319,6 +347,7 @@ export function HomeSidebar() {
           }
         />
         <NavItem to="/app/earn" icon={<Coins className="h-4 w-4" />} label="Earn Glomes" />
+        <FrostfallNavItem />
         <NavItem to="/app/community" icon={<Palette className="h-4 w-4" />} label="Community" />
         <button
           onClick={() => setUpdateLogOpen(true)}
