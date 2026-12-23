@@ -49,7 +49,8 @@ describe("avatar decoration collections", () => {
   });
 
   it("leaves out items an admin took off sale", () => {
-    setShopRows([{ id: "deco:ramen", price: 900, rarity: "Epic", exclusive: false, hidden: true }]);
+    const food = DECORATIONS.filter((d) => d.id === "ramen" || d.id.startsWith("food_"));
+    setShopRows(food.map((d) => ({ id: `deco:${d.id}`, price: 900, rarity: "Epic", exclusive: false, hidden: true })));
     expect(ids()).not.toContain("food");
   });
 });

@@ -992,7 +992,7 @@
 .hz-ramen-lift,
 .hz-ramen-pull {
   transform-box: view-box;
-  animation: hz-ramen-lift 4.2s ease-in-out infinite;
+  animation: hz-ramen-lift 3s ease-in-out infinite;
 }
 .hz-ramen-pull {
   transform-origin: 45px 88px;
@@ -1030,99 +1030,104 @@
     transform: scaleY(0.897);
   }
 }
-/* Food decorations (food.tsx) */
+/* Food decorations (food.tsx). Always name the animation in the shorthand: the production build turns a
+   shorthand without a name into "animation: none". */
 .hz-food-steam,
 .hz-food-lid,
 .hz-food-hop,
 .hz-food-slice,
 .hz-food-sip,
 .hz-food-bob,
+.hz-food-rock,
 .hz-food-squish,
 .hz-food-sway,
 .hz-food-petal {
   transform-box: view-box;
-  animation: 3.6s ease-in-out infinite;
 }
 .hz-food-steam {
-  animation-name: hz-food-steam;
+  animation: hz-food-steam 2.8s ease-in-out infinite;
 }
 .hz-food-lid {
   transform-origin: 0 6px;
-  animation-name: hz-food-lid;
+  animation: hz-food-lid 3.2s ease-in-out infinite;
 }
 .hz-food-hop {
-  animation-name: hz-food-hop;
+  animation: hz-food-hop 2.4s ease-in-out infinite;
 }
 .hz-food-slice {
-  transform: translateX(8px);
-  animation-name: hz-food-slice;
+  animation: hz-food-slice 3s ease-in-out infinite;
 }
 .hz-food-sip {
-  animation-name: hz-food-sip;
-  animation-duration: 2.4s;
+  animation: hz-food-sip 1.5s ease-in infinite;
 }
 .hz-food-bob {
-  animation-name: hz-food-bob;
+  animation: hz-food-bob 1.6s ease-in-out infinite;
+}
+.hz-food-rock {
+  transform-origin: 50px 50px;
+  animation: hz-food-rock 3s ease-in-out infinite;
 }
 .hz-food-squish {
   transform-origin: 50px 104px;
-  animation-name: hz-food-squish;
+  animation: hz-food-squish 2.4s ease-in-out infinite;
 }
 .hz-food-sway {
   transform-origin: 25px 110px;
-  animation-name: hz-food-sway;
+  animation: hz-food-sway 2.6s ease-in-out infinite;
 }
 .hz-food-petal {
-  animation-name: hz-food-petal;
-  animation-duration: 5s;
-  animation-timing-function: linear;
+  animation: hz-food-petal 4s linear infinite;
 }
 @keyframes hz-food-steam {
   0% {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(16px);
   }
   45% {
-    opacity: 0.85;
+    opacity: 0.9;
   }
   100% {
     opacity: 0;
-    transform: translateY(-10px);
+    transform: translateY(-16px);
   }
 }
 @keyframes hz-food-lid {
   0%,
-  30%,
+  12%,
   100% {
-    transform: rotate(0deg);
+    transform: rotate(3deg);
+  }
+  35%,
+  75% {
+    transform: rotate(-9deg);
   }
   45%,
-  70% {
+  65% {
     transform: rotate(-5deg);
   }
-  57% {
-    transform: rotate(-3deg);
+  55% {
+    transform: rotate(-10deg);
   }
 }
 @keyframes hz-food-hop {
   0%,
-  24%,
+  40%,
   100% {
     transform: translateY(0);
   }
-  12% {
-    transform: translateY(-5px);
+  18% {
+    transform: translateY(-13px);
   }
 }
 @keyframes hz-food-slice {
   0%,
-  15%,
+  10%,
   100% {
-    transform: translateX(3px);
+    transform: translateX(1px);
   }
-  50%,
-  75% {
-    transform: translateX(10px);
+  45%,
+  70% {
+    transform: translateX(16px);
   }
 }
 @keyframes hz-food-sip {
@@ -1130,54 +1135,66 @@
     opacity: 1;
     transform: translate(0, 0);
   }
-  60% {
+  70% {
     opacity: 1;
   }
-  75%,
+  85%,
   100% {
     opacity: 0;
     transform: translate(5px, -17px);
   }
 }
 @keyframes hz-food-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
   50% {
-    transform: translateY(-2.5px);
+    transform: translateY(-7px);
+  }
+}
+@keyframes hz-food-rock {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
   }
 }
 @keyframes hz-food-squish {
   0%,
-  60%,
   100% {
     transform: scale(1);
   }
-  70% {
-    transform: scale(1.03, 0.96);
+  25% {
+    transform: scale(1.05, 0.93);
   }
-  82% {
-    transform: scale(0.985, 1.02);
+  50% {
+    transform: scale(0.98, 1.04);
   }
 }
 @keyframes hz-food-sway {
   0%,
   100% {
-    transform: rotate(-2deg);
+    transform: rotate(-5deg);
   }
   50% {
-    transform: rotate(3deg);
+    transform: rotate(7deg);
   }
 }
 @keyframes hz-food-petal {
   0% {
     opacity: 0;
-    transform: translate(4px, -10px);
+    transform: translate(6px, -16px);
   }
   15%,
-  70% {
+  75% {
     opacity: 1;
   }
   100% {
     opacity: 0;
-    transform: translate(-14px, 44px);
+    transform: translate(-24px, 70px);
   }
 }
 .hz-an-shelf {
@@ -1225,6 +1242,7 @@
   .hz-food-slice,
   .hz-food-sip,
   .hz-food-bob,
+  .hz-food-rock,
   .hz-food-squish,
   .hz-food-sway,
   .hz-food-petal,

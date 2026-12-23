@@ -97,11 +97,15 @@ export function DumplingSteamer() {
       </g>
 
       <path d="M-8 75 C10 66 90 66 108 75 C90 89 10 89 -8 75 Z" fill="#7a4726" {...ink} />
-      <g transform="translate(16 70) rotate(-8)">
-        <Dumpling />
+      <g className="hz-food-hop" style={{ animationDelay: "-1.6s" }}>
+        <g transform="translate(16 70) rotate(-8)">
+          <Dumpling />
+        </g>
       </g>
-      <g transform="translate(84 70) rotate(8)">
-        <Dumpling />
+      <g className="hz-food-hop" style={{ animationDelay: "-0.8s" }}>
+        <g transform="translate(84 70) rotate(8)">
+          <Dumpling />
+        </g>
       </g>
       <g className="hz-food-hop">
         <g transform="translate(50 77.5) scale(1.06)">
@@ -239,11 +243,15 @@ export function SushiBoard() {
         {...line}
       />
 
-      <g transform="translate(38.4 80.8)">
-        <Maki fish="#d8394a" />
+      <g className="hz-food-hop" style={{ animationDelay: "-2s" }}>
+        <g transform="translate(38.4 80.8)">
+          <Maki fish="#d8394a" />
+        </g>
       </g>
-      <g transform="translate(63.6 80.8)">
-        <Maki fish="#ff8a5c" />
+      <g className="hz-food-hop" style={{ animationDelay: "-1.6s" }}>
+        <g transform="translate(63.6 80.8)">
+          <Maki fish="#ff8a5c" />
+        </g>
       </g>
       <g className="hz-food-hop">
         <g transform="translate(8.6 75.4) scale(1.1)">
@@ -318,73 +326,83 @@ const polar = (r: number, deg: number) => ({
 export function PizzaParty() {
   return (
     <Food>
-      {/* The slice, drawn pointing right from the pizza's middle, then turned. The strings slide with it. */}
-      <g transform={`rotate(${SLICE} 50 50)`}>
-        <g className="hz-food-slice">
-          <path
-            d="M94 45 C90 38 90 34 82 28 M102 42 C98 34 99 30 91 23 M94 55 C90 62 90 66 82 72 M102 58 C98 66 99 70 91 77"
-            stroke={INK}
-            strokeWidth="5"
-            {...line}
-          />
-          <path
-            d="M94 45 C90 38 90 34 82 28 M102 42 C98 34 99 30 91 23 M94 55 C90 62 90 66 82 72 M102 58 C98 66 99 70 91 77"
-            stroke="#ffd766"
-            strokeWidth="2.2"
-            {...line}
-          />
+      <g className="hz-food-rock">
+        {/* The slice, drawn pointing right from the pizza's middle, then turned. The strings slide with it. */}
+        <g transform={`rotate(${SLICE} 50 50)`}>
+          <g className="hz-food-slice">
+            <path
+              d="M94 45 C90 38 90 34 82 28 M102 42 C98 34 99 30 91 23 M94 55 C90 62 90 66 82 72 M102 58 C98 66 99 70 91 77"
+              stroke={INK}
+              strokeWidth="5"
+              {...line}
+            />
+            <path
+              d="M94 45 C90 38 90 34 82 28 M102 42 C98 34 99 30 91 23 M94 55 C90 62 90 66 82 72 M102 58 C98 66 99 70 91 77"
+              stroke="#ffd766"
+              strokeWidth="2.2"
+              {...line}
+            />
+          </g>
         </g>
-      </g>
 
-      {/* The rest of the pizza */}
-      <path d={pizzaRing(62.4, 41)} fill="#d98f45" />
-      <path
-        d={`M${at(50, 50, 62.4, from)} A62.4 62.4 0 0 1 ${at(50, 50, 62.4, 130)} L${at(50, 50, 58.6, 130)} A58.6 58.6 0 0 0 ${at(50, 50, 58.6, from)} Z`}
-        fill="#a85f28"
-      />
-      <path
-        d={`M${at(50, 50, 60, 170)} A60 60 0 0 1 ${at(50, 50, 60, 236)}`}
-        stroke="#f6c680"
-        strokeWidth="2"
-        {...line}
-      />
-      <path d={pizzaRing(56.8, 41)} fill="#c8382b" />
-      <path d={`${CHEESE} ${MELT} Z`} fill="#ffd766" />
-      <path d={CUTS} stroke="#c98231" strokeWidth="1.8" {...line} />
-      <path
-        d={`M${at(50, 50, 62.4, from)} A62.4 62.4 0 1 1 ${at(50, 50, 62.4, to)} L${at(50, 50, 40.6, to)} ${MELT} Z`}
-        fill="none"
-        {...ink}
-      />
-      {[0, 48, 90, 137, 180, 225, 262].map((a) => (
-        <Pepperoni key={a} {...polar(48.8, a)} />
-      ))}
-      <Basil {...polar(49, 24)} turn={100} />
-      <Basil {...polar(49, 113)} turn={30} />
-      <Basil {...polar(49, 158)} turn={70} />
-      <Basil {...polar(49, 203)} turn={-50} />
+        {/* The rest of the pizza */}
+        <path d={pizzaRing(62.4, 41)} fill="#d98f45" />
+        <path
+          d={`M${at(50, 50, 62.4, from)} A62.4 62.4 0 0 1 ${at(50, 50, 62.4, 130)} L${at(50, 50, 58.6, 130)} A58.6 58.6 0 0 0 ${at(50, 50, 58.6, from)} Z`}
+          fill="#a85f28"
+        />
+        <path
+          d={`M${at(50, 50, 60, 170)} A60 60 0 0 1 ${at(50, 50, 60, 236)}`}
+          stroke="#f6c680"
+          strokeWidth="2"
+          {...line}
+        />
+        <path d={pizzaRing(56.8, 41)} fill="#c8382b" />
+        <path d={`${CHEESE} ${MELT} Z`} fill="#ffd766" />
+        <path d={CUTS} stroke="#c98231" strokeWidth="1.8" {...line} />
+        <path
+          d={`M${at(50, 50, 62.4, from)} A62.4 62.4 0 1 1 ${at(50, 50, 62.4, to)} L${at(50, 50, 40.6, to)} ${MELT} Z`}
+          fill="none"
+          {...ink}
+        />
+        {[0, 48, 90, 137, 180, 225, 262].map((a) => (
+          <Pepperoni key={a} {...polar(48.8, a)} />
+        ))}
+        <Basil {...polar(49, 24)} turn={100} />
+        <Basil {...polar(49, 113)} turn={30} />
+        <Basil {...polar(49, 158)} turn={70} />
+        <Basil {...polar(49, 203)} turn={-50} />
 
-      <g transform={`rotate(${SLICE} 50 50)`}>
-        <g className="hz-food-slice">
-          <path
-            d="M80 48.4 Q77.4 50 80 51.6 L107 63.6 C110.6 57 110.6 43 107 36.4 Z"
-            fill="#ffd766"
-          />
-          <path d="M80 51.6 L107 63.6 C108.6 60.6 109.4 57 109.6 53.6 L79 50.6 Z" fill="#eeb043" />
-          <path
-            d="M106 34.6 C104.4 31 110.6 28.8 113 32.4 C118.4 42 118.4 58 113 67.6 C110.6 71.2 104.4 69 106 65.4 C110.4 56 110.4 44 106 34.6 Z"
-            fill="#d98f45"
-            {...ink}
-          />
-          <path d="M115 40 C116 46.6 116 53 115 59" stroke="#f6c680" strokeWidth="1.8" {...line} />
-          <path
-            d="M106.4 36.2 L80 48.2 Q77 50 80 51.8 L106.4 63.8"
-            {...line}
-            stroke={INK}
-            strokeWidth="2.1"
-          />
-          <Pepperoni x={98} y={47} r={6.2} />
-          <Basil x={91} y={53.4} turn={24} />
+        <g transform={`rotate(${SLICE} 50 50)`}>
+          <g className="hz-food-slice">
+            <path
+              d="M80 48.4 Q77.4 50 80 51.6 L107 63.6 C110.6 57 110.6 43 107 36.4 Z"
+              fill="#ffd766"
+            />
+            <path
+              d="M80 51.6 L107 63.6 C108.6 60.6 109.4 57 109.6 53.6 L79 50.6 Z"
+              fill="#eeb043"
+            />
+            <path
+              d="M106 34.6 C104.4 31 110.6 28.8 113 32.4 C118.4 42 118.4 58 113 67.6 C110.6 71.2 104.4 69 106 65.4 C110.4 56 110.4 44 106 34.6 Z"
+              fill="#d98f45"
+              {...ink}
+            />
+            <path
+              d="M115 40 C116 46.6 116 53 115 59"
+              stroke="#f6c680"
+              strokeWidth="1.8"
+              {...line}
+            />
+            <path
+              d="M106.4 36.2 L80 48.2 Q77 50 80 51.8 L106.4 63.8"
+              {...line}
+              stroke={INK}
+              strokeWidth="2.1"
+            />
+            <Pepperoni x={98} y={47} r={6.2} />
+            <Basil x={91} y={53.4} turn={24} />
+          </g>
         </g>
       </g>
     </Food>
@@ -420,65 +438,63 @@ function Pearl({ x, y, r }: { x: number; y: number; r: number }) {
 export function BobaTea() {
   return (
     <Food>
-      {/* The straw, with pearls going up it */}
-      <path d="M66 4 L73.6 -23 L85 -20 L79 4 Z" fill="#ff9fb8" />
-      <path d="M74.6 4 L80.6 -21.2 L85 -20 L79 4 Z" fill="#dd6487" />
-      <g className="hz-food-sip">
-        <circle cx="73" cy="0" r="3.8" fill="#4a2226" />
-      </g>
-      <path d="M66 4 L73.6 -23 L85 -20 L79 4 Z" fill="none" {...ink} />
-
-      {/* The clear cup around the avatar */}
-      <path
-        d={`${CUP} M50 0 A50 50 0 1 0 50 100 A50 50 0 1 0 50 0 Z`}
-        fill="#f7e6d4"
-        fillRule="evenodd"
-        opacity="0.5"
-      />
-
-      <path d={TEA} fill="#dba573" />
-      <path
-        d="M95.4 76 L89.4 106 Q88 112.4 81.4 112.4 H56 C72 106 80 94 81 74.8 C86 74 91 74.4 95.4 76 Z"
-        fill="#b97c4c"
-      />
-      <path
-        d="M4.6 76 C16 70.6 26 80 40 76 C54 72 64 80 76 76 C84 73.6 90 74 95.4 76"
-        stroke={INK}
-        strokeWidth="6.2"
-        {...line}
-        strokeLinecap="butt"
-      />
-      <path
-        d="M4.6 76 C16 70.6 26 80 40 76 C54 72 64 80 76 76 C84 73.6 90 74 95.4 76"
-        stroke="#fbe6c8"
-        strokeWidth="2.6"
-        {...line}
-        strokeLinecap="butt"
-      />
-      {PEARLS.map(([x, y, r], i) => (
-        <g
-          key={x}
-          className={i % 3 === 1 ? "hz-food-bob" : undefined}
-          style={{ animationDelay: `${-i * 0.4}s` }}
-        >
-          <Pearl x={x} y={y} r={r} />
+      <g className="hz-food-rock">
+        {/* The straw, with pearls going up it */}
+        <path d="M66 4 L73.6 -23 L85 -20 L79 4 Z" fill="#ff9fb8" />
+        <path d="M74.6 4 L80.6 -21.2 L85 -20 L79 4 Z" fill="#dd6487" />
+        <g className="hz-food-sip">
+          <circle cx="73" cy="0" r="3.8" fill="#4a2226" />
         </g>
-      ))}
+        <path d="M66 4 L73.6 -23 L85 -20 L79 4 Z" fill="none" {...ink} />
 
-      <path d="M2 14 L16 88 L22.4 88 L9 14 Z" fill="#fff" opacity="0.45" />
-      <path d={CUP} fill="none" {...ink} strokeWidth={2.6} />
+        {/* The clear cup around the avatar */}
+        <path
+          d={`${CUP} M50 0 A50 50 0 1 0 50 100 A50 50 0 1 0 50 0 Z`}
+          fill="#f7e6d4"
+          fillRule="evenodd"
+          opacity="0.5"
+        />
 
-      {/* The lid */}
-      <path
-        d="M-10 -5 H110 Q115 -5 115 0 Q115 6 110 6 H-10 Q-15 6 -15 0 Q-15 -5 -10 -5 Z"
-        fill="#fff6ea"
-      />
-      <path d="M-14.4 2 H114.4 Q113.4 6 110 6 H-10 Q-13.4 6 -14.4 2 Z" fill="#dcc3ae" />
-      <path
-        d="M-10 -5 H110 Q115 -5 115 0 Q115 6 110 6 H-10 Q-15 6 -15 0 Q-15 -5 -10 -5 Z"
-        fill="none"
-        {...ink}
-      />
+        <path d={TEA} fill="#dba573" />
+        <path
+          d="M95.4 76 L89.4 106 Q88 112.4 81.4 112.4 H56 C72 106 80 94 81 74.8 C86 74 91 74.4 95.4 76 Z"
+          fill="#b97c4c"
+        />
+        <path
+          d="M4.6 76 C16 70.6 26 80 40 76 C54 72 64 80 76 76 C84 73.6 90 74 95.4 76"
+          stroke={INK}
+          strokeWidth="6.2"
+          {...line}
+          strokeLinecap="butt"
+        />
+        <path
+          d="M4.6 76 C16 70.6 26 80 40 76 C54 72 64 80 76 76 C84 73.6 90 74 95.4 76"
+          stroke="#fbe6c8"
+          strokeWidth="2.6"
+          {...line}
+          strokeLinecap="butt"
+        />
+        {PEARLS.map(([x, y, r], i) => (
+          <g key={x} className="hz-food-bob" style={{ animationDelay: `${-i * 0.4}s` }}>
+            <Pearl x={x} y={y} r={r} />
+          </g>
+        ))}
+
+        <path d="M2 14 L16 88 L22.4 88 L9 14 Z" fill="#fff" opacity="0.45" />
+        <path d={CUP} fill="none" {...ink} strokeWidth={2.6} />
+
+        {/* The lid */}
+        <path
+          d="M-10 -5 H110 Q115 -5 115 0 Q115 6 110 6 H-10 Q-15 6 -15 0 Q-15 -5 -10 -5 Z"
+          fill="#fff6ea"
+        />
+        <path d="M-14.4 2 H114.4 Q113.4 6 110 6 H-10 Q-13.4 6 -14.4 2 Z" fill="#dcc3ae" />
+        <path
+          d="M-10 -5 H110 Q115 -5 115 0 Q115 6 110 6 H-10 Q-15 6 -15 0 Q-15 -5 -10 -5 Z"
+          fill="none"
+          {...ink}
+        />
+      </g>
     </Food>
   );
 }
@@ -513,35 +529,37 @@ const GRAINS: [number, number, number][] = [
 export function Onigiri() {
   return (
     <Food>
-      <g className="hz-food-squish">
-        <path d={`${ONIGIRI} ${HOLE}`} fill="#fffaf0" fillRule="evenodd" />
-        <path
-          d="M68 -16 C72 -12 76 -8 80 -2 C94 18 108 46 114 72 C119 92 112 104 94 104 H70 C96 102 108 92 103 72 C97 46 84 12 68 -16 Z"
-          fill="#d9ccbd"
-        />
-        <path d={HOLE} fill="none" {...ink} />
-        <path d={ONIGIRI} fill="none" {...ink} strokeWidth={2.4} />
-        {GRAINS.map(([x, y, turn]) => (
-          <ellipse
-            key={`${x},${y}`}
-            cx={x}
-            cy={y}
-            rx="2.7"
-            ry="1.3"
-            transform={`rotate(${turn} ${x} ${y})`}
-            fill="#fff"
-            stroke="#c4b3a0"
-            strokeWidth="0.9"
+      <g className="hz-food-rock">
+        <g className="hz-food-squish">
+          <path d={`${ONIGIRI} ${HOLE}`} fill="#fffaf0" fillRule="evenodd" />
+          <path
+            d="M68 -16 C72 -12 76 -8 80 -2 C94 18 108 46 114 72 C119 92 112 104 94 104 H70 C96 102 108 92 103 72 C97 46 84 12 68 -16 Z"
+            fill="#d9ccbd"
           />
-        ))}
-        {/* The seaweed */}
-        <path d="M23 75 Q50 71 77 75 L79 106 Q50 109 21 106 Z" fill="#24433a" />
-        <path
-          d="M66 73.4 L77 75 L79 106 Q64 107.8 50 107.8 C60 100 65 88 66 73.4 Z"
-          fill="#162c27"
-        />
-        <path d="M29 80 L28 98 M36 79 L35.6 88" stroke="#4a7a66" strokeWidth="2.2" {...line} />
-        <path d="M23 75 Q50 71 77 75 L79 106 Q50 109 21 106 Z" fill="none" {...ink} />
+          <path d={HOLE} fill="none" {...ink} />
+          <path d={ONIGIRI} fill="none" {...ink} strokeWidth={2.4} />
+          {GRAINS.map(([x, y, turn]) => (
+            <ellipse
+              key={`${x},${y}`}
+              cx={x}
+              cy={y}
+              rx="2.7"
+              ry="1.3"
+              transform={`rotate(${turn} ${x} ${y})`}
+              fill="#fff"
+              stroke="#c4b3a0"
+              strokeWidth="0.9"
+            />
+          ))}
+          {/* The seaweed */}
+          <path d="M23 75 Q50 71 77 75 L79 106 Q50 109 21 106 Z" fill="#24433a" />
+          <path
+            d="M66 73.4 L77 75 L79 106 Q64 107.8 50 107.8 C60 100 65 88 66 73.4 Z"
+            fill="#162c27"
+          />
+          <path d="M29 80 L28 98 M36 79 L35.6 88" stroke="#4a7a66" strokeWidth="2.2" {...line} />
+          <path d="M23 75 Q50 71 77 75 L79 106 Q50 109 21 106 Z" fill="none" {...ink} />
+        </g>
       </g>
     </Food>
   );
