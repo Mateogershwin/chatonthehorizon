@@ -103,6 +103,13 @@ export const DECORATIONS: Decoration[] = [
   { id: "dragonbreath", name: "Dragon's Breath", ring: "conic-gradient(#ff3d00,#ffb300,#ff3d00,#7a0000,#ff3d00)", anim: spin(1.6), emoji: "🐲" },
   // Art in components/horizon/ramen.tsx. No ring: the bowl is the whole decoration.
   { id: "ramen", name: "Ramen Bowl", ring: "none", anim: "" },
+  // Food (ids start with "food_"): art in components/horizon/food.tsx
+  { id: "food_dumplings", name: "Dumpling Steamer", ring: "none", anim: "" },
+  { id: "food_sushi", name: "Sushi Board", ring: "none", anim: "" },
+  { id: "food_pizza", name: "Pizza Party", ring: "none", anim: "" },
+  { id: "food_boba", name: "Boba Tea", ring: "none", anim: "" },
+  { id: "food_onigiri", name: "Onigiri", ring: "none", anim: "" },
+  { id: "food_dango", name: "Dango Skewer", ring: "none", anim: "" },
   // Hollow Knight
   { id: "hk_horns", name: "Void Vessel Horns", ring: "conic-gradient(#0b0b12,#3a3a55,#0b0b12,#6b6b8a,#0b0b12)", anim: spin(6) },
   { id: "hk_nail", name: "Pure Nail", ring: "conic-gradient(#e8f0ff,#8899bb,#fff,#8899bb,#e8f0ff)", anim: spin(4) },
@@ -375,6 +382,10 @@ set("frame", ["gold", "solar", "phoenix"], "Legendary", 1400);
 set("deco", ["hk_thorns", "hk_spores", "hk_silk"], "Rare", 500);
 set("deco", ["hk_lantern", "hk_antlers", "hk_wisp"], "Epic", 900);
 set("deco", ["hk_mothwing", "hk_spire"], "Legendary", 1500);
+// Food set, priced around the Ramen Bowl (Epic, 900).
+set("deco", ["food_onigiri", "food_dango"], "Rare", 500);
+set("deco", ["food_dumplings", "food_sushi", "food_pizza"], "Epic", 900);
+set("deco", ["food_boba"], "Legendary", 1500);
 // Christmas collection: limited, on sale until XMAS_ENDS. Must have matching shop_items rows.
 set("deco", ["xm_wreath"], "Rare", 500);
 set("deco", ["xm_santa", "xm_antlers"], "Epic", 900);

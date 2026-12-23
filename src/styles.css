@@ -1030,6 +1030,156 @@
     transform: scaleY(0.897);
   }
 }
+/* Food decorations (food.tsx) */
+.hz-food-steam,
+.hz-food-lid,
+.hz-food-hop,
+.hz-food-slice,
+.hz-food-sip,
+.hz-food-bob,
+.hz-food-squish,
+.hz-food-sway,
+.hz-food-petal {
+  transform-box: view-box;
+  animation: 3.6s ease-in-out infinite;
+}
+.hz-food-steam {
+  animation-name: hz-food-steam;
+}
+.hz-food-lid {
+  transform-origin: 0 6px;
+  animation-name: hz-food-lid;
+}
+.hz-food-hop {
+  animation-name: hz-food-hop;
+}
+.hz-food-slice {
+  transform: translateX(8px);
+  animation-name: hz-food-slice;
+}
+.hz-food-sip {
+  animation-name: hz-food-sip;
+  animation-duration: 2.4s;
+}
+.hz-food-bob {
+  animation-name: hz-food-bob;
+}
+.hz-food-squish {
+  transform-origin: 50px 104px;
+  animation-name: hz-food-squish;
+}
+.hz-food-sway {
+  transform-origin: 25px 110px;
+  animation-name: hz-food-sway;
+}
+.hz-food-petal {
+  animation-name: hz-food-petal;
+  animation-duration: 5s;
+  animation-timing-function: linear;
+}
+@keyframes hz-food-steam {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  45% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes hz-food-lid {
+  0%,
+  30%,
+  100% {
+    transform: rotate(0deg);
+  }
+  45%,
+  70% {
+    transform: rotate(-5deg);
+  }
+  57% {
+    transform: rotate(-3deg);
+  }
+}
+@keyframes hz-food-hop {
+  0%,
+  24%,
+  100% {
+    transform: translateY(0);
+  }
+  12% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes hz-food-slice {
+  0%,
+  15%,
+  100% {
+    transform: translateX(3px);
+  }
+  50%,
+  75% {
+    transform: translateX(10px);
+  }
+}
+@keyframes hz-food-sip {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  60% {
+    opacity: 1;
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: translate(5px, -17px);
+  }
+}
+@keyframes hz-food-bob {
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+@keyframes hz-food-squish {
+  0%,
+  60%,
+  100% {
+    transform: scale(1);
+  }
+  70% {
+    transform: scale(1.03, 0.96);
+  }
+  82% {
+    transform: scale(0.985, 1.02);
+  }
+}
+@keyframes hz-food-sway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes hz-food-petal {
+  0% {
+    opacity: 0;
+    transform: translate(4px, -10px);
+  }
+  15%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-14px, 44px);
+  }
+}
 .hz-an-shelf {
   background:
     radial-gradient(ellipse 60% 90% at 50% 120%, #ff8a0088, transparent 70%),
@@ -1069,6 +1219,15 @@
   .hz-ny-tick,
   .hz-ramen-lift,
   .hz-ramen-pull,
+  .hz-food-steam,
+  .hz-food-lid,
+  .hz-food-hop,
+  .hz-food-slice,
+  .hz-food-sip,
+  .hz-food-bob,
+  .hz-food-squish,
+  .hz-food-sway,
+  .hz-food-petal,
   .hz-an-string,
   .hz-an-tail,
   .hz-an-glint,
