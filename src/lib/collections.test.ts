@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { ANNIV_ENDS, COLLECTIONS, DECORATIONS, groupByCollection, setReleasedDrops, setShopRows, shopCollections } from "./cosmetics";
+import { ANNIV_ENDS, catalog, collectionOf, COLLECTIONS, DECORATIONS, groupByCollection, itemInfo, setReleasedDrops, setShopRows, shopCollections } from "./cosmetics";
 
 const DEC_23 = Date.parse("2026-12-23T12:00:00Z");
 const ids = (opts = {}, now = DEC_23) => shopCollections(opts, now).map((c) => c.id);
@@ -25,8 +25,17 @@ describe("avatar decoration collections", () => {
     expect(food?.items.map((it) => it.id)).toEqual(["ramen", "food_sushi"]);
   });
 
+  it("puts every kind of aq_ item under Aquatic", () => {
+    const items = [["fx", "aq_leap", 1400], ["deco", "aq_swirl", 900], ["deco", "aq_dolphins", 1500], ["frame", "aq_waves", 800]] as const;
+    for (const [kind, id, price] of items) {
+      expect(catalog(kind).some((it) => it.id === id)).toBe(true);
+      expect(collectionOf(kind, id)).toBe("aqua");
+      expect(itemInfo(kind, id).price).toBe(price);
+    }
+  });
+
   it("lists what the shop sells, without vault, owner or admin items", () => {
-    expect(ids()).toEqual(["anniv", "xmas", "food", "mn", "mk", "hk", "classic"]);
+    expect(ids()).toEqual(["anniv", "xmas", "aqua", "food", "mn", "mk", "hk", "classic"]);
   });
 
   it("shows New Year to the true owner only, until it's released", () => {

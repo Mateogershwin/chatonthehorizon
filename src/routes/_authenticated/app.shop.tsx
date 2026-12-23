@@ -14,7 +14,7 @@ import { ItemPreview, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/h
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, hasPlus, useFriends, useOwnedItems, useWallet } from "@/lib/horizon/data";
 import { useShopVersion } from "@/lib/horizon/shop-rows";
-import { ANNIV_ENDS, ANNIV_STARTS, anniversaryPhase, canSeeItem, catalog, collectionOf, isDropReleased, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, shopCollections, type Collection, type ItemKind } from "@/lib/cosmetics";
+import { ANNIV_ENDS, ANNIV_STARTS, anniversaryPhase, canSeeItem, catalog, COLLECTIONS, collectionOf, ITEM_KINDS, isDropReleased, isLimited, itemInfo, limitedOnSale, XMAS_ENDS, itemKey, KIND_LABEL, PLUS_DAYS, PLUS_GBP_MONTHLY, PLUS_PRICE, RARITY_CLASS, shopCollections, type Collection, type ItemKind } from "@/lib/cosmetics";
 import { findBadge, PlusBadgeIcon, plusTierFor, SHOP_BADGES, shopBadgeOnSale, type ShopBadgeShelf } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { CollectionPicker } from "@/components/horizon/collection-picker";
@@ -80,6 +80,16 @@ function ShopPage() {
   // If the chosen collection has left the shop, fall back to showing everything.
   const chosen = tab === "deco" && collections.some((c) => c.id === collection) ? collection : null;
   const shows = (c: Collection) => !chosen || chosen === c;
+
+  /** Year-round items for the tabs that don't have collection tiles. The Aquatic ones get their own heading. */
+  const onSale = ITEM_KINDS.filter((k) => k === tab).flatMap((kind) =>
+    catalog(kind).filter((it) => {
+      const i = itemInfo(kind, it.id);
+      return i.price > 0 && !i.hidden && !isLimited(kind, it.id) && !["ny", "anniv"].includes(collectionOf(kind, it.id));
+    }),
+  );
+  const aquatic = COLLECTIONS.find((c) => c.id === "aqua");
+  const aquaticItems = onSale.filter((it) => it.id.startsWith("aq_"));
 
   const itemGrid = (kind: ItemKind, items: { id: string; name: string }[]) => (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
@@ -189,9 +199,17 @@ function ShopPage() {
                         {itemGrid(tab, c.items)}
                       </section>
                     ))
-                : itemGrid(
-                    tab,
-                    catalog(tab).filter((it) => { const i = itemInfo(tab, it.id); return i.price > 0 && !i.hidden && !isLimited(tab, it.id) && !["ny", "anniv"].includes(collectionOf(tab, it.id)); }),
+                : (
+                    <>
+                      {aquatic && aquaticItems.length > 0 && (
+                        <section className="mb-6">
+                          <h2 className="font-display text-lg font-extrabold">{aquatic.name}</h2>
+                          <p className="mb-3 text-sm text-muted-foreground">{aquatic.blurb}</p>
+                          {itemGrid(tab, aquaticItems)}
+                        </section>
+                      )}
+                      {itemGrid(tab, onSale.filter((it) => collectionOf(tab, it.id) !== "aqua"))}
+                    </>
                   )}
             </>
           )}

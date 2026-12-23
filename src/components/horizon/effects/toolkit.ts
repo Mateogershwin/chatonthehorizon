@@ -191,3 +191,23 @@ export function inked(c: Ctx, fill: string | CanvasGradient, line: string, width
   c.lineJoin = c.lineCap = "round";
   c.stroke();
 }
+
+/** A smooth line through these points. */
+export function smooth(pts: Pt[], steps = 8): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [a, b, d, e] = [pts[i - 1] ?? pts[i]!, pts[i]!, pts[i + 1]!, pts[i + 2] ?? pts[i + 1]!];
+    for (let n = 0; n < steps; n++) {
+      const q = n / steps;
+      const mix = (k: 0 | 1) =>
+        0.5 *
+        (2 * b[k] +
+          (d[k] - a[k]) * q +
+          (2 * a[k] - 5 * b[k] + 4 * d[k] - e[k]) * q * q +
+          (3 * b[k] - a[k] - 3 * d[k] + e[k]) * q * q * q);
+      out.push([mix(0), mix(1)]);
+    }
+  }
+  out.push(pts[pts.length - 1]!);
+  return out;
+}

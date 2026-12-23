@@ -22,12 +22,13 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   name: "Name style",
 };
 
-export type Collection = "anniv" | "ny" | "xmas" | "food" | "mn" | "mk" | "hk" | "classic" | "relic" | "owner" | "admin";
-/** Named groups of avatar decorations, in the order the shop and Settings show them. */
+export type Collection = "anniv" | "ny" | "xmas" | "aqua" | "food" | "mn" | "mk" | "hk" | "classic" | "relic" | "owner" | "admin";
+/** Named groups of items, in the order the shop and Settings show them. */
 export const COLLECTIONS: { id: Collection; name: string; blurb: string }[] = [
   { id: "anniv", name: "Horizon 50th Anniversary", blurb: "Made for Horizon's 50th day." },
   { id: "ny", name: "New Year", blurb: "Ring in 2027 with fireworks and confetti." },
   { id: "xmas", name: "First Christmas with Horizon", blurb: "From our very first Christmas together." },
+  { id: "aqua", name: "Aquatic", blurb: "Straight out of the deep blue sea." },
   { id: "food", name: "Food", blurb: "Something tasty for your avatar." },
   { id: "mn", name: "Minions", blurb: "Goggles, crowns and a bit of mischief." },
   { id: "mk", name: "Mario & Kirby", blurb: "Mushrooms, warp pipes and warp stars." },
@@ -104,6 +105,9 @@ export const DECORATIONS: Decoration[] = [
   { id: "dragonbreath", name: "Dragon's Breath", ring: "conic-gradient(#ff3d00,#ffb300,#ff3d00,#7a0000,#ff3d00)", anim: spin(1.6), emoji: "🐲" },
   // Art in components/horizon/ramen.tsx. No ring: the bowl is the whole decoration.
   { id: "ramen", name: "Ramen Bowl", ring: "none", anim: "" },
+  // Aquatic (ids start with "aq_"): art in components/horizon/aquatic.tsx
+  { id: "aq_swirl", name: "Swirling Ocean", ring: "none", anim: "" },
+  { id: "aq_dolphins", name: "Neon Dolphins", ring: "none", anim: "" },
   // Food (ids start with "food_"): art in components/horizon/food.tsx
   { id: "food_dumplings", name: "Dumpling Steamer", ring: "none", anim: "" },
   { id: "food_sushi", name: "Sushi Board", ring: "none", anim: "" },
@@ -228,6 +232,8 @@ export const EFFECTS: ProfileEffect[] = [
   { id: "mk_fireflower", name: "Fire Flower Aura" },
   { id: "mk_star", name: "Invincible Super Star" },
   { id: "mk_vortex", name: "Kirby Inhale Vortex" },
+  // Aquatic
+  { id: "aq_leap", name: "First Leap" },
 ];
 
 export interface Nameplate {
@@ -280,8 +286,8 @@ export interface ProfileFrame {
   glow: string;
   spin?: boolean;
   corner?: string;
-  /** A thicker, flat frame with drawn corner pieces (see components/horizon/anniversary.tsx). */
-  art?: "patch" | "glome";
+  /** A thicker, flat frame with drawn pieces (see components/horizon/anniversary.tsx and aquatic.tsx). */
+  art?: "patch" | "glome" | "waves";
 }
 
 export const FRAMES: ProfileFrame[] = [
@@ -312,6 +318,8 @@ export const FRAMES: ProfileFrame[] = [
   // 50-day anniversary
   { id: "an_stitched", name: "Stitched Patch", colors: "#f0801f,#f0801f", glow: "transparent", art: "patch" },
   { id: "an_glomes", name: "Glome Setting", colors: "#3a3f52,#3a3f52", glow: "transparent", art: "glome" },
+  // Aquatic
+  { id: "aq_waves", name: "Ocean Waves", colors: "#2a70c4,#2a70c4", glow: "transparent", art: "waves" },
   { id: "eclipse", name: "Obsidian Eclipse", colors: "#000,#1a0033,#ffb300,#fff3a0,#000,#000,#7b2ff7,#000", glow: "#ffb30077", spin: true, corner: "🌑" },
 ];
 
@@ -372,7 +380,7 @@ set("deco", ["cherry", "moon", "disco", "phoenix", "synth", "bloodmoon", "jade",
 set("deco", ["crystal", "prime", "blackhole", "unicorn", "dark", "dragonbreath", "mk_metaknight", "mn_kingbob"], "Legendary", 1500);
 set("fx", ["matrix", "hyper", "ghosts", "fireflies", "butterflies", "hk_soul", "mn_banana", "mn_fart"], "Rare", 400);
 set("fx", ["nova", "galaxy", "lightning", "hk_shade", "mk_fireflower", "mk_vortex"], "Epic", 800);
-set("fx", ["sunrise", "dragons", "hk_radiance", "mk_star"], "Legendary", 1400);
+set("fx", ["sunrise", "dragons", "hk_radiance", "mk_star", "aq_leap"], "Legendary", 1400);
 set("plate", ["chrono", "vapor", "static", "toxic", "cyber"], "Rare", 400);
 set("plate", ["royal", "aurora", "galaxy", "sunset", "hk_crest", "mn_denim", "mk_dreamland"], "Epic", 800);
 set("plate", ["founder", "rainbow", "gilded"], "Legendary", 1400);
@@ -387,6 +395,10 @@ set("deco", ["hk_mothwing", "hk_spire"], "Legendary", 1500);
 set("deco", ["food_onigiri", "food_dango"], "Rare", 500);
 set("deco", ["food_dumplings", "food_sushi", "food_pizza"], "Epic", 900);
 set("deco", ["food_boba"], "Legendary", 1500);
+// Aquatic set. Its profile effect, First Leap, is priced with the other effects above.
+set("deco", ["aq_swirl"], "Epic", 900);
+set("deco", ["aq_dolphins"], "Legendary", 1500);
+set("frame", ["aq_waves"], "Epic", 800);
 // Christmas collection: limited, on sale until XMAS_ENDS. Must have matching shop_items rows.
 set("deco", ["xm_wreath"], "Rare", 500);
 set("deco", ["xm_santa", "xm_antlers"], "Epic", 900);
@@ -573,6 +585,7 @@ export function collectionOf(kind: ItemKind, id: string): Collection {
   if (isAnniversary(kind, id)) return "anniv";
   if (id.startsWith("ny_")) return "ny";
   if (id.startsWith("xm_")) return "xmas";
+  if (id.startsWith("aq_")) return "aqua";
   if (id.startsWith("hk_")) return "hk";
   if (id.startsWith("mn_")) return "mn";
   if (id.startsWith("mk_")) return "mk";

@@ -1,6 +1,7 @@
 // The profile effects, one illustrated scene each. Art frames the edges of the card and leaves the middle
 // clear for the words. Every scene opens with its pieces springing into place, then keeps gently moving.
 // Drawn shapes only: no emoji and no text characters.
+import { firstLeap } from "./aquatic";
 import {
   ball,
   banana,
@@ -2650,4 +2651,5 @@ export const SCENES: Record<string, Scene> = {
   mk_fireflower: { seconds: 10, draw: fireflower },
   mk_star: { seconds: 10, draw: superstar },
   mk_vortex: { seconds: 10, draw: vortex },
+  aq_leap: { seconds: 8, draw: firstLeap },
 };
