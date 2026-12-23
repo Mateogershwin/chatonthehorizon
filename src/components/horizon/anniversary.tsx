@@ -146,11 +146,14 @@ export function HorizonCap() {
 // ---------- Horizon Hoodie ----------
 /** The avatar picture itself: everything in the hoodie is cut out around it. */
 const FACE = "M50 0.6 A49.4 49.4 0 1 0 50 99.4 A49.4 49.4 0 1 0 50 0.6 Z";
-const HOOD = "M52 -25 C86 -24 113 3 114 42 C114.6 62 110 78 103 89 C113 94 121 104 124 119 C102 127 76 129 50 129 C24 129 -2 127 -24 119 C-21 104 -13 94 -3 89 C-10 78 -14.6 62 -14 42 C-13 5 12 -27 52 -25 Z";
-/** The front edge of the hood: set well back from the head at the top, and snug under the chin. */
-const HOOD_EDGE = "M50 -12.6 C82 -12.6 105 11 105 45 C105 74 86 101.6 50 105 C14 101.6 -5 74 -5 45 C-5 11 18 -12.6 50 -12.6 Z";
+const HOOD = "M52 -19 C82 -18 109 6 110 42 C110.4 60 107 74 100 85 C106 89 111 96 113 105.6 C94 111 74 113 50 113 C26 113 6 111 -13 105.6 C-11 96 -6 89 0 85 C-7 74 -10.4 60 -10 42 C-9 5 16 -21 52 -19 Z";
+/** The front edge of the hood: set back from the head at the top, and snug under the chin. */
+const HOOD_EDGE = "M50 -8.4 C80 -8.4 102.6 13 102.6 46 C102.6 74 84 98.6 50 101.4 C16 98.6 -2.6 74 -2.6 46 C-2.6 13 20 -8.4 50 -8.4 Z";
 
-/** The avatar looks out of an orange hoodie, with the hood up and the strings hanging down in front. */
+/**
+ * The avatar looks out of an orange hoodie, with the hood up and the strings hanging down in front.
+ * It stops at about y = 114, like the rest of the set: any lower and it covers the name on the profile card.
+ */
 export function HorizonHoodie() {
   return (
     <Piece>
@@ -160,28 +163,27 @@ export function HorizonHoodie() {
       <g clipPath="url(#hzc-an-hood)">
         <path d={HOOD} fill={ORANGE} />
         {/* Shade down the right side, and under the hood on the shoulders. */}
-        <path d="M76 -20 C101 -4 111 28 104 60 C98 86 76 107 50 108 C24 107 6 96 -5 84 L-3 89 C12 108 32 114 52 114 C74 114 92 105 103 89 L130 80 V-20 Z" fill={ORANGE_SHADE} />
-        <path d="M103 89 C113 94 121 104 124 119 C116 122 108 124 100 125.4 C103 112 101 100 96 96 Z" fill={ORANGE_SHADE} />
+        <path d="M74 -16 C98 -2 108 28 101 58 C95 84 74 102 50 103 C26 102 8 92 -3 78 L0 85 C14 101 32 107 51 107 C72 107 88 101 100 85 L126 76 V-16 Z" fill={ORANGE_SHADE} />
+        <path d="M100 85 C106 89 111 96 113 105.6 C107 107.6 100 109 93 110 C96 101 96 95 92 92 Z" fill={ORANGE_SHADE} />
         {/* Inside of the hood. */}
-        <path d={HOOD_EDGE} fill={SLATE} />
-        <path d="M50 -12.6 C82 -12.6 105 11 105 45 C105 60 100 74 91 85 C101 50 92 10 50 3 C8 10 -1 50 9 85 C0 74 -5 60 -5 45 C-5 11 18 -12.6 50 -12.6 Z" fill="#2b2f3f" />
+        <path d={HOOD_EDGE} fill="#2b2f3f" />
         <path d={HOOD_EDGE} fill="none" {...ink} />
       </g>
       {/* Where the hood joins the shoulders, the zip, and a few folds. */}
-      <path d="M-3 89 C5 101 16 108.6 28 112 M103 89 C95 101 84 108.6 72 112" fill="none" {...ink} />
-      <path d="M50 105 V128.6" fill="none" {...ink} strokeWidth={5} strokeLinecap="butt" />
-      <path d="M50 106 V128" fill="none" stroke={CREAM_SHADE} strokeWidth="2" strokeDasharray="2 1.4" />
-      <path d="M-9 30 C-8 22 -5 14 -1 8 M7 -3 C10 -7 14 -10 18 -12.6 M-8 108 C-8 113 -7 117 -5 121" fill="none" {...ink} strokeWidth={1.7} />
+      <path d="M0 85 C7 94 15 100 25 103.4 M100 85 C93 94 85 100 75 103.4" fill="none" {...ink} />
+      <path d="M50 101.4 V113" fill="none" {...ink} strokeWidth={4.8} strokeLinecap="butt" />
+      <path d="M50 102 V112.4" fill="none" stroke={CREAM_SHADE} strokeWidth="1.9" strokeDasharray="1.8 1.3" />
+      <path d="M-6 29 C-5 22 -3 16 0 10.6 M7 1 C10 -3 13.4 -6 17 -8.4" fill="none" {...ink} strokeWidth={1.6} />
       <path d={HOOD} fill="none" {...ink} />
-      {[37, 63].map((x, i) => (
-        <g key={x} className="hz-an-string" style={{ transformOrigin: `${x}px 107px`, animationDelay: `${i * -1.3}s` }}>
-          <path d={`M${x} 107 C${x - 2} 112 ${x + 2} 116 ${x} 120`} fill="none" stroke={INK} strokeWidth="6" strokeLinecap="round" />
-          <path d={`M${x} 107 C${x - 2} 112 ${x + 2} 116 ${x} 120`} fill="none" stroke={CREAM} strokeWidth="2.8" strokeLinecap="round" />
-          <path d={`M${x - 2.2} 118.6 H${x + 2.2} L${x + 1.8} 126 H${x - 1.8} Z`} fill={SLATE_LIGHT} {...ink} strokeWidth={1.5} />
+      {[39, 61].map((x, i) => (
+        <g key={x} className="hz-an-string" style={{ transformOrigin: `${x}px 101px`, animationDelay: `${i * -1.3}s` }}>
+          <path d={`M${x} 101 C${x - 1.4} 103 ${x + 1.4} 105 ${x} 107`} fill="none" stroke={INK} strokeWidth="5.4" strokeLinecap="round" />
+          <path d={`M${x} 101 C${x - 1.4} 103 ${x + 1.4} 105 ${x} 107`} fill="none" stroke={CREAM} strokeWidth="2.5" strokeLinecap="round" />
+          <path d={`M${x - 1.9} 106 H${x + 1.9} L${x + 1.6} 111.4 H${x - 1.6} Z`} fill={SLATE_LIGHT} {...ink} strokeWidth={1.4} />
         </g>
       ))}
-      <g transform="translate(14 117.4) scale(.6)">
-        <Sun colour={CREAM} width={2.9} />
+      <g transform="translate(15 105.6) scale(.42)">
+        <Sun colour={CREAM} width={3} />
       </g>
     </Piece>
   );
@@ -189,8 +191,8 @@ export function HorizonHoodie() {
 
 // ---------- Horizon Scarf ----------
 /** The part of the avatar above the neckline: the back of the loop passes behind it. */
-const NECK = "M5 71.8 C17 85 33 90 50 90 C67 90 83 85 95 71.8 A50 50 0 1 0 5 71.8 Z";
-const LOOP = { cx: 50, cy: 86, rx: 62, ry: 32 };
+const NECK = "M2.6 66 C16 80 33 85 50 85 C67 85 84 80 97.4 66 A50 50 0 1 0 2.6 66 Z";
+const LOOP = { cx: 50, cy: 82, rx: 61, ry: 30 };
 const TAIL = "M10 96 L31 101 C29 111 28 118 28.6 127 L5 124 C5 114 6 105 10 96 Z";
 
 /** A thick knitted scarf wrapped round the bottom of the avatar, knotted on the left with "50" on the end. */
@@ -208,15 +210,16 @@ export function HorizonScarf() {
         <ellipse {...LOOP} fill={ORANGE} />
         <g clipPath="url(#hzc-an-scarf)" fill="none">
           {/* A woven stripe that follows the loop round and behind. */}
-          <ellipse cx="50" cy="78" rx="56" ry="25.6" stroke={SLATE} strokeWidth="9.6" />
-          <ellipse cx="50" cy="78" rx="56" ry="25.6" stroke={CREAM} strokeWidth="4" />
-          <path d="M-14 84 C-8 104 20 118 50 118 C80 118 108 104 114 84" stroke={INK} strokeOpacity=".26" strokeWidth="9" />
+          <ellipse cx="50" cy="74" rx="55" ry="24" stroke={SLATE} strokeWidth="9.6" />
+          <ellipse cx="50" cy="74" rx="55" ry="24" stroke={CREAM} strokeWidth="4" />
+          <path d="M-13 80 C-7 99 20 112.4 50 112.4 C80 112.4 107 99 113 80" stroke={INK} strokeOpacity=".26" strokeWidth="9" />
           {/* Soft folds in the wool. */}
-          <path d="M60 89 C66 95 70 103 70 113 M84 80 C91 85 96 91 98 99 M40 90 C44 94 46 98 47 103" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M60 84 C66 90 70 98 70 108 M84 76 C91 81 96 87 98 94 M40 85 C44 89 46 93 47 98" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
         </g>
         <ellipse {...LOOP} fill="none" {...ink} />
       </g>
       <path d={NECK} clipPath="url(#hzc-an-scarf)" fill="none" {...ink} />
+      <g transform="translate(4 .6) scale(.85)">
       <g className="hz-an-tail">
         <path d="M7 122 L6 130 M12.4 123 L12 131 M18 124 L18 132 M23.4 124.6 L24 132" fill="none" stroke={INK} strokeWidth="4.6" strokeLinecap="round" />
         <path d="M7 122 L6 130 M12.4 123 L12 131 M18 124 L18 132 M23.4 124.6 L24 132" fill="none" stroke={CREAM} strokeWidth="1.8" strokeLinecap="round" />
@@ -233,6 +236,7 @@ export function HorizonScarf() {
       <path d="M2 97 C6 104 19 109 28 107 C35 105 38 96 34 90 C32 97 24 101 16 100 C10 99.4 5 98 2 97 Z" fill={ORANGE_SHADE} />
       <path d="M4 84 C10 78 27 82 34 90 C38 96 35 105 28 107 C19 109 6 104 2 97 C0 92 1 87 4 84 Z" fill="none" {...ink} />
       <path d="M10 87 C15 87 20 89 24 93" fill="none" {...ink} strokeWidth={1.6} />
+      </g>
     </Piece>
   );
 }
@@ -288,7 +292,7 @@ const BOT_BODY = "M-12 11 H12 C15 18 15 26 12 31 C6 34 -6 34 -12 31 C-15 26 -15 
 export function GlomeBotBuddy() {
   return (
     <Piece>
-      <g transform="translate(5 83)">
+      <g transform="translate(4 80) scale(.92)">
         <path d="M0 -21 V-30" fill="none" {...ink} strokeWidth={5} />
         <path d="M0 -21 V-30" fill="none" stroke={SLATE_LIGHT} strokeWidth="1.8" />
         <g transform="translate(0 -34) scale(.56)">
@@ -320,5 +324,40 @@ export function GlomeBotBuddy() {
         <path d="M-3.4 0 C-1.6 1.8 1.6 1.8 3.4 0" fill="none" stroke={ORANGE} strokeWidth="1.9" strokeLinecap="round" />
       </g>
     </Piece>
+  );
+}
+
+// ---------- Pieces for the set's profile effects and frames ----------
+/** One falling or rising piece of a profile effect, sized by the text around it. */
+export function FxPiece({ art }: { art: "glome" | "sun" }) {
+  return (
+    <svg viewBox="-12 -12 24 24" className="block h-[1.5em] w-[1.5em]" aria-hidden="true">
+      {art === "glome" ? <Glome /> : <Sun colour={ORANGE} width={2.6} />}
+    </svg>
+  );
+}
+
+/** The stitching or gems on an anniversary profile frame. */
+export function AnniversaryFrameArt({ art }: { art: "patch" | "glome" }) {
+  const spots = art === "patch" ? ["-left-3 -top-3", "-bottom-3 -right-3"] : ["-left-1.5 -top-1.5", "-right-1.5 -top-1.5", "-bottom-1.5 -left-1.5", "-bottom-1.5 -right-1.5"];
+  return (
+    <>
+      <i aria-hidden="true" className={`hz-frame-line ${art === "patch" ? "stitched" : ""}`} />
+      {spots.map((at) => (
+        <svg key={at} viewBox="-14 -14 28 28" className={`pointer-events-none absolute z-[6] ${art === "patch" ? "h-9 w-9" : "h-7 w-7"} ${at}`} aria-hidden="true">
+          {art === "patch" ? (
+            <>
+              <circle r="12.4" fill={SLATE} {...ink} strokeWidth={1.6} />
+              <circle r="10.6" fill="none" stroke={CREAM} strokeWidth="1.1" strokeDasharray="2 1.5" />
+              <g transform="scale(.84)">
+                <Sun colour={ORANGE} width={2.8} />
+              </g>
+            </>
+          ) : (
+            <Glome />
+          )}
+        </svg>
+      ))}
+    </>
   );
 }

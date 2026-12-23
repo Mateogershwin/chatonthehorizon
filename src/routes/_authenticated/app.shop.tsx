@@ -63,15 +63,15 @@ function ShopPage() {
     if (await equip(kind, id)) toast.success("Unlocked and equipped!");
   }
 
-  /** HorizonPLUS members get the anniversary decorations free. The database checks the membership and the dates. */
-  async function claim(id: string) {
-    const { error } = await supabase.rpc("claim_anniversary_item" as never, { _item: itemKey("deco", id) } as never);
+  /** HorizonPLUS members get the anniversary items free. The database checks the membership and the dates. */
+  async function claim(kind: ItemKind, id: string) {
+    const { error } = await supabase.rpc("claim_anniversary_item" as never, { _item: itemKey(kind, id) } as never);
     if (error) {
       toast.error(error.code === "PGRST202" ? "Free PLUS claims aren't switched on yet. Check back soon!" : errMsg(error));
       return;
     }
     await qc.invalidateQueries({ queryKey: ["items", uid] });
-    if (await equip("deco", id)) toast.success("Claimed free with PLUS and equipped!");
+    if (await equip(kind, id)) toast.success("Claimed free with PLUS and equipped!");
   }
 
   return (
@@ -192,7 +192,7 @@ function AnniversaryShelf({
 }: {
   kind: ItemKind;
   onBuy: (kind: ItemKind, id: string) => void;
-  onClaim: (id: string) => void;
+  onClaim: (kind: ItemKind, id: string) => void;
   onGetPlus: () => void;
 }) {
   const { uid, me, isOwner } = useHorizon();
@@ -263,7 +263,7 @@ function AnniversaryShelf({
                   Off sale
                 </Button>
               ) : (
-                <Button size="sm" variant="sun" onClick={() => (plus ? onClaim(it.id) : onBuy(kind, it.id))}>
+                <Button size="sm" variant="sun" onClick={() => (plus ? onClaim(kind, it.id) : onBuy(kind, it.id))}>
                   {plus ? "Claim free" : "Buy"}
                 </Button>
               )}

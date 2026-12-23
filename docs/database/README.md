@@ -117,6 +117,6 @@ Type a Glome code, how many winners and how long it runs; the Giveaway Bot posts
 the winners are each paid the code's Glomes. Run it after `even_more_glome_rewards.sql` and `daily_trivia.sql`.
 Until it runs, starting a giveaway says it's almost ready. Safe to run more than once.
 
-`anniversary_decorations.sql` sets up the six 50-day anniversary decorations: HorizonPLUS members claim them free,
+`anniversary_decorations.sql` sets up the 50-day anniversary set (avatar decorations and other profile items): HorizonPLUS members claim them free,
 everyone else pays 40 Glomes each, and nobody can get them outside 26 December 2026 to 1 January 2027 (UK time) except from
 an admin. Until it is run, PLUS members can't claim them free. Safe to run more than once.

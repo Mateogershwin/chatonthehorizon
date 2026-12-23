@@ -68,6 +68,14 @@ describe("anniversary shelf", () => {
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("claim_anniversary_item", { _item: "deco:an_headset" }));
     expect(rpc).not.toHaveBeenCalledWith("buy_item", expect.anything());
   });
+  it("claims other kinds of profile item from their own tabs", async () => {
+    state.plus = true;
+    show("2026-12-26T00:01:00Z");
+    fireEvent.click(screen.getByText("Frames"));
+    expect(buttons("Claim free")).toHaveLength(2);
+    fireEvent.click(buttons("Claim free")[0]!);
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("claim_anniversary_item", { _item: "frame:an_stitched" }));
+  });
   it("is gone after 1 January, and not in the main grid either", () => {
     show("2027-01-02T00:00:00Z");
     expect(screen.queryByText(/50 days of Horizon/)).toBeNull();
