@@ -24,7 +24,8 @@ ALTER TABLE public.user_badges ADD CONSTRAINT user_badges_badge_check CHECK (bad
   'plus', 'plus_admin', 'verified_blue', 'verified_gold',
   'shop_sprout', 'shop_heart', 'shop_bolt', 'shop_moon', 'shop_flame', 'shop_diamond',
   'rank_recruit', 'rank_scout', 'rank_knight', 'rank_captain', 'rank_champion', 'rank_legend', 'rank_master',
-  'xmas_snowflake', 'xmas_candy', 'xmas_tree', 'xmas_gift', 'xmas_star'
+  'xmas_snowflake', 'xmas_candy', 'xmas_tree', 'xmas_gift', 'xmas_star',
+  'frostfall'
 ]::text[]));
 
 -- 4. New accounts for the owner no longer get the Glome badges.

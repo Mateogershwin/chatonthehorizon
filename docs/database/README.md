@@ -120,3 +120,8 @@ Until it runs, starting a giveaway says it's almost ready. Safe to run more than
 `anniversary_decorations.sql` sets up the 50-day anniversary set (avatar decorations and other profile items): HorizonPLUS members claim them free,
 everyone else pays 40 Glomes each, and nobody can get them outside 26 December 2026 to 1 January 2027 (UK time) except from
 an admin. Until it is run, PLUS members can't claim them free. Safe to run more than once.
+
+`frostfall_festival.sql` switches on the Frostfall Festival (1 to 31 January 2027): six daily quests that give
+Snowflakes, a 30-step reward track, and server goals that unlock four emojis and a server banner. Every reward is
+checked in the database, and the items are never sold. Rewards can be collected until 7 February. Run it after
+`even_more_glome_rewards.sql`. Until it is run, the festival page says it's almost ready. Safe to run more than once.

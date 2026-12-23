@@ -1,9 +1,10 @@
 import { BadgeCheck, Bug, CandyCane, Code2, Crown, Gem, Gift, ShieldCheck, Snowflake, Star, Terminal, TreePine, type LucideIcon } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import type { HUser } from "@/lib/horizon/data";
+import { FrostfallEmblem } from "@/components/horizon/frostfall-art";
 import { XMAS_ENDS, type Rarity } from "@/lib/cosmetics";
 
-export type BadgeId = "owner" | "coowner" | "devmode" | "bug" | "og" | "admin" | "dev" | "staff" | "plus" | "plus_admin" | "verified_blue" | "verified_gold" | ShopBadgeId;
+export type BadgeId = "owner" | "coowner" | "devmode" | "bug" | "og" | "admin" | "dev" | "staff" | "plus" | "plus_admin" | "verified_blue" | "verified_gold" | "frostfall" | ShopBadgeId;
 
 /** Badges anyone can buy with Glomes in the shop. Prices must match public.shop_badges. */
 export type ShopBadgeId =
@@ -253,6 +254,7 @@ export const BADGES: BadgeDef[] = [
   { id: "plus_admin", name: "Admin HorizonPLUS", description: "The ultimate Admin PLUS emblem, only equippable by admins with active HorizonPLUS.", colorClass: "text-badge-plus-admin", icon: (c) => <PlusBadgeIcon className={c} admin /> },
   { id: "verified_blue", name: "Blue Verified", description: "Horizon has verified this account's identity.", colorClass: "text-badge-verified-blue", icon: (c) => <BadgeCheck className={c} fill="currentColor" stroke="var(--panel)" /> },
   { id: "verified_gold", name: "Gold Verified", description: "Verified HorizonPLUS member.", colorClass: "text-badge-verified-gold", icon: (c) => <BadgeCheck className={c} fill="currentColor" stroke="var(--panel)" /> },
+  { id: "frostfall", name: "Frostfall 2027", description: "Reached step 10 of the first Frostfall Festival, January 2027.", colorClass: "text-sky-300", icon: (c) => <FrostfallEmblem className={c} /> },
   // Glome ranks, sold in the shop: climb from Recruit to Master.
   ...rankBadges([
     ["rank_recruit", "Glome Recruit", "Rank 1 of 7.", "text-sky-300", 250, "Rare"],

@@ -15,7 +15,8 @@ import { StatusList } from "@/components/horizon/status-picker";
 import { ItemTile, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HUser } from "@/lib/horizon/data";
-import { anniversaryPhase, canSeeItem, canUseItem, catalog, groupByCollection, isAdminOnly, isAnniversary, isRelic, isUnreleased, itemInfo, type ItemKind } from "@/lib/cosmetics";
+import { frostPhase } from "@/lib/horizon/frostfall";
+import { anniversaryPhase, canSeeItem, canUseItem, catalog, groupByCollection, isAdminOnly, isAnniversary, isFestival, isRelic, isUnreleased, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
 import { ThemePicker } from "@/components/horizon/theme-picker";
@@ -68,6 +69,7 @@ const HOW_TO: Record<string, string> = {
   bug: "Report real bugs in #bug-reports in Horizon HQ.",
   art: "Share artwork in #artwork in Horizon HQ.",
   og: "Given to people who signed up early.",
+  frostfall: "Reach step 10 of the Frostfall Festival, from 1 to 31 January 2027.",
   plus: "Get HorizonPLUS in the Glome Shop.",
 };
 
@@ -97,6 +99,11 @@ function SettingsPage() {
         toast("This relic is one of a kind. Win it in the Mythical Vault", {
           action: { label: "Mythical Vault", onClick: () => navigate({ to: "/app/community", search: { tab: "auctions" } }) },
         });
+        return;
+      }
+      if (isFestival(kind, id)) {
+        if (frostPhase() === "over") toast("This one was only out during the Frostfall Festival");
+        else toast("Earn this one on the Frostfall Festival reward track", { action: { label: "Festival", onClick: () => navigate({ to: "/app/frostfall" }) } });
         return;
       }
       if (isAnniversary(kind, id) && anniversaryPhase() !== "open") {

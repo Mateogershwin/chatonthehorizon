@@ -8,13 +8,13 @@ import { EffectLayer } from "./effects";
 import { useHorizon } from "./app-context";
 import { errMsg, type HUser } from "@/lib/horizon/data";
 import { useShopVersion } from "@/lib/horizon/shop-rows";
-import { canUseItem, isAnniversary, itemInfo, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
+import { canUseItem, isAnniversary, isFestival, itemInfo, RARITY_CLASS, type ItemKind } from "@/lib/cosmetics";
 
 export const KIND_COLUMN = { deco: "decoration", fx: "effect", plate: "nameplate", frame: "frame", mat: "card_material", name: "name_style" } as const;
 
 export function ItemPreview({ kind, id, user }: { kind: ItemKind; id: string | null; user: HUser }) {
-  // Anniversary pieces are bigger than the avatar, so they're shown a little smaller to stay clear of the name below.
-  if (kind === "deco") return <Avatar user={user} decoration={id} size={id && isAnniversary(kind, id) ? 50 : 60} />;
+  // Anniversary and festival pieces are bigger than the avatar, so they're shown a little smaller to stay clear of the name below.
+  if (kind === "deco") return <Avatar user={user} decoration={id} size={id && (isAnniversary(kind, id) || isFestival(kind, id)) ? 50 : 60} />;
   if (kind === "fx")
     return (
       <div className="relative h-20 w-full overflow-hidden rounded-xl bg-gradient-banner">
@@ -116,7 +116,7 @@ export function ItemTile({
         <ItemPreview kind={kind} id={id} user={user} />
       </div>
       <span className="font-semibold leading-tight">{name}</span>
-      {id && (info.price > 0 || info.rarity === "Admin" || info.rarity === "Mythic") && (
+      {id && (info.price > 0 || info.rarity === "Admin" || info.rarity === "Mythic" || isFestival(kind, id)) && (
         <span className={cn("text-[10px] font-extrabold tracking-wider", RARITY_CLASS[info.rarity])}>
           {info.rarity.toUpperCase()}
         </span>

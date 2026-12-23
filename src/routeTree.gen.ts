@@ -22,6 +22,7 @@ import { Route as AuthenticatedAppAdminRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppCommunityRouteImport } from './routes/_authenticated/app.community'
 import { Route as AuthenticatedAppDiscoverRouteImport } from './routes/_authenticated/app.discover'
 import { Route as AuthenticatedAppEarnRouteImport } from './routes/_authenticated/app.earn'
+import { Route as AuthenticatedAppFrostfallRouteImport } from './routes/_authenticated/app.frostfall'
 import { Route as AuthenticatedAppSettingsRouteImport } from './routes/_authenticated/app.settings'
 import { Route as AuthenticatedAppShopRouteImport } from './routes/_authenticated/app.shop'
 import { Route as AuthenticatedAppDmConversationIdRouteImport } from './routes/_authenticated/app.dm.$conversationId'
@@ -95,6 +96,12 @@ const AuthenticatedAppEarnRoute = AuthenticatedAppEarnRouteImport.update({
   path: '/earn',
   getParentRoute: () => AuthenticatedAppRoute,
 } as any)
+const AuthenticatedAppFrostfallRoute =
+  AuthenticatedAppFrostfallRouteImport.update({
+    id: '/frostfall',
+    path: '/frostfall',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
 const AuthenticatedAppSettingsRoute =
   AuthenticatedAppSettingsRouteImport.update({
     id: '/settings',
@@ -143,6 +150,7 @@ export interface FileRoutesByFullPath {
   '/app/community': typeof AuthenticatedAppCommunityRoute
   '/app/discover': typeof AuthenticatedAppDiscoverRoute
   '/app/earn': typeof AuthenticatedAppEarnRoute
+  '/app/frostfall': typeof AuthenticatedAppFrostfallRoute
   '/app/settings': typeof AuthenticatedAppSettingsRoute
   '/app/shop': typeof AuthenticatedAppShopRoute
   '/app/': typeof AuthenticatedAppIndexRoute
@@ -162,6 +170,7 @@ export interface FileRoutesByTo {
   '/app/community': typeof AuthenticatedAppCommunityRoute
   '/app/discover': typeof AuthenticatedAppDiscoverRoute
   '/app/earn': typeof AuthenticatedAppEarnRoute
+  '/app/frostfall': typeof AuthenticatedAppFrostfallRoute
   '/app/settings': typeof AuthenticatedAppSettingsRoute
   '/app/shop': typeof AuthenticatedAppShopRoute
   '/app': typeof AuthenticatedAppIndexRoute
@@ -183,6 +192,7 @@ export interface FileRoutesById {
   '/_authenticated/app/community': typeof AuthenticatedAppCommunityRoute
   '/_authenticated/app/discover': typeof AuthenticatedAppDiscoverRoute
   '/_authenticated/app/earn': typeof AuthenticatedAppEarnRoute
+  '/_authenticated/app/frostfall': typeof AuthenticatedAppFrostfallRoute
   '/_authenticated/app/settings': typeof AuthenticatedAppSettingsRoute
   '/_authenticated/app/shop': typeof AuthenticatedAppShopRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
@@ -205,6 +215,7 @@ export interface FileRouteTypes {
     | '/app/community'
     | '/app/discover'
     | '/app/earn'
+    | '/app/frostfall'
     | '/app/settings'
     | '/app/shop'
     | '/app/'
@@ -224,6 +235,7 @@ export interface FileRouteTypes {
     | '/app/community'
     | '/app/discover'
     | '/app/earn'
+    | '/app/frostfall'
     | '/app/settings'
     | '/app/shop'
     | '/app'
@@ -244,6 +256,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/community'
     | '/_authenticated/app/discover'
     | '/_authenticated/app/earn'
+    | '/_authenticated/app/frostfall'
     | '/_authenticated/app/settings'
     | '/_authenticated/app/shop'
     | '/_authenticated/app/'
@@ -356,6 +369,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppEarnRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/frostfall': {
+      id: '/_authenticated/app/frostfall'
+      path: '/frostfall'
+      fullPath: '/app/frostfall'
+      preLoaderRoute: typeof AuthenticatedAppFrostfallRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/settings': {
       id: '/_authenticated/app/settings'
       path: '/settings'
@@ -424,6 +444,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppCommunityRoute: typeof AuthenticatedAppCommunityRoute
   AuthenticatedAppDiscoverRoute: typeof AuthenticatedAppDiscoverRoute
   AuthenticatedAppEarnRoute: typeof AuthenticatedAppEarnRoute
+  AuthenticatedAppFrostfallRoute: typeof AuthenticatedAppFrostfallRoute
   AuthenticatedAppSettingsRoute: typeof AuthenticatedAppSettingsRoute
   AuthenticatedAppShopRoute: typeof AuthenticatedAppShopRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
@@ -436,6 +457,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppCommunityRoute: AuthenticatedAppCommunityRoute,
   AuthenticatedAppDiscoverRoute: AuthenticatedAppDiscoverRoute,
   AuthenticatedAppEarnRoute: AuthenticatedAppEarnRoute,
+  AuthenticatedAppFrostfallRoute: AuthenticatedAppFrostfallRoute,
   AuthenticatedAppSettingsRoute: AuthenticatedAppSettingsRoute,
   AuthenticatedAppShopRoute: AuthenticatedAppShopRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,

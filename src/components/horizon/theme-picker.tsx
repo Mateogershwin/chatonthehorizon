@@ -61,6 +61,12 @@ async function saveToAccount(uid: string, choice: ThemeChoice) {
   return !error;
 }
 
+/** Puts a theme on and saves it. Returns false if it could only be saved on this device. */
+export async function chooseTheme(uid: string, choice: ThemeChoice) {
+  applyTheme(choice);
+  return saveToAccount(uid, choice);
+}
+
 export function ThemePicker({ uid }: { uid: string }) {
   const [current, setCurrent] = useState<ThemeChoice>(() => readTheme());
   const [custom, setCustom] = useState<ThemeColors>(
@@ -75,9 +81,8 @@ export function ThemePicker({ uid }: { uid: string }) {
   useEffect(() => () => applyTheme(saved.current), []);
 
   async function choose(choice: ThemeChoice) {
-    applyTheme(choice);
     setCurrent(choice);
-    const ok = await saveToAccount(uid, choice);
+    const ok = await chooseTheme(uid, choice);
     setSynced(ok);
     toast(ok ? "Theme saved" : "Theme saved on this device");
   }

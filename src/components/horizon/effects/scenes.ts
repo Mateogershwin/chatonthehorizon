@@ -2,6 +2,7 @@
 // clear for the words. Every scene opens with its pieces springing into place, then keeps gently moving.
 // Drawn shapes only: no emoji and no text characters.
 import { firstLeap } from "./aquatic";
+import { winterCabin } from "./frostfall";
 import {
   ball,
   banana,
@@ -2652,4 +2653,5 @@ export const SCENES: Record<string, Scene> = {
   mk_star: { seconds: 10, draw: superstar },
   mk_vortex: { seconds: 10, draw: vortex },
   aq_leap: { seconds: 8, draw: firstLeap },
+  ff_cabin: { seconds: 10, draw: winterCabin },
 };

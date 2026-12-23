@@ -1,10 +1,12 @@
 // Christmas season extras that need no database: gentle snow falling over the whole app
 // (with an on/off switch), a countdown to Christmas, a snow flurry when someone sends
 // "Merry Christmas", and a one-time greeting on Christmas Day. Settings live on this device.
+// The snow and its switch stay on until the Frostfall Festival ends on 31 January.
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Snowflake } from "lucide-react";
 import { toast } from "sonner";
 import { XMAS_ENDS, seeded } from "@/lib/cosmetics";
+import { FROST_ENDS, timeLeft } from "@/lib/horizon/frostfall";
 import { cn } from "@/lib/utils";
 
 const KEY = "hz-snow";
@@ -16,6 +18,11 @@ export function isChristmasSeason(now = new Date()) {
   return now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 6);
 }
 
+/** Snow falls from 1 December until the Frostfall Festival ends. */
+export function isSnowSeason(now = new Date()) {
+  return isChristmasSeason(now) || (now >= XMAS_ENDS && now < FROST_ENDS);
+}
+
 /** Whole days until 25 December (0 on Christmas Day, negative after it). */
 export function daysToChristmas(now = new Date()) {
   const year = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
@@ -25,6 +32,7 @@ export function daysToChristmas(now = new Date()) {
 }
 
 export function countdownLabel(now = new Date()) {
+  if (now >= XMAS_ENDS && now < FROST_ENDS) return `Frostfall Festival: ${timeLeft(FROST_ENDS, now.getTime())} left`;
   const d = daysToChristmas(now);
   if (d === 0) return "Merry Christmas! 🎄";
   if (d === 1) return "Christmas is tomorrow! 🎅";
@@ -104,13 +112,13 @@ function Flakes({ count, seed, burst }: { count: number; seed: number; burst?: b
   );
 }
 
-/** Snow over the whole app during the Christmas season. Clicks go straight through it. */
+/** Snow over the whole app during the snow season. Clicks go straight through it. */
 export function ChristmasSnow() {
   const on = useSnowOn();
   const [season, setSeason] = useState(false);
   const [bursts, setBursts] = useState<number[]>([]);
 
-  useEffect(() => setSeason(isChristmasSeason()), []);
+  useEffect(() => setSeason(isSnowSeason()), []);
 
   useEffect(() => {
     const onBurst = () => {
@@ -147,11 +155,11 @@ export function ChristmasSnow() {
   );
 }
 
-/** Snowflake switch for the user bar, with the Christmas countdown as its tooltip. Hidden out of season. */
+/** Snowflake switch for the user bar, with the Christmas or festival countdown as its tooltip. Hidden out of season. */
 export function SnowToggle() {
   const on = useSnowOn();
   const [season, setSeason] = useState(false);
-  useEffect(() => setSeason(isChristmasSeason()), []);
+  useEffect(() => setSeason(isSnowSeason()), []);
   if (!season) return null;
   const label = `${countdownLabel()} · Snow is ${on ? "on" : "off"}`;
   return (
