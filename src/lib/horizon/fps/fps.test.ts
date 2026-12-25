@@ -72,6 +72,9 @@ describe("maps", () => {
       }
       for (const b of boxes)
         if (b.kind === "platform" && b.h === 1.6) expect(ends(v3(b.x, 1.6, b.z))).toBeLessThan(1.2);
+      // someone up on a crate still gets chased, to the foot of it
+      for (const b of boxes)
+        if (b.y + b.h < 1.7) expect(ends(v3(b.x, b.y + b.h, b.z)), `${b.x},${b.z}`).toBeLessThan(4);
       for (const [x, z] of map.pads)
         expect(isFree(boxes, x, 0, z, 0.6, 1.8), `${x},${z}`).toBe(true);
     });

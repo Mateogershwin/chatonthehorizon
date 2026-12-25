@@ -1,10 +1,23 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { BOXES, BOX_IDS, CATALOG, RARITIES, RARITY, oddsFor } from "./catalog";
+import { describe, expect, it, vi } from "vitest";
+import {
+  BOXES,
+  BOX_IDS,
+  CATALOG,
+  MOST_BOXES,
+  RARITIES,
+  RARITY,
+  mostBoxes,
+  oddsFor,
+} from "./catalog";
 import { EMOTES, EMOTE_IDS, FREE_EMOTES, poseAt } from "./emotes";
+import { openBoxes } from "./rewards";
 import { Match, idle } from "./sim";
 import { LOOKS, LOOK_IDS, ownedSkins } from "./skins";
 import { DEFAULT_LOADOUT, MELEE_IDS, PRIMARIES, SECONDARIES } from "./weapons";
+
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
 
 const sql = readFileSync("docs/database/duskfire_shop.sql", "utf8");
 const weapons = [...PRIMARIES, ...SECONDARIES, ...MELEE_IDS];
@@ -43,6 +56,40 @@ describe("box odds", () => {
     const looks = CATALOG.filter((x) => x.look).map((x) => x.item);
     expect(oddsFor(BOXES.skin, looks)).toBeNull();
     expect(oddsFor(BOXES.box3, looks)).not.toBeNull();
+  });
+});
+
+describe("opening several boxes", () => {
+  it("stops at ten, at what you can pay for and at what's left", () => {
+    expect(mostBoxes(BOXES.box1, [], 5000)).toBe(MOST_BOXES);
+    expect(mostBoxes(BOXES.box1, [], 399)).toBe(3);
+    expect(mostBoxes(BOXES.box1, [], 0)).toBe(0);
+    const all = CATALOG.map((x) => x.item);
+    const rare = CATALOG.filter((x) => x.rarity === "rare").map((x) => x.item);
+    expect(
+      mostBoxes(
+        BOXES.box3,
+        all.filter((x) => x !== rare[0] && x !== rare[1]),
+        5000,
+      ),
+    ).toBe(2);
+    // a box with no commons in it can't be opened for the commons that are left
+    const commons = CATALOG.filter((x) => x.rarity === "common").map((x) => x.item);
+    expect(
+      mostBoxes(
+        BOXES.box3,
+        all.filter((x) => !commons.includes(x)),
+        5000,
+      ),
+    ).toBe(0);
+  });
+  it("keeps what was opened when one fails", async () => {
+    rpc.mockResolvedValueOnce({ data: { item: "wrap:koi" }, error: null });
+    rpc.mockResolvedValueOnce({ data: null, error: new Error("Not enough Glomes") });
+    const { items, error } = await openBoxes("box1", 3);
+    expect(items).toEqual(["wrap:koi"]);
+    expect(error).toEqual(new Error("Not enough Glomes"));
+    expect(rpc).toHaveBeenCalledTimes(2);
   });
 });
 

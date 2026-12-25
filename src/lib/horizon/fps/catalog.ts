@@ -136,6 +136,17 @@ export const BOXES: Record<BoxId, Box> = {
 };
 export const BOX_IDS = Object.keys(BOXES) as BoxId[];
 
+/** The most boxes you can open in one go. */
+export const MOST_BOXES = 10;
+
+/** How many of a box someone can open right now: what's left to find, and what they can pay for. */
+export function mostBoxes(box: Box, owned: readonly string[], glomes: number): number {
+  const left = CATALOG.filter(
+    (x) => box.odds[x.rarity] > 0 && box.kinds.includes(x.kind) && !owned.includes(x.item),
+  ).length;
+  return Math.min(MOST_BOXES, left, Math.floor(glomes / box.price));
+}
+
 /**
  * The real odds for someone: nothing comes twice, so a rarity they've finished drops out and the
  * others share its chance. Null when there's nothing left to find.

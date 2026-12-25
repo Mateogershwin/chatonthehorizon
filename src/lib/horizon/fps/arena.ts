@@ -209,6 +209,8 @@ interface Node {
 export class NavGrid {
   nodes: Node[] = [];
   private cells = new Map<number, number[]>();
+  /** Nodes you can walk to from a spawn. The rest, like the top of a crate, take a jump. */
+  private walkable = new Set<number>();
 
   constructor(boxes: Box[], map: MapDef) {
     const key = (cx: number, cz: number) => (cx + 64) * 256 + (cz + 64);
@@ -263,14 +265,16 @@ export class NavGrid {
           n.links.push(...at(cx + dx, cz + dz).filter(level));
       }
     }
+    this.walkable.add(this.nearest(spawnsOf(map)[0]!));
+    for (const i of this.walkable) for (const j of this.nodes[i]!.links) this.walkable.add(j);
   }
 
-  nearest(p: { x: number; y?: number; z: number }) {
+  nearest(p: { x: number; y?: number; z: number }, walkable = false) {
     let best = -1;
     let bd = Infinity;
     this.nodes.forEach((n, i) => {
       const dd = (n.x - p.x) ** 2 + (n.z - p.z) ** 2 + ((n.y - (p.y ?? 0)) * 2) ** 2;
-      if (dd < bd && n.links.length > 0) {
+      if (dd < bd && n.links.length > 0 && (!walkable || this.walkable.has(i))) {
         bd = dd;
         best = i;
       }
@@ -278,10 +282,13 @@ export class NavGrid {
     return best;
   }
 
-  /** Walking route between two points, avoiding circles such as fire. */
+  /**
+   * Walking route between two points, avoiding circles such as fire. If `to` can only be reached by
+   * jumping, it ends at the closest place you can walk to.
+   */
   path(from: V3, to: V3, avoid: { x: number; z: number; r: number }[] = []): V3[] {
     const start = this.nearest(from);
-    const goal = this.nearest(to);
+    const goal = this.nearest(to, true);
     if (start < 0 || goal < 0) return [];
     const g = new Float32Array(this.nodes.length).fill(Infinity);
     const came = new Int32Array(this.nodes.length).fill(-1);

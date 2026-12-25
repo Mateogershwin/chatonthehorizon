@@ -225,7 +225,7 @@ function Lobby({
 }) {
   const { uid } = useHorizon();
   const [tab, setTab] = useState<"play" | "shop" | "locker">("play");
-  const wear = (item: Item) => {
+  const wear = (item: Item, stay = false) => {
     if (item.effect) update({ effect: item.effect });
     if (item.emote) update({ victory: item.emote });
     const look = item.look;
@@ -245,7 +245,7 @@ function Lobby({
         };
       });
     }
-    setTab("locker");
+    if (!stay) setTab("locker");
   };
   return (
     <div className="h-full overflow-y-auto bg-[radial-gradient(120%_70%_at_50%_0%,#ff8a3c55,#7a2f6a55_45%,transparent_75%)]">
