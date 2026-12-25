@@ -1,7 +1,7 @@
 /** Smoke, sparks, tracers, bullet holes and flying bits, each drawn in a single go. */
 import * as THREE from "three";
 import type { V3 } from "./arena";
-import { SUN, holeTex } from "./textures";
+import { holeTex } from "./textures";
 
 interface Puff {
   p: THREE.Vector3;
@@ -100,6 +100,8 @@ export class Sprites {
     this.mesh.renderOrder = glow ? 11 : 10;
   }
   private inter: THREE.InstancedInterleavedBuffer;
+  /** Which way the sun is, for lighting smoke. */
+  sun = new THREE.Vector3(0, 1, 0);
 
   add(s: PuffSpec) {
     if (this.live.length >= this.max) this.live.shift();
@@ -150,7 +152,7 @@ export class Sprites {
     this.inter.needsUpdate = true;
     this.colour.needsUpdate = true;
     (this.mat.uniforms["sunView"]!.value as THREE.Vector3)
-      .copy(SUN)
+      .copy(this.sun)
       .transformDirection(camera.matrixWorldInverse);
   }
   clear() {

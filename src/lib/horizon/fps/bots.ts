@@ -16,6 +16,7 @@ import {
 import {
   EQUIP_IDS,
   GUNS,
+  PLACED,
   MELEE_IDS,
   PRIMARIES,
   SECONDARIES,
@@ -55,6 +56,14 @@ const REACH: Record<GunId, number> = {
   pistol: 12,
   revolver: 14,
   machinepistol: 5,
+  burst: 18,
+  minigun: 11,
+  bow: 18,
+  rocket: 14,
+  flamer: 4,
+  energy: 11,
+  shorty: 3.5,
+  flare: 11,
 };
 
 export interface Brain {
@@ -105,12 +114,13 @@ export function newBrain(m: Match, i: number): Brain {
     stuck: 0,
     lastPos: v3(),
     pickLoadout: () => {
-      const first = pick(EQUIP_IDS);
+      const kit = EQUIP_IDS.filter((e) => e !== "jumppad");
+      const first = pick(kit);
       return {
         primary: r() < 0.6 ? brain.favourite : pick(PRIMARIES),
         secondary: pick(SECONDARIES),
         melee: pick(MELEE_IDS),
-        equips: [first, pick(EQUIP_IDS.filter((e) => e !== first))],
+        equips: [first, pick(kit.filter((e) => e !== first))],
       };
     },
     hear: (match, me, who) => {
@@ -215,6 +225,14 @@ export function botCommand(m: Match, f: Fighter, b: Brain, dt: number): Command 
     b.onTarget += dt;
     const from = eyeOf(f);
     const to = b.aimHead ? eyeOf(target) : chestOf(target);
+    const fly = gun?.launch;
+    if (fly) {
+      // aim ahead of them, and above for things that drop
+      const t = dist(from, to) / fly.speed;
+      to.x += target.vel.x * t;
+      to.z += target.vel.z * t;
+      to.y += 0.5 * fly.gravity * t * t - (fly.blast ? 0.6 : 0);
+    }
     const d = dist(from, to);
     // aim wanders around the target, and tightens the longer they look
     b.wanderA += dt * 2.3;
@@ -259,12 +277,17 @@ export function botCommand(m: Match, f: Fighter, b: Brain, dt: number): Command 
 
     const off = Math.abs(wrap(Math.atan2(-(to.x - from.x), -(to.z - from.z)) - aimYaw(f))) * d;
     cmd.ads = !!gun && d > 6;
+    const dome = f.loadout.equips.indexOf("bubble") as 0 | 1 | -1;
+    if (dome >= 0 && f.hp < 60 && f.equips[dome as 0 | 1] > 0 && r() < dt * 2)
+      cmd.equip = dome as 0 | 1;
     const ready = b.react <= 0 && off < (gun?.id === "sniper" ? 0.4 : 0.9);
     if (gun && ready && b.rest <= 0 && (gun.id !== "sniper" || f.ads > 0.95)) {
-      if (gun.auto) {
+      if (gun.draw) cmd.fire = f.charge < 0.9;
+      else if (gun.flame && d > gun.far - 1) cmd.fire = false;
+      else if (gun.auto) {
         cmd.fire = true;
         b.burst += dt;
-        const long = gun.id === "lmg" ? 1.8 : d < 9 ? 1.2 : 0.45;
+        const long = gun.id === "lmg" || gun.spin ? 2.4 : d < 9 ? 1.2 : 0.45;
         if (b.burst > long) {
           b.burst = 0;
           b.rest = d < 9 ? 0.12 : 0.3 + r() * 0.25;
@@ -273,7 +296,8 @@ export function botCommand(m: Match, f: Fighter, b: Brain, dt: number): Command 
         cmd.fire = true;
         b.rest = 0.05 + r() * 0.16 + (gun.id === "revolver" ? 0.2 : 0);
       }
-    } else if (!gun && d < 2.8) cmd.fire = true;
+    } else if (gun?.draw && f.charge > 0) cmd.fire = true;
+    else if (!gun && d < 2.8) cmd.fire = true;
   } else {
     // nobody in sight: go and look
     const fresh = b.known && m.time - b.known.time < 7;
@@ -299,6 +323,8 @@ export function botCommand(m: Match, f: Fighter, b: Brain, dt: number): Command 
       if (dist(k, f.pos) < 12) wantYaw = Math.atan2(-(k.x - f.pos.x), -(k.z - f.pos.z));
       if (b.nade <= 0) tryThrow(m, f, b, cmd, k);
     }
+    const med = f.loadout.equips.indexOf("medkit") as 0 | 1 | -1;
+    if (med >= 0 && f.hp < 50 && f.equips[med as 0 | 1] > 0) cmd.equip = med as 0 | 1;
     // top up between fights
     const mag = gun?.mag ?? 0;
     if (f.slot === 2) cmd.slot = 0;
@@ -350,7 +376,8 @@ const zones = (z: { pos: V3; radius: number }[]) =>
 
 function tryThrow(m: Match, f: Fighter, b: Brain, cmd: Command, at: V3) {
   const d = Math.hypot(at.x - f.pos.x, at.z - f.pos.z);
-  const slot = f.equips[0] > 0 ? 0 : f.equips[1] > 0 ? 1 : null;
+  const can = (i: 0 | 1) => f.equips[i] > 0 && !PLACED.includes(f.loadout.equips[i]);
+  const slot = can(0) ? 0 : can(1) ? 1 : null;
   if (slot === null || d < 7 || d > 19) return;
   const yaw = Math.atan2(-(at.x - f.pos.x), -(at.z - f.pos.z));
   if (Math.abs(wrap(yaw - f.yaw)) > 0.12) return;

@@ -1,7 +1,7 @@
-/** Surfaces painted on small canvases, and the sunset sky, all drawn once at the start. */
+/** Surfaces painted on small canvases, and the skies, all drawn once at the start. */
 import * as THREE from "three";
 import type { Box } from "./arena";
-import { HALF_X, HALF_Z } from "./arena";
+import type { MapDef, Theme } from "./maps";
 
 function rng(seed: number) {
   let s = seed;
@@ -52,7 +52,7 @@ function grime(c: CanvasRenderingContext2D, r: () => number, s: number, blots: n
 }
 
 /** Concrete slabs, 4 m a tile. */
-export const groundTex = () =>
+const slabTex = () =>
   paint(1024, 1024, (c, r) => {
     c.fillStyle = "#8d8580";
     c.fillRect(0, 0, 1024, 1024);
@@ -86,8 +86,99 @@ export const groundTex = () =>
     }
   });
 
+/** Dark roofing felt with seams, gravel and puddles. */
+const feltTex = () =>
+  paint(1024, 1024, (c, r) => {
+    c.fillStyle = "#4b4d58";
+    c.fillRect(0, 0, 1024, 1024);
+    grime(c, r, 1024, 60, 0.13);
+    for (let i = 0; i < 16000; i++) {
+      const v = 60 + r() * 110;
+      c.fillStyle = `rgba(${v},${v},${v + 14},0.5)`;
+      c.fillRect(r() * 1024, r() * 1024, 2, 2);
+    }
+    for (const x of [0, 512]) {
+      c.fillStyle = "rgba(20,20,30,0.6)";
+      c.fillRect(x, 0, 6, 1024);
+      c.fillStyle = "rgba(160,165,185,0.16)";
+      c.fillRect(x + 6, 0, 26, 1024);
+    }
+    c.fillStyle = "rgba(20,20,30,0.5)";
+    c.fillRect(0, 300, 512, 5);
+    c.fillRect(512, 780, 512, 5);
+  });
+
+/** Wind-packed snow with soft ripples and footprints. */
+const snowTex = () =>
+  paint(1024, 1024, (c, r) => {
+    c.fillStyle = "#dfe8f2";
+    c.fillRect(0, 0, 1024, 1024);
+    const soft = (n: number, color: string, a: number, wide: number) => {
+      for (let i = 0; i < n; i++) {
+        const x = r() * 1024;
+        const y = r() * 1024;
+        const rad = 30 + r() * 90;
+        for (const ox of [-1024, 0, 1024])
+          for (const oy of [-1024, 0, 1024]) {
+            if (Math.abs(x + ox - 512) > 512 + rad * wide || Math.abs(y + oy - 512) > 512 + rad)
+              continue;
+            c.save();
+            c.translate(x + ox, y + oy);
+            c.scale(wide, 0.45);
+            const g = c.createRadialGradient(0, 0, 0, 0, 0, rad);
+            g.addColorStop(0, `rgba(${color},${a})`);
+            g.addColorStop(1, `rgba(${color},0)`);
+            c.fillStyle = g;
+            c.fillRect(-rad, -rad, rad * 2, rad * 2);
+            c.restore();
+          }
+      }
+    };
+    soft(90, "138,164,200", 0.24, 2.4);
+    soft(90, "255,255,255", 0.6, 2.4);
+    for (let i = 0; i < 5000; i++) {
+      c.fillStyle = r() < 0.4 ? "rgba(120,150,190,0.18)" : "rgba(255,255,255,0.8)";
+      c.fillRect(r() * 1024, r() * 1024, 1.5, 1.5);
+    }
+  });
+
+/** Desert sand: ripples and pebbles. */
+const sandTex = () =>
+  paint(1024, 1024, (c, r) => {
+    c.fillStyle = "#cda672";
+    c.fillRect(0, 0, 1024, 1024);
+    grime(c, r, 1024, 40, 0.07);
+    c.lineCap = "round";
+    for (let i = 0; i < 64; i++) {
+      const y = i * 16;
+      c.strokeStyle = i % 2 ? "rgba(120,78,40,0.24)" : "rgba(255,232,186,0.3)";
+      c.lineWidth = 5;
+      c.beginPath();
+      for (let x = 0; x <= 1024; x += 16) {
+        const a = (x / 1024) * Math.PI * 2;
+        c.lineTo(x, y + Math.sin(a * 2 + i * 0.12) * 9 + Math.sin(a * 5 + i * 0.4) * 3);
+      }
+      c.stroke();
+    }
+    for (let i = 0; i < 420; i++) {
+      const x = r() * 1024;
+      const y = r() * 1024;
+      const s = 1.5 + r() * 4;
+      c.fillStyle = "rgba(70,42,20,0.45)";
+      c.beginPath();
+      c.ellipse(x + 1.5, y + 2, s, s * 0.7, 0, 0, 7);
+      c.fill();
+      c.fillStyle = r() < 0.5 ? "#a98154" : "#e3c394";
+      c.beginPath();
+      c.ellipse(x, y, s, s * 0.7, 0, 0, 7);
+      c.fill();
+    }
+  });
+export const groundTex = (kind: Theme["ground"]) =>
+  ({ concrete: slabTex, roof: feltTex, snow: snowTex, sand: sandTex })[kind]();
+
 /** Poured concrete panels with bolt holes and drips, 3 m a tile. */
-export const wallTex = () =>
+const concreteTex = () =>
   paint(512, 512, (c, r) => {
     c.fillStyle = "#b8aca2";
     c.fillRect(0, 0, 512, 512);
@@ -114,6 +205,191 @@ export const wallTex = () =>
         c.arc(x, y, 8, 0, 7);
         c.fill();
       }
+  });
+
+/** Metal cladding with rivets. */
+const panelTex = () =>
+  paint(512, 512, (c, r) => {
+    for (let y = 0; y < 2; y++)
+      for (let x = 0; x < 2; x++) {
+        const v = 176 + r() * 26;
+        const g = c.createLinearGradient(0, y * 256, 0, y * 256 + 256);
+        g.addColorStop(0, `rgb(${v + 14},${v + 16},${v + 22})`);
+        g.addColorStop(1, `rgb(${v - 22},${v - 20},${v - 12})`);
+        c.fillStyle = g;
+        c.fillRect(x * 256, y * 256, 256, 256);
+      }
+    grime(c, r, 512, 22, 0.11);
+    for (let y = 0; y < 2; y++)
+      for (let x = 0; x < 2; x++) {
+        c.strokeStyle = "rgba(20,20,32,0.8)";
+        c.lineWidth = 6;
+        c.strokeRect(x * 256, y * 256, 256, 256);
+        c.strokeStyle = "rgba(255,255,255,0.4)";
+        c.lineWidth = 2;
+        c.strokeRect(x * 256 + 5, y * 256 + 5, 246, 246);
+        for (let i = 0; i < 6; i++)
+          for (const e of [18, 238]) {
+            c.fillStyle = "rgba(30,30,44,0.65)";
+            c.beginPath();
+            c.arc(x * 256 + 24 + i * 41.6, y * 256 + e, 4.4, 0, 7);
+            c.fill();
+          }
+      }
+  });
+
+/** Overlapping timber boards. */
+const timberTex = () =>
+  paint(512, 512, (c, r) => {
+    for (let i = 0; i < 8; i++) {
+      const y = i * 64;
+      const v = 0.82 + r() * 0.3;
+      c.fillStyle = `rgb(${205 * v},${186 * v},${168 * v})`;
+      c.fillRect(0, y, 512, 64);
+      for (let k = 0; k < 26; k++) {
+        c.fillStyle = `rgba(66,40,26,${0.05 + r() * 0.17})`;
+        c.fillRect(0, y + r() * 62, 512, 0.8 + r() * 2.2);
+      }
+      const knot = r() * 480;
+      c.strokeStyle = "rgba(60,34,20,0.5)";
+      for (let k = 1; k < 4; k++) {
+        c.beginPath();
+        c.ellipse(knot, y + 32, k * 6, k * 3.2, 0, 0, 7);
+        c.stroke();
+      }
+      const g = c.createLinearGradient(0, y, 0, y + 64);
+      g.addColorStop(0, "rgba(20,10,8,0.7)");
+      g.addColorStop(0.1, "rgba(20,10,8,0)");
+      g.addColorStop(0.9, "rgba(255,240,220,0.14)");
+      g.addColorStop(1, "rgba(20,10,8,0.45)");
+      c.fillStyle = g;
+      c.fillRect(0, y, 512, 64);
+      const join = ((i * 197) % 512) + 2;
+      c.fillStyle = "rgba(20,10,8,0.75)";
+      c.fillRect(join, y, 3, 64);
+      for (const o of [-12, 15])
+        for (const h of [18, 46]) {
+          c.beginPath();
+          c.arc(join + o, y + h, 2.6, 0, 7);
+          c.fill();
+        }
+    }
+  });
+
+/** Cut stone blocks with worn edges, a carved band and the odd crack. */
+const stoneTex = () =>
+  paint(1024, 1024, (c, r) => {
+    c.fillStyle = "#6d563a";
+    c.fillRect(0, 0, 1024, 1024);
+    const rows = 6;
+    const h = 1024 / rows;
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < 4; x++) {
+        const px = x * 256 + (y % 2) * 128;
+        const v = 0.86 + r() * 0.26;
+        for (const o of [0, -1024]) {
+          c.fillStyle = `rgb(${214 * v},${190 * v},${150 * v})`;
+          c.beginPath();
+          c.roundRect(px + o + 5, y * h + 5, 246, h - 10, 14);
+          c.fill();
+          c.strokeStyle = "rgba(255,244,214,0.5)";
+          c.lineWidth = 4;
+          c.beginPath();
+          c.moveTo(px + o + 16, y * h + 9);
+          c.lineTo(px + o + 238, y * h + 9);
+          c.stroke();
+          c.strokeStyle = "rgba(70,44,20,0.45)";
+          c.beginPath();
+          c.moveTo(px + o + 16, y * h + h - 8);
+          c.lineTo(px + o + 240, y * h + h - 8);
+          c.stroke();
+          if (y === 2) {
+            // little suns carved along one course
+            c.strokeStyle = "rgba(92,58,26,0.75)";
+            c.lineWidth = 6;
+            const [sx, sy] = [px + o + 128, y * h + h * 0.62];
+            c.beginPath();
+            c.arc(sx, sy, 30, Math.PI, 0);
+            c.closePath();
+            c.stroke();
+            for (let k = 0; k < 7; k++) {
+              const a = Math.PI + (k / 6) * Math.PI;
+              c.beginPath();
+              c.moveTo(sx + Math.cos(a) * 40, sy + Math.sin(a) * 40);
+              c.lineTo(sx + Math.cos(a) * 58, sy + Math.sin(a) * 58);
+              c.stroke();
+            }
+          }
+        }
+      }
+    grime(c, r, 1024, 60, 0.09);
+    c.strokeStyle = "rgba(60,36,16,0.6)";
+    c.lineWidth = 2.4;
+    for (let i = 0; i < 8; i++) {
+      let x = 80 + r() * 860;
+      let y = 80 + r() * 860;
+      let a = r() * 6.3;
+      c.beginPath();
+      c.moveTo(x, y);
+      for (let k = 0; k < 9; k++) {
+        a += (r() - 0.5) * 1.5;
+        x += Math.cos(a) * 14;
+        y += Math.sin(a) * 14;
+        c.lineTo(x, y);
+      }
+      c.stroke();
+    }
+  });
+export const wallTex = (kind: Theme["wall"]) =>
+  ({ concrete: concreteTex, panel: panelTex, timber: timberTex, sandstone: stoneTex })[kind]();
+
+/** Rough rock, light so a tint shows. */
+export const rockTex = () =>
+  paint(512, 512, (c, r) => {
+    c.fillStyle = "#b9b4ae";
+    c.fillRect(0, 0, 512, 512);
+    grime(c, r, 512, 70, 0.2);
+    for (let i = 0; i < 60; i++) {
+      c.strokeStyle = `rgba(${r() < 0.6 ? "30,24,24" : "255,250,240"},${0.15 + r() * 0.35})`;
+      c.lineWidth = 1 + r() * 3;
+      let x = r() * 512;
+      let y = r() * 512;
+      let a = r() * 6.3;
+      c.beginPath();
+      c.moveTo(x, y);
+      for (let k = 0; k < 7; k++) {
+        a += (r() - 0.5) * 1.4;
+        x += Math.cos(a) * 16;
+        y += Math.sin(a) * 16;
+        c.lineTo(x, y);
+      }
+      c.stroke();
+    }
+  });
+
+/** The painted landing circle on the rooftop helipad. */
+export const helipadTex = () =>
+  paint(1024, 1024, (c, r) => {
+    c.clearRect(0, 0, 1024, 1024);
+    c.strokeStyle = c.fillStyle = "rgba(240,244,255,0.9)";
+    c.lineWidth = 34;
+    c.beginPath();
+    c.arc(512, 512, 420, 0, 7);
+    c.stroke();
+    c.lineWidth = 70;
+    c.beginPath();
+    c.moveTo(360, 300);
+    c.lineTo(360, 724);
+    c.moveTo(664, 300);
+    c.lineTo(664, 724);
+    c.moveTo(360, 512);
+    c.lineTo(664, 512);
+    c.stroke();
+    c.globalCompositeOperation = "destination-out";
+    for (let i = 0; i < 4200; i++) {
+      c.fillStyle = `rgba(0,0,0,${r()})`;
+      c.fillRect(r() * 1024, r() * 1024, r() * 16, r() * 5);
+    }
   });
 
 /** Ribbed container steel, white so the paint colour shows. */
@@ -235,10 +511,14 @@ export const barrierTex = () =>
   });
 
 /** Paint, tyre marks and soft shadows where things touch the ground, for the whole arena. */
-export function floorDecals(boxes: Box[]) {
+export function floorDecals(boxes: Box[], map: MapDef) {
   const W = 2048;
-  const H = 1536;
-  const s = W / (HALF_X * 2);
+  const s = W / (map.halfX * 2);
+  const H = Math.round(map.halfZ * 2 * s);
+  const { ground, neon } = map.theme;
+  const paved = ground === "concrete" || ground === "roof";
+  const ink = ground === "snow" ? "40,58,92" : ground === "sand" ? "70,38,16" : "18,8,24";
+  const css = (n: number) => `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},0.7)`;
   const t = paint(W, H, (c, r) => {
     c.translate(W / 2, H / 2);
     c.scale(s, s);
@@ -248,18 +528,20 @@ export function floorDecals(boxes: Box[]) {
       c.strokeStyle = c.fillStyle = color;
       draw();
     };
-    worn("rgba(255,196,92,0.62)", () => {
-      c.setLineDash([2.2, 0.5]);
-      c.strokeRect(-23, -18.6, 46, 37.2);
-      c.setLineDash([]);
-      c.beginPath();
-      c.arc(0, 0, 3.4, 0, 7);
-      c.stroke();
-    });
+    if (paved)
+      worn(ground === "roof" ? "rgba(150,200,255,0.4)" : "rgba(255,196,92,0.62)", () => {
+        c.setLineDash([2.2, 0.5]);
+        const [x, z] = [map.halfX - 9, map.halfZ - 5.4];
+        c.strokeRect(-x, -z, x * 2, z * 2);
+        c.setLineDash([]);
+        c.beginPath();
+        c.arc(0, 0, 3.4, 0, 7);
+        c.stroke();
+      });
     // big sun emblem at each base
     for (const [x, col] of [
-      [-27, "rgba(255,138,60,0.75)"],
-      [27, "rgba(150,110,255,0.75)"],
+      [5 - map.halfX, css(neon[0])],
+      [map.halfX - 5, css(neon[1])],
     ] as const)
       worn(col, () => {
         c.beginPath();
@@ -276,9 +558,9 @@ export function floorDecals(boxes: Box[]) {
           c.restore();
         }
       });
-    // tyre marks
-    c.strokeStyle = "rgba(20,14,20,0.14)";
-    c.lineWidth = 0.28;
+    // tyre marks, or tracks in the snow and sand
+    c.strokeStyle = `rgba(${ink},${paved ? 0.14 : 0.1})`;
+    c.lineWidth = paved ? 0.28 : 0.42;
     for (let i = 0; i < 9; i++) {
       const x = (r() - 0.5) * 50;
       const z = (r() - 0.5) * 38;
@@ -293,12 +575,12 @@ export function floorDecals(boxes: Box[]) {
     c.globalCompositeOperation = "destination-out";
     for (let i = 0; i < 2600; i++) {
       c.fillStyle = `rgba(0,0,0,${r()})`;
-      c.fillRect((r() - 0.5) * 64, (r() - 0.5) * 48, r() * 0.3, r() * 0.12);
+      c.fillRect((r() - 0.5) * map.halfX * 2, (r() - 0.5) * map.halfZ * 2, r() * 0.3, r() * 0.12);
     }
     c.globalCompositeOperation = "source-over";
     // contact shadows
-    c.shadowColor = "rgba(18,8,24,0.85)";
-    c.fillStyle = "rgba(18,8,24,0.35)";
+    c.shadowColor = `rgba(${ink},0.85)`;
+    c.fillStyle = `rgba(${ink},0.35)`;
     for (const b of boxes) {
       if (b.y > 0.1) continue;
       c.shadowBlur = Math.min(1.1, 0.35 + b.h * 0.25) * s;
@@ -306,7 +588,7 @@ export function floorDecals(boxes: Box[]) {
     }
     // rooms are darker inside
     c.shadowBlur = 0.8 * s;
-    c.fillStyle = "rgba(18,8,24,0.28)";
+    c.fillStyle = `rgba(${ink},0.28)`;
     for (const b of boxes)
       if (b.kind === "roof") c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
   });
@@ -412,11 +694,14 @@ export const holeTex = () =>
     }
   });
 
-/** Towards the low sun. */
-export const SUN = new THREE.Vector3(-0.62, 0.42, -0.66).normalize();
+const BEYOND: Theme["beyond"][] = ["city", "towers", "peaks", "mesas"];
 
-/** Renders the sunset (clouds, mountains, far city) into one wide picture. */
-export function bakeSky(renderer: THREE.WebGLRenderer, height: number) {
+/** Renders the sky (sun or moon, clouds and whatever is on the horizon) into one wide picture. */
+export function bakeSky(renderer: THREE.WebGLRenderer, height: number, theme: Theme) {
+  const v = (c: readonly number[]) => ({
+    value: new THREE.Vector3(...(c as [number, number, number])),
+  });
+  const { sky } = theme;
   const target = new THREE.WebGLRenderTarget(height * 2, height, {
     type: THREE.HalfFloatType,
     depthBuffer: false,
@@ -425,11 +710,21 @@ export function bakeSky(renderer: THREE.WebGLRenderer, height: number) {
   target.texture.mapping = THREE.EquirectangularReflectionMapping;
   target.texture.wrapS = THREE.RepeatWrapping;
   const m = new THREE.ShaderMaterial({
-    uniforms: { sun: { value: SUN } },
+    uniforms: {
+      sun: { value: new THREE.Vector3(...theme.sun).normalize() },
+      lowC: v(sky.low),
+      midC: v(sky.mid),
+      topC: v(sky.top),
+      glowC: v(sky.glow),
+      cloudC: v(sky.cloud),
+      shadeC: v(sky.shade),
+      stars: { value: sky.stars },
+      beyond: { value: BEYOND.indexOf(theme.beyond) },
+    },
     vertexShader:
       "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }",
     fragmentShader: /* glsl */ `
-      varying vec2 vUv; uniform vec3 sun;
+      varying vec2 vUv; uniform vec3 sun, lowC, midC, topC, glowC, cloudC, shadeC; uniform float stars; uniform int beyond;
       float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
@@ -439,42 +734,62 @@ export function bakeSky(renderer: THREE.WebGLRenderer, height: number) {
         vec3 d = vec3(cos(el)*cos(az), sin(el), cos(el)*sin(az));
         float h = max(d.y, 0.);
         float s = max(dot(d, sun), 0.);
-        vec3 low = mix(vec3(.62,.26,.34), vec3(1.25,.52,.2), pow(s, 2.));
-        vec3 mid = mix(vec3(.3,.17,.42), vec3(.85,.34,.33), pow(s, 2.));
-        vec3 top = vec3(.07,.075,.24);
+        vec3 low = mix(lowC, glowC, pow(s, 2.));
+        vec3 mid = mix(midC, mix(midC, glowC, .6), pow(s, 2.));
         vec3 c = mix(low, mid, smoothstep(0., .24, h));
-        c = mix(c, top, smoothstep(.16, .85, h));
-        c += vec3(1.1,.5,.16)*pow(s, 10.)*.55 + vec3(1.4,.8,.35)*pow(s, 90.)*.9;
-        c += vec3(16.,9.5,4.5)*smoothstep(.9988,.9993,s);
+        c = mix(c, topC, smoothstep(.16, .85, h));
+        c += glowC*pow(s, 10.)*.42 + glowC*pow(s, 90.);
         float st = hash(floor(vUv*vec2(1400.,700.)));
-        c += step(.9985, st)*smoothstep(.35,.9,h)*.7;
+        c += step(.9985, st)*smoothstep(.2,.8,h)*stars;
+        if (beyond == 1) { // a full moon with grey seas
+          float moon = smoothstep(.9982,.9985,s);
+          c = mix(c, vec3(3.2,3.4,3.9)*(.72+.4*fbm(d.xy*60.)), moon);
+        } else c += glowC*13.*smoothstep(.9988,.9993,s);
         // clouds, lit from the sun's side
         if (d.y > .015) {
           vec2 p = d.xz/(d.y+.16)*1.25;
           float n = fbm(p + fbm(p*1.7)*.7);
           float n2 = fbm(p + sun.xz*.22 + fbm(p*1.7)*.7);
-          float cover = smoothstep(.47,.72,n)*smoothstep(.015,.14,d.y);
+          float cover = smoothstep(beyond == 3 ? .56 : .47,.72,n)*smoothstep(.015,.14,d.y);
           float lit = clamp((n-n2)*3.2+.5, 0., 1.);
-          vec3 cl = mix(vec3(.3,.15,.33), vec3(1.35,.62,.38), lit);
-          cl += vec3(.9,.45,.15)*pow(s,6.)*lit;
+          vec3 cl = mix(shadeC, cloudC, lit);
+          cl += glowC*.7*pow(s,6.)*lit;
           c = mix(c, cl, cover*.88);
         }
-        // two rows of mountains, then a far city
         float w = az/6.2831853;
+        vec3 haze = mix(lowC*.78, glowC*.82, pow(s,3.));
         float r1 = .055+.1*(.5+.5*sin(az*3.+1.))*noise(vec2(az*4.,2.))+.03*noise(vec2(az*22.,3.));
         float r2 = .03+.06*noise(vec2(az*7.,8.))+.018*noise(vec2(az*40.,5.));
-        vec3 haze = mix(vec3(.45,.22,.36), vec3(1.,.45,.24), pow(s,3.));
-        if (el < r1) c = mix(vec3(.2,.11,.27), haze, .55);
-        if (el < r2) c = mix(vec3(.13,.075,.2), haze, .28);
-        float bx = floor(w*420.);
-        float tall = pow(hash(vec2(bx,1.)), 3.)*.1*smoothstep(.35,.75,noise(vec2(w*14.,4.)))+.012;
-        if (el < tall) {
-          c = mix(vec3(.06,.04,.12), haze, .16);
-          vec2 g = vec2(w*2520., el*420.);
-          float win = step(.62, hash(floor(g)))*step(.3,fract(g.x))*step(.35,fract(g.y));
-          c += win*vec3(1.5,.85,.35)*step(.004, el)*.9;
+        if (beyond == 3) { // flat-topped mesas
+          float m1 = .02+.13*smoothstep(.52,.58,noise(vec2(az*2.6,2.)))+.05*smoothstep(.4,.45,noise(vec2(az*5.,7.)));
+          float band = .84+.16*sin(el*260.);
+          if (el < m1+.006*noise(vec2(az*60.,1.))) c = mix(vec3(.6,.29,.16)*band, haze, .42);
+          if (el < r2*.5) c = mix(vec3(.72,.46,.26), haze, .3);
+        } else if (beyond == 2) { // snowy peaks
+          float p1 = .07+.26*abs(fract(az*1.35+.2)-.5)*(.6+.8*noise(vec2(az*2.,4.)))+.05*noise(vec2(az*18.,3.));
+          float rock = fbm(vec2(az*24., el*46.));
+          float snow = smoothstep(.42,.56, rock + (el/p1-.45)*.7);
+          vec3 lit = mix(vec3(.55,.68,.92), vec3(1.05,1.04,1.02), smoothstep(-.2,.5,sin(az*8.5+rock*6.)));
+          if (el < p1) c = mix(mix(vec3(.2,.25,.36), lit, snow), haze, .34);
+          float trees = .016+.022*noise(vec2(az*9.,6.))+.012*abs(fract(az*70.)-.5);
+          if (el < trees) c = mix(vec3(.08,.16,.18), haze, .24);
+        } else {
+          // two rows of hills, then a far city
+          if (el < r1) c = mix(mix(topC,lowC,.24)*.6, haze, beyond == 1 ? .3 : .55);
+          if (el < r2) c = mix(topC*.7, haze, beyond == 1 ? .16 : .28);
+          float bx = floor(w*420.);
+          float grow = beyond == 1 ? 2.6 : 1.;
+          float tall = pow(hash(vec2(bx,1.)), 3.)*.1*grow*smoothstep(.35,.75,noise(vec2(w*14.,4.)))+.012*grow;
+          if (el < tall) {
+            c = mix(vec3(.06,.04,.12), haze, .16);
+            vec2 g = vec2(w*2520., el*420.);
+            float win = step(beyond == 1 ? .5 : .62, hash(floor(g)))*step(.3,fract(g.x))*step(.35,fract(g.y));
+            vec3 tint = beyond == 1 ? mix(vec3(.3,1.1,1.5), vec3(1.4,.4,1.1), step(.55,hash(vec2(bx,9.)))) : vec3(1.5,.85,.35);
+            c += win*tint*step(.004, el)*.9;
+          }
         }
-        if (d.y < 0.) c = mix(vec3(.2,.13,.17), haze*.4, exp(d.y*12.));
+        vec3 land = beyond == 2 ? vec3(.7,.76,.86) : beyond == 3 ? vec3(.62,.45,.28) : vec3(.2,.13,.17);
+        if (d.y < 0.) c = mix(land, haze*.6, exp(d.y*12.));
         gl_FragColor = vec4(c, 1.);
       }`,
     depthTest: false,
