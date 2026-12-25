@@ -1,7 +1,7 @@
 /** Duskfire's shop and locker: skins, wraps, elimination effects, emotes and boxes. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Clock, X } from "lucide-react";
+import { Check, Clock, Minus, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { GlomeIcon } from "@/components/horizon/cosmetics";
@@ -16,13 +16,14 @@ import {
   RARITIES,
   RARITY,
   itemInfo,
+  mostBoxes,
   oddsFor,
   type BoxId,
   type EffectId,
   type Item,
 } from "@/lib/horizon/fps/catalog";
 import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
-import { buyItem, isMissingDuskfire, openBox, todaysShop } from "@/lib/horizon/fps/rewards";
+import { buyItem, isMissingDuskfire, openBoxes, todaysShop } from "@/lib/horizon/fps/rewards";
 import { LOOKS } from "@/lib/horizon/fps/skins";
 import type { Studio, Subject } from "@/lib/horizon/fps/thumbs";
 import { GUNS, MELEES, isMelee, type WeaponId } from "@/lib/horizon/fps/weapons";
@@ -95,7 +96,7 @@ export function ShopTab({
   owned: readonly string[];
   studio: Studio | null;
   primary: WeaponId;
-  onWear: (item: Item) => void;
+  onWear: (item: Item, stay?: boolean) => void;
 }) {
   const box = "rounded-2xl bg-white/5 p-5 text-sm text-white/80";
   if (!uid) return <p className={box}>Sign in to use the shop.</p>;
@@ -113,7 +114,7 @@ function Shelves({
   owned: readonly string[];
   studio: Studio | null;
   primary: WeaponId;
-  onWear: (item: Item) => void;
+  onWear: (item: Item, stay?: boolean) => void;
 }) {
   const qc = useQueryClient();
   const { data: wallet } = useWallet(uid);
@@ -131,7 +132,8 @@ function Shelves({
   }, [over, refetch]);
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [opening, setOpening] = useState<{ box: BoxId; item: Item | null } | null>(null);
+  const [opening, setOpening] = useState<{ box: BoxId; count: number; items: Item[] } | null>(null);
+  const [counts, setCounts] = useState<Partial<Record<BoxId, number>>>({});
 
   const refresh = () =>
     Promise.all([
@@ -155,18 +157,22 @@ function Shelves({
       setAsking(null);
     }
   };
-  const open = async (id: BoxId) => {
+  const open = async (id: BoxId, count: number) => {
     setBusy(true);
     setAsking(null);
-    setOpening({ box: id, item: null });
+    setOpening({ box: id, count, items: [] });
+    const { items, error } = await openBoxes(id, count);
+    const got = items.flatMap((x) => itemInfo(x) ?? []);
+    setOpening(got.length ? { box: id, count, items: got } : null);
+    if (error)
+      toast.error(
+        items.length
+          ? `Opened ${items.length} of ${count}. You only paid for those. ${errMsg(error)}`
+          : errMsg(error),
+      );
+    setCounts((c) => ({ ...c, [id]: 1 }));
     try {
-      const got = itemInfo((await openBox(id)).item);
-      if (got) setOpening({ box: id, item: got });
-      else setOpening(null);
       await refresh();
-    } catch (e) {
-      setOpening(null);
-      toast.error(errMsg(e));
     } finally {
       setBusy(false);
     }
@@ -270,13 +276,19 @@ function Shelves({
       <section>
         <h2 className="font-display text-lg font-extrabold">Boxes</h2>
         <p className="mb-2 mt-1 text-xs text-white/70">
-          One surprise in each, and never something you already own. The chances below are yours
-          right now.
+          One surprise in each, and never something you already own. The chances are for the next
+          box you open.
         </p>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {BOX_IDS.map((id) => {
             const b = BOXES[id];
             const odds = oddsFor(b, owned);
+            const most = Math.max(1, mostBoxes(b, owned, glomes));
+            const count = Math.min(counts[id] ?? 1, most);
+            const choose = (n: number) => {
+              setAsking(null);
+              setCounts((c) => ({ ...c, [id]: Math.min(most, Math.max(1, n)) }));
+            };
             return (
               <li
                 key={id}
@@ -307,7 +319,19 @@ function Shelves({
                         </div>
                       ))}
                     </dl>
-                    {spend(`box:${id}`, b.price, "Open", () => void open(id))}
+                    <HowMany
+                      box={b.name}
+                      count={count}
+                      most={most}
+                      disabled={busy}
+                      onChange={choose}
+                    />
+                    {spend(
+                      `box:${id}`,
+                      b.price * count,
+                      count > 1 ? `Open ${count}` : "Open",
+                      () => void open(id, count),
+                    )}
                   </>
                 ) : (
                   <p className="mt-3 rounded-full bg-emerald-500/25 px-4 py-2 text-center text-sm font-bold">
@@ -323,13 +347,15 @@ function Shelves({
       {opening && (
         <Opening
           box={opening.box}
-          item={opening.item}
+          count={opening.count}
+          items={opening.items}
           studio={studio}
           primary={primary}
           onUse={(item) => {
             onWear(item);
             setOpening(null);
           }}
+          onKeep={(item) => onWear(item, true)}
           onClose={() => setOpening(null)}
         />
       )}
@@ -337,23 +363,148 @@ function Shelves({
   );
 }
 
+/** Picks how many boxes to open, up to what you can pay for. */
+function HowMany({
+  box,
+  count,
+  most,
+  disabled,
+  onChange,
+}: {
+  box: string;
+  count: number;
+  most: number;
+  disabled: boolean;
+  onChange: (n: number) => void;
+}) {
+  const round =
+    "flex h-9 w-9 items-center justify-center rounded-full bg-white/10 enabled:hover:bg-white/20 disabled:opacity-40";
+  return (
+    <div role="group" aria-label={`How many of ${box}`} className="mt-3 flex items-center gap-2">
+      <button
+        aria-label="One fewer"
+        disabled={disabled || count <= 1}
+        onClick={() => onChange(count - 1)}
+        className={round}
+      >
+        <Minus className="h-4 w-4" />
+      </button>
+      <span
+        aria-live="polite"
+        className="flex-1 text-center font-display text-lg font-black tabular-nums"
+      >
+        {count}
+      </span>
+      <button
+        aria-label="One more"
+        disabled={disabled || count >= most}
+        onClick={() => onChange(count + 1)}
+        className={round}
+      >
+        <Plus className="h-4 w-4" />
+      </button>
+      <button
+        aria-label={`The most you can open, ${most}`}
+        disabled={disabled || count >= most}
+        onClick={() => onChange(most)}
+        className="h-9 rounded-full bg-white/10 px-3 text-xs font-bold enabled:hover:bg-white/20 disabled:opacity-40"
+      >
+        Max
+      </button>
+    </div>
+  );
+}
+
+/** Everything that came out of several boxes. */
+function Haul({
+  items,
+  studio,
+  primary,
+  onKeep,
+  onClose,
+}: {
+  items: Item[];
+  studio: Studio | null;
+  primary: WeaponId;
+  onKeep: (item: Item) => void;
+  onClose: () => void;
+}) {
+  const [used, setUsed] = useState<string[]>([]);
+  const back = useRef<HTMLButtonElement>(null);
+  // keeps phones at the top of the list
+  useEffect(() => back.current?.focus({ preventScroll: true }), []);
+  return (
+    <div className="relative m-auto w-full max-w-5xl">
+      <h3 className="font-display text-3xl font-black md:text-4xl">You found {items.length}</h3>
+      <ul className="mt-5 flex flex-wrap justify-center gap-3">
+        {items.map((item, i) => {
+          const { color, name } = RARITY[item.rarity];
+          return (
+            <li
+              key={item.item}
+              className="flex w-[calc(50%-0.375rem)] flex-col rounded-2xl border-2 bg-[#160e22] p-3 animate-in fade-in zoom-in-75 sm:w-44"
+              style={{
+                borderColor: color,
+                backgroundImage: `linear-gradient(${color}40, transparent 65%)`,
+                animationDelay: `${i * 110}ms`,
+                animationFillMode: "backwards",
+              }}
+            >
+              <ItemPicture item={item} studio={studio} primary={primary} className="h-20 md:h-24" />
+              <span className="mt-2 font-display font-extrabold leading-tight">{item.name}</span>
+              <span className="flex-1 text-xs font-bold" style={{ color }}>
+                {name} {KIND[item.kind]}
+              </span>
+              <button
+                disabled={used.includes(item.item)}
+                onClick={() => {
+                  onKeep(item);
+                  setUsed((u) => [...u, item.item]);
+                }}
+                className="mt-2 rounded-full bg-white/10 px-3 py-1.5 text-sm font-bold enabled:hover:bg-white/20 disabled:bg-emerald-500/25"
+              >
+                {used.includes(item.item) ? "Ready to use" : "Use it"}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <button
+        ref={back}
+        onClick={onClose}
+        className="mt-6 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-8 py-3 font-bold"
+      >
+        Back to the shop
+      </button>
+    </div>
+  );
+}
+
+const RANK = (item: Item) => RARITIES.indexOf(item.rarity);
+
 /** The box shakes, bursts open and shows what was inside. */
 function Opening({
   box,
-  item,
+  count,
+  items,
   studio,
   primary,
   onUse,
+  onKeep,
   onClose,
 }: {
   box: BoxId;
-  item: Item | null;
+  count: number;
+  items: Item[];
   studio: Studio | null;
   primary: WeaponId;
   onUse: (item: Item) => void;
+  /** Puts it on and stays here. */
+  onKeep: (item: Item) => void;
   onClose: () => void;
 }) {
   const [ready, setReady] = useState(false);
+  const done = items.length > 0;
   useEffect(() => {
     const calm =
       typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -361,55 +512,67 @@ function Opening({
     return () => clearTimeout(t);
   }, []);
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && item && onClose();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && done && onClose();
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [item, onClose]);
-  const shown = ready ? item : null;
+  }, [done, onClose]);
+  // the best thing found lights up the screen
+  const shown = ready ? ([...items].sort((a, b) => RANK(b) - RANK(a))[0] ?? null) : null;
+  const many = items.length > 1;
+  const title = count > 1 ? `Opening ${count} × ${BOXES[box].name}` : `Opening ${BOXES[box].name}`;
   const color = shown ? RARITY[shown.rarity].color : "#ffffff";
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={shown ? `You found ${shown.name}` : `Opening ${BOXES[box].name}`}
-      className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-4 overflow-hidden bg-[#0b0614]/95 p-6 text-center"
+      aria-label={shown ? `You found ${many ? `${items.length} items` : shown.name}` : title}
+      className={cn(
+        "fixed inset-0 z-[60] flex flex-col items-center gap-4 overflow-y-auto overflow-x-hidden bg-[#0b0614]/95 p-6 text-center",
+        // a long list centres itself, so that its top can always be scrolled to
+        !(shown && many) && "justify-center",
+      )}
     >
       {shown && (
         <>
           <button
             aria-label="Close"
             onClick={onClose}
-            className="absolute right-4 top-4 z-10 rounded-full bg-white/10 p-3 hover:bg-white/20"
+            className="fixed right-4 top-4 z-10 rounded-full bg-white/10 p-3 hover:bg-white/20"
           >
             <X className="h-5 w-5" />
           </button>
           <div
             aria-hidden
-            className="df-rays pointer-events-none absolute left-1/2 top-[38%] h-[160vmax] w-[160vmax]"
+            className="df-rays pointer-events-none fixed left-1/2 top-[38%] h-[160vmax] w-[160vmax]"
             style={{ "--ray": color } as React.CSSProperties}
           />
         </>
       )}
-      <div className="relative flex h-64 w-full max-w-lg items-end justify-center md:h-80">
-        <Picture
-          key={shown ? "open" : "shut"}
-          studio={studio}
-          id={shown ? `open:${box}` : `box:${box}`}
-          className={cn(
-            "absolute bottom-0 h-36 md:h-44",
-            shown ? "opacity-90" : "df-shake motion-reduce:animate-none",
-          )}
-        />
-        {shown && (
-          <ItemPicture
-            item={shown}
+      {shown && many && (
+        <Haul items={items} studio={studio} primary={primary} onKeep={onKeep} onClose={onClose} />
+      )}
+      {!(shown && many) && (
+        <div className="relative flex h-64 w-full max-w-lg items-end justify-center md:h-80">
+          <Picture
+            key={shown ? "open" : "shut"}
             studio={studio}
-            primary={primary}
-            className="df-rise absolute top-0 h-40 md:h-52"
+            id={shown ? `open:${box}` : `box:${box}`}
+            className={cn(
+              "absolute bottom-0 h-36 md:h-44",
+              shown ? "opacity-90" : "df-shake motion-reduce:animate-none",
+            )}
           />
-        )}
-      </div>
-      {shown ? (
+          {shown && (
+            <ItemPicture
+              item={shown}
+              studio={studio}
+              primary={primary}
+              className="df-rise absolute top-0 h-40 md:h-52"
+            />
+          )}
+        </div>
+      )}
+      {shown && many ? null : shown ? (
         <div className="relative animate-in fade-in slide-in-from-bottom-4">
           <p className="font-bold" style={{ color }}>
             {RARITY[shown.rarity].name} {KIND[shown.kind]}
@@ -435,7 +598,7 @@ function Opening({
           </div>
         </div>
       ) : (
-        <p className="font-display text-2xl font-black">Opening {BOXES[box].name}</p>
+        <p className="font-display text-2xl font-black">{title}</p>
       )}
     </div>
   );

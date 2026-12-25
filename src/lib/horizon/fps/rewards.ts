@@ -98,3 +98,19 @@ export async function openBox(box: BoxId): Promise<{ item: string }> {
   if (error) throw error;
   return data as { item: string };
 }
+/**
+ * Opens several boxes, one after another. Each is paid for on its own, so if one fails you keep
+ * (and have only paid for) the ones before it, and `error` says why it stopped.
+ */
+export async function openBoxes(
+  box: BoxId,
+  count: number,
+): Promise<{ items: string[]; error: unknown }> {
+  const items: string[] = [];
+  try {
+    while (items.length < count) items.push((await openBox(box)).item);
+  } catch (error) {
+    return { items, error };
+  }
+  return { items, error: null };
+}
