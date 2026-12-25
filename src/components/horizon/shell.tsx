@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles, Compass, Palette, Pencil, Trash2 } from "lucide-react";
+import { Menu, Plus, Settings, ShieldCheck, Store, UsersRound, Coins, X, Sparkles, Compass, Palette, Pencil, Sunrise, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,6 +26,7 @@ import { STATUS_LABEL } from "./cosmetics";
 import { SnowToggle } from "./christmas-snow";
 import { SnowflakeIcon } from "./frostfall-art";
 import { frostPhase, frostWaiting, useFrostState, type FrostPhase } from "@/lib/horizon/frostfall";
+import { isRecapSeason, recapYear } from "@/lib/horizon/recap";
 
 // ---------- Rail ----------
 export function ServerRail({ className }: { className?: string }) {
@@ -265,7 +266,7 @@ function UserBar() {
 }
 
 // ---------- Home sidebar ----------
-function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/earn" | "/app/admin" | "/app/discover" | "/app/community" | "/app/frostfall"; icon: ReactNode; label: string; extra?: ReactNode }) {
+function NavItem({ to, icon, label, extra }: { to: "/app" | "/app/shop" | "/app/earn" | "/app/admin" | "/app/discover" | "/app/community" | "/app/frostfall" | "/app/recap"; icon: ReactNode; label: string; extra?: ReactNode }) {
   const location = useLocation();
   const active = location.pathname === to;
   return (
@@ -307,6 +308,13 @@ function FrostfallNavItem() {
       }
     />
   );
+}
+
+/** Your year on Horizon, from 20 December to the end of January. */
+function RecapNavItem() {
+  const [show, setShow] = useState(false);
+  useEffect(() => setShow(isRecapSeason()), []);
+  return show ? <NavItem to="/app/recap" icon={<Sunrise className="h-4 w-4 text-sun" />} label={`${recapYear()} Recap`} /> : null;
 }
 
 export function HomeSidebar() {
@@ -362,6 +370,7 @@ export function HomeSidebar() {
         />
         <NavItem to="/app/earn" icon={<Coins className="h-4 w-4" />} label="Earn Glomes" />
         <FrostfallNavItem />
+        <RecapNavItem />
         <NavItem to="/app/community" icon={<Palette className="h-4 w-4" />} label="Community" />
         <button
           onClick={() => setUpdateLogOpen(true)}

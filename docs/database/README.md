@@ -125,3 +125,7 @@ an admin. Until it is run, PLUS members can't claim them free. Safe to run more 
 Snowflakes, a 30-step reward track, and server goals that unlock four emojis and a server banner. Every reward is
 checked in the database, and the items are never sold. Rewards can be collected until 7 February. Run it after
 `even_more_glome_rewards.sql`. Until it is run, the festival page says it's almost ready. Safe to run more than once.
+
+`year_recap.sql` switches on Horizon Recap (`/app/recap`): your year in messages, Glomes, reactions and more, with a
+card to save or send. It only reads, and it only ever answers about the person who is signed in. Voice time isn't
+included because it has never been recorded. Until it is run, the page says it's almost ready. Safe to run more than once.
