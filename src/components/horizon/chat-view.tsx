@@ -26,6 +26,8 @@ import { GiveawayCard, GiveawayCreateDialog } from "./giveaways";
 import { GIVEAWAY_BOT, GIVEAWAY_TYPE, startGiveaway, useGiveawayStates, type GiveawayDraft } from "@/lib/horizon/giveaways";
 import { TriviaCard } from "./daily-trivia";
 import { TRIVIA_BOT, TRIVIA_TYPE, useTriviaStates } from "@/lib/horizon/daily-trivia";
+import { LEVELS_BOT } from "@/lib/horizon/levels";
+import { ChatLevelChip } from "./server-levels";
 import { createPoll, POLL_TYPE, usePolls, type PollDraft } from "@/lib/horizon/polls";
 import { onJumpRequest, peekJump, takeJump } from "@/lib/horizon/search";
 import { moderationErrorText } from "@/lib/horizon/moderation";
@@ -52,6 +54,7 @@ function botFor(botId: string | null, customBots: CustomBot[]): { name: string; 
   }
   if (botId === TRIVIA_BOT.id) return TRIVIA_BOT;
   if (botId === GIVEAWAY_BOT.id) return GIVEAWAY_BOT;
+  if (botId === LEVELS_BOT.id) return LEVELS_BOT;
   return SERVER_BOTS.find((candidate) => candidate.id === botId);
 }
 
@@ -578,6 +581,7 @@ export function ChatView({
                           <StyledName style={m.author.name_style}>{m.author.display_name}</StyledName>
                         </button>
                         {role && <span className="ml-1.5 rounded-md border border-border px-1.5 py-0.5 text-[9px] font-bold" style={{ color: role.color }}>{role.name}</span>}
+                        <ChatLevelChip userId={m.author.id} />
                         <NameTags user={m.author} />
                         <BadgeIcons user={m.author} />
                       </>
@@ -1133,6 +1137,7 @@ export function MemberList({ members, title = "MEMBERS", ownerId, serverRoles = 
             >
               <Avatar user={m} size={30} status={s} />
               <span className="min-w-0 flex-1 truncate"><StyledName style={m.name_style}>{m.display_name}</StyledName></span>
+              <ChatLevelChip userId={m.id} className="ml-0" />
               <BirthdayTag id={m.id} className="ml-0" />
               {ownerId === m.id && <span title="Server owner">👑</span>}
             </button>

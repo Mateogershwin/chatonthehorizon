@@ -32,6 +32,7 @@ import { ServerEventsButton } from "@/components/horizon/server-events";
 import { ServerWelcomeGate, ServerWelcomeSettings } from "@/components/horizon/server-welcome";
 import { DailyTriviaSettings } from "@/components/horizon/daily-trivia";
 import { useDailyTriviaAutoPost } from "@/lib/horizon/daily-trivia";
+import { ChatLevelsProvider, ServerLevelsButton, ServerLevelsSettings } from "@/components/horizon/server-levels";
 
 export const Route = createFileRoute("/_authenticated/app/server/$serverId")({
   head: () => ({ meta: [
@@ -159,6 +160,7 @@ function ServerLayout() {
             if (c) void voice.join({ serverId, channelId, name: `${c.name} / ${s.name}` });
           }}
         />
+        <ServerLevelsButton serverId={serverId} uid={uid} data={server.data} />
         <SectionHeader label="TEXT CHANNELS" canAdd={canManageChannels} onAdd={() => setNewChannel({ name: "", kind: "text" })} />
         <div className="space-y-0.5">
           {channels.filter((c) => c.kind === "text").map((c) => {
@@ -227,7 +229,7 @@ function ServerLayout() {
           )}
         </div>
       </SideColumn>
-      <Outlet />
+      <ChatLevelsProvider serverId={serverId} uid={uid}><Outlet /></ChatLevelsProvider>
       <ServerSettings key={`${serverId}-${settingsOpen}`} open={settingsOpen} onOpenChange={setSettingsOpen} onOpenBoost={() => setBoostOpen(true)} serverId={serverId} />
       <ServerBoostModal open={boostOpen} onOpenChange={setBoostOpen} serverId={serverId} />
     </>
@@ -561,13 +563,14 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
       <DialogContent className="max-h-[90dvh] overflow-y-auto border-border bg-panel sm:max-w-2xl">
         <DialogHeader><DialogTitle className="flex items-center gap-2"><Settings className="h-5 w-5" /> {s.name} settings</DialogTitle></DialogHeader>
         <Tabs defaultValue="overview">
-          <TabsList className="grid h-auto w-full grid-cols-4 sm:grid-cols-8">
+          <TabsList className="grid h-auto w-full grid-cols-3 sm:grid-cols-5">
             <TabsTrigger value="overview" className="px-2">Overview</TabsTrigger>
             <TabsTrigger value="welcome" className="px-2">Welcome</TabsTrigger>
             <TabsTrigger value="trivia" className="px-2">Trivia</TabsTrigger>
             <TabsTrigger value="emojis" className="px-2">Emojis</TabsTrigger>
             <TabsTrigger value="stickers" className="px-2">Stickers</TabsTrigger>
             <TabsTrigger value="roles" className="px-2">Roles</TabsTrigger>
+            <TabsTrigger value="levels" className="px-2">Levels</TabsTrigger>
             <TabsTrigger value="bots" className="px-2">Bots</TabsTrigger>
             <TabsTrigger value="moderation" className="px-2">Moderation</TabsTrigger>
           </TabsList>
@@ -620,6 +623,7 @@ function ServerSettings({ open, onOpenChange, onOpenBoost, serverId }: {
           <TabsContent value="trivia" className="pt-3"><DailyTriviaSettings serverId={serverId} uid={uid} data={data} /></TabsContent>
           <TabsContent value="stickers" className="pt-3"><ServerStickersManager serverId={serverId} uid={uid} canManage={canManageServer} /></TabsContent>
           <TabsContent value="roles" className="pt-3"><ServerRolesManager serverId={serverId} data={data} /></TabsContent>
+          <TabsContent value="levels" className="pt-3"><ServerLevelsSettings serverId={serverId} uid={uid} data={data} /></TabsContent>
           <TabsContent value="bots" className="pt-3"><ServerBotsManager serverId={serverId} data={data} /></TabsContent>
           <TabsContent value="moderation" className="pt-3"><ServerModeration serverId={serverId} data={data} /></TabsContent>
         </Tabs>
