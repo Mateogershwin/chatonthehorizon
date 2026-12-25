@@ -1,0 +1,249 @@
+/** Every Duskfire sound, made on the spot with noise and tones (no audio files). */
+import type { V3 } from "./arena";
+import type { WeaponId } from "./weapons";
+
+interface ShotSound {
+  /** Low thump, crack brightness, length and loudness. */
+  thump: number;
+  crack: number;
+  tail: number;
+  gain: number;
+}
+const SHOTS: Partial<Record<WeaponId, ShotSound>> = {
+  rifle: { thump: 130, crack: 2600, tail: 0.16, gain: 0.5 },
+  smg: { thump: 190, crack: 3600, tail: 0.1, gain: 0.36 },
+  shotgun: { thump: 75, crack: 1300, tail: 0.38, gain: 0.85 },
+  sniper: { thump: 65, crack: 2200, tail: 0.7, gain: 0.95 },
+  lmg: { thump: 95, crack: 1900, tail: 0.18, gain: 0.58 },
+  pistol: { thump: 180, crack: 3000, tail: 0.13, gain: 0.45 },
+  revolver: { thump: 80, crack: 1700, tail: 0.45, gain: 0.85 },
+  machinepistol: { thump: 230, crack: 4300, tail: 0.075, gain: 0.32 },
+};
+
+export class FpsAudio {
+  private ctx: AudioContext | null = null;
+  private out: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  private volume = 0.6;
+  private ear = { x: 0, y: 0, z: 0, yaw: 0 };
+
+  /** Browsers only allow sound after a click, so call this from one. */
+  start() {
+    if (this.ctx) {
+      void this.ctx.resume();
+      return;
+    }
+    try {
+      const ctx = new AudioContext();
+      const squash = ctx.createDynamicsCompressor();
+      const out = ctx.createGain();
+      out.gain.value = this.volume;
+      out.connect(squash).connect(ctx.destination);
+      const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      this.ctx = ctx;
+      this.out = out;
+      this.noise = noise;
+    } catch {
+      // no sound on this device
+    }
+  }
+  setVolume(v: number) {
+    this.volume = v;
+    if (this.out) this.out.gain.value = v;
+  }
+  listen(p: V3, yaw: number) {
+    this.ear = { ...p, yaw };
+  }
+  dispose() {
+    void this.ctx?.close();
+    this.ctx = null;
+  }
+
+  /** Quieter and to one side when it's away from you. */
+  private spot(at: V3 | null, gain: number) {
+    const ctx = this.ctx!;
+    const g = ctx.createGain();
+    if (!at) {
+      g.gain.value = gain;
+      g.connect(this.out!);
+      return { node: g, far: 0 };
+    }
+    const dx = at.x - this.ear.x;
+    const dz = at.z - this.ear.z;
+    const d = Math.hypot(dx, dz, at.y - this.ear.y);
+    g.gain.value = gain / (1 + d * 0.11);
+    const pan = ctx.createStereoPanner();
+    pan.pan.value =
+      d < 0.5
+        ? 0
+        : Math.max(
+            -0.85,
+            Math.min(0.85, (dx * Math.cos(this.ear.yaw) - dz * Math.sin(this.ear.yaw)) / d),
+          );
+    g.connect(pan).connect(this.out!);
+    return { node: g, far: d };
+  }
+
+  private hiss(
+    to: AudioNode,
+    type: BiquadFilterType,
+    freq: number,
+    gain: number,
+    time: number,
+    delay = 0,
+    sweep = 1,
+  ) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(freq, t);
+    if (sweep !== 1) f.frequency.exponentialRampToValueAtTime(Math.max(40, freq * sweep), t + time);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + time);
+    src.connect(f).connect(g).connect(to);
+    src.start(t, Math.random() * 0.8);
+    src.stop(t + time);
+  }
+
+  private tone(
+    to: AudioNode,
+    from: number,
+    end: number,
+    gain: number,
+    time: number,
+    delay = 0,
+    type: OscillatorType = "sine",
+  ) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, end), t + time);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + time);
+    o.connect(g).connect(to);
+    o.start(t);
+    o.stop(t + time);
+  }
+
+  shot(id: WeaponId, at: V3 | null) {
+    const s = SHOTS[id];
+    if (!this.ctx || !s) return;
+    const { node, far } = this.spot(at, s.gain);
+    const dull = 1 / (1 + far * 0.05);
+    this.tone(node, s.thump * 2.4, s.thump * 0.5, 0.9, 0.05 + s.tail * 0.5);
+    this.hiss(node, "lowpass", s.crack * 2 * dull, 0.9, 0.04 + s.tail * 0.35, 0, 0.3);
+    this.hiss(node, "bandpass", s.crack * dull, 0.35, s.tail * 2, 0.01, 0.25);
+    if (!at) this.hiss(node, "highpass", 5000, 0.18, 0.02);
+    if (id === "shotgun" && !at) this.clicks([0.32, 0.5], 1500);
+    if (id === "sniper" && !at) this.clicks([0.42, 0.58, 0.95], 2100);
+  }
+
+  private clicks(times: number[], freq: number) {
+    if (!this.ctx) return;
+    const { node } = this.spot(null, 0.4);
+    for (const t of times) {
+      this.hiss(node, "bandpass", freq, 0.9, 0.05, t);
+      this.tone(node, freq * 0.4, freq * 0.2, 0.25, 0.04, t, "triangle");
+    }
+  }
+  dry() {
+    this.clicks([0], 3200);
+  }
+  reload(seconds: number) {
+    this.clicks(seconds < 0.8 ? [0.25] : [0.15, seconds * 0.55, seconds * 0.85], 1900);
+  }
+  swap() {
+    this.clicks([0.03], 1200);
+  }
+  step(at: V3 | null) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, at ? 0.5 : 0.16);
+    this.hiss(node, "lowpass", 420, 0.6, 0.08, 0, 0.5);
+    this.hiss(node, "bandpass", 1800, 0.12, 0.05);
+  }
+  whoosh(at: V3 | null, heavy: boolean) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.45);
+    this.hiss(node, "bandpass", heavy ? 380 : 1300, 0.7, heavy ? 0.4 : 0.18, heavy ? 0.4 : 0, 2.2);
+  }
+  thud(at: V3 | null, body: boolean) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.6);
+    this.tone(node, body ? 210 : 320, 60, 0.8, 0.13);
+    this.hiss(node, "bandpass", body ? 900 : 2400, 0.6, 0.09);
+  }
+  hit(head: boolean) {
+    if (!this.ctx) return;
+    const { node } = this.spot(null, 0.28);
+    this.tone(node, head ? 1900 : 1150, head ? 1500 : 850, 0.7, 0.07, 0, "triangle");
+    if (head) this.tone(node, 2700, 2300, 0.4, 0.12, 0.03, "triangle");
+  }
+  kill() {
+    if (!this.ctx) return;
+    const { node } = this.spot(null, 0.3);
+    [523, 784].forEach((f, i) => this.tone(node, f, f, 0.6, 0.18, i * 0.07, "triangle"));
+  }
+  medal() {
+    if (!this.ctx) return;
+    const { node } = this.spot(null, 0.26);
+    [659, 880, 1175].forEach((f, i) =>
+      this.tone(node, f, f, 0.5, 0.28, 0.1 + i * 0.08, "triangle"),
+    );
+  }
+  hurt() {
+    if (!this.ctx) return;
+    const { node } = this.spot(null, 0.4);
+    this.tone(node, 150, 55, 0.8, 0.14);
+    this.hiss(node, "bandpass", 700, 0.4, 0.07);
+  }
+  boom(at: V3) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 1.5);
+    this.tone(node, 110, 25, 1, 0.8);
+    this.hiss(node, "lowpass", 1500, 1, 1.1, 0, 0.08);
+    this.hiss(node, "highpass", 2500, 0.35, 0.12);
+  }
+  bounce(at: V3) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.4);
+    this.tone(node, 1400, 900, 0.4, 0.05, 0, "triangle");
+  }
+  pop(kind: string, at: V3) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, kind === "flash" ? 1.3 : 0.7);
+    if (kind === "flash") {
+      this.hiss(node, "highpass", 1200, 1, 0.3);
+      this.tone(node, 320, 60, 0.8, 0.18);
+    } else if (kind === "smoke") this.hiss(node, "highpass", 2800, 0.5, 2.2, 0, 0.5);
+    else if (kind === "molotov") {
+      this.hiss(node, "highpass", 4200, 0.6, 0.18);
+      this.hiss(node, "lowpass", 700, 0.8, 1.4, 0.05, 0.5);
+    } else [1300, 1750].forEach((f, i) => this.tone(node, f, f, 0.4, 0.12, i * 0.12));
+  }
+  ring(seconds: number) {
+    if (!this.ctx) return;
+    const { node } = this.spot(null, 0.13);
+    this.tone(node, 3900, 3700, 0.6, seconds);
+  }
+  crack(at: V3) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.8);
+    for (let i = 0; i < 4; i++) this.hiss(node, "bandpass", 700 + i * 500, 0.7, 0.1, i * 0.035);
+  }
+  beep(high: boolean) {
+    if (!this.ctx) return;
+    const { node } = this.spot(null, 0.3);
+    const f = high ? 1046 : 523;
+    this.tone(node, f, f, 0.6, high ? 0.4 : 0.14, 0, "triangle");
+  }
+}

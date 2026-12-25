@@ -130,3 +130,8 @@ checked in the database, and the items are never sold. Rewards can be collected 
 Server turns them on). Members earn 15 to 25 XP for a message at most once a minute, counted in the database, and can
 unlock roles at the levels you pick. Only roles without permissions can be unlocked. These are separate from Boost
 Levels. Until it is run, the Levels tab says "almost ready". Safe to run more than once.
+
+`birthdays.sql` switches on birthdays (Settings > Profile): a cake by your name on the day, and a gift of 250 Glomes
+plus the never-sold Birthday Cake decoration. Only the day and month are kept, and nobody can look up someone else's.
+The date must be saved 7 days before to get the gift, and gifts are at least 360 days apart. Until it is run, Settings
+says birthdays are almost ready. Safe to run more than once.

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Avatar, BadgeIcons, NameTags, StyledName } from "./cosmetics";
+import { BirthdayTag } from "./birthday-art";
 import { useHorizon } from "./app-context";
 import { editMessage, errMsg, highestRoleFor, isMissingReplyColumn, JUMP_TO_MESSAGE_EVENT, setMessagePinned, MAX_FILE_BYTES, MAX_FILE_LABEL, uploadAttachment, useMessages, useQuotedMessages, type ChatTarget, type HUser, type MessageRow, type RoleAssignment, type ServerRole } from "@/lib/horizon/data";
 import { findNameplate } from "@/lib/cosmetics";
@@ -1137,6 +1138,7 @@ export function MemberList({ members, title = "MEMBERS", ownerId, serverRoles = 
               <Avatar user={m} size={30} status={s} />
               <span className="min-w-0 flex-1 truncate"><StyledName style={m.name_style}>{m.display_name}</StyledName></span>
               <ChatLevelChip userId={m.id} className="ml-0" />
+              <BirthdayTag id={m.id} className="ml-0" />
               {ownerId === m.id && <span title="Server owner">👑</span>}
             </button>
           );

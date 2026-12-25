@@ -1,0 +1,981 @@
+/**
+ * The rules of a Duskfire match, with no drawing in it. Every fighter is driven by a `Command`,
+ * whether it comes from the person playing or from a bot, so commands sent by other people
+ * online could drive fighters the same way later on.
+ */
+import {
+  BODY_R,
+  HALF_X,
+  HALF_Z,
+  NavGrid,
+  SPAWNS,
+  clearLine,
+  isFree,
+  makeBoxes,
+  moveBody,
+  rayBoxes,
+  v3,
+  type Box,
+  type V3,
+} from "./arena";
+import {
+  EQUIPS,
+  GUNS,
+  MELEES,
+  damageAt,
+  isMelee,
+  spreadOf,
+  type EquipId,
+  type Loadout,
+  type MeleeId,
+  type WeaponId,
+} from "./weapons";
+import { botCommand, newBrain, type Brain, type Difficulty } from "./bots";
+
+export type ModeId = "teams" | "solo";
+export const MODES: Record<ModeId, { name: string; blurb: string; goal: number; time: number }> = {
+  teams: {
+    name: "Team Clash",
+    blurb: "You and 3 bots against 4. First team to 40 wins.",
+    goal: 40,
+    time: 300,
+  },
+  solo: {
+    name: "Free-for-all",
+    blurb: "Everyone for themselves. First to 20 wins.",
+    goal: 20,
+    time: 300,
+  },
+};
+
+export const RAD = Math.PI / 180;
+export const STAND = 1.8;
+export const CROUCH = 1.25;
+const GRAVITY = 16;
+const RESPAWN = 3;
+export const COUNTDOWN = 3;
+
+/** What a fighter wants to do this moment. */
+export interface Command {
+  /** Strafe and forward, -1..1. */
+  mx: number;
+  mz: number;
+  sprint: boolean;
+  crouch: boolean;
+  jump: boolean;
+  fire: boolean;
+  ads: boolean;
+  /** Holds the scope steady. */
+  steady: boolean;
+  reload: boolean;
+  /** 0 primary, 1 secondary, 2 melee. */
+  slot: 0 | 1 | 2 | null;
+  /** Throw equipment 0 or 1. */
+  equip: 0 | 1 | null;
+  quickMelee: boolean;
+}
+export const idle = (): Command => ({
+  mx: 0,
+  mz: 0,
+  sprint: false,
+  crouch: false,
+  jump: false,
+  fire: false,
+  ads: false,
+  steady: false,
+  reload: false,
+  slot: null,
+  equip: null,
+  quickMelee: false,
+});
+
+export interface Fighter {
+  id: number;
+  name: string;
+  team: number;
+  bot: Brain | null;
+  loadout: Loadout;
+  /** Picked while playing: used from the next respawn. */
+  next: Loadout | null;
+  pos: V3;
+  vel: V3;
+  onGround: boolean;
+  /** Where they look, before recoil. */
+  yaw: number;
+  pitch: number;
+  /** Recoil and scope sway on top, in radians. */
+  kickP: number;
+  kickY: number;
+  swayP: number;
+  swayY: number;
+  /** 0 standing, 1 crouched. */
+  low: number;
+  hp: number;
+  alive: boolean;
+  respawn: number;
+  safe: number;
+  sinceHurt: number;
+  slot: 0 | 1 | 2;
+  ammo: [number, number];
+  ads: number;
+  bloom: number;
+  cooldown: number;
+  swapping: number;
+  reloading: number;
+  triggerHeld: boolean;
+  /** A melee swing under way: counts down to the hit. */
+  swing: number;
+  swingId: number;
+  returnSlot: 0 | 1 | null;
+  equips: [number, number];
+  throwing: { slot: 0 | 1; t: number } | null;
+  breath: number;
+  blind: number;
+  suppressed: number;
+  /** Seconds this fighter still shows through walls, for each team that spotted them. */
+  spotted: Map<number, number>;
+  hurtBy: Map<number, number>;
+  kills: number;
+  deaths: number;
+  assists: number;
+  score: number;
+  streak: number;
+  lastKill: number;
+  stride: number;
+  sprinting: boolean;
+}
+
+export interface Projectile {
+  id: number;
+  kind: EquipId;
+  owner: number;
+  pos: V3;
+  vel: V3;
+  fuse: number;
+  stuck: boolean;
+}
+
+/** Smoke, fire and recon zones on the map. */
+export interface Zone {
+  id: number;
+  kind: "smoke" | "molotov" | "recon";
+  owner: number;
+  pos: V3;
+  left: number;
+  total: number;
+  radius: number;
+  tick: number;
+}
+
+export type SimEvent =
+  | {
+      type: "shot";
+      by: number;
+      gun: WeaponId;
+      from: V3;
+      ends: { at: V3; n: V3 | null; body: boolean }[];
+    }
+  | { type: "dry" | "reload" | "jump" | "throw" | "swap" | "respawn"; by: number }
+  | { type: "step"; by: number; at: V3 }
+  | { type: "swing"; by: number; melee: MeleeId }
+  | { type: "meleeHit"; by: number; at: V3; body: boolean }
+  | {
+      type: "hurt";
+      who: number;
+      by: number;
+      amount: number;
+      head: boolean;
+      at: V3;
+    }
+  | {
+      type: "kill";
+      who: number;
+      by: number;
+      with: WeaponId | EquipId | "barrel";
+      head: boolean;
+      at: V3;
+    }
+  | { type: "bounce" | "pop"; kind: EquipId; at: V3 }
+  | { type: "boom"; at: V3; radius: number }
+  | { type: "flashed"; who: number; amount: number }
+  | { type: "break"; box: Box }
+  | { type: "medal"; who: number; text: string }
+  | { type: "over" };
+
+const BOT_NAMES = [
+  "Cinder",
+  "Moxie",
+  "Tinker",
+  "Sprocket",
+  "Biscuit",
+  "Juno",
+  "Pebble",
+  "Fathom",
+  "Quill",
+  "Zephyr",
+];
+
+export const eyeHeight = (f: Fighter) => 1.62 - f.low * 0.55;
+export const tallness = (f: Fighter) => STAND + (CROUCH - STAND) * f.low;
+export const eyeOf = (f: Fighter) => v3(f.pos.x, f.pos.y + eyeHeight(f), f.pos.z);
+export const chestOf = (f: Fighter) => v3(f.pos.x, f.pos.y + eyeHeight(f) - 0.45, f.pos.z);
+export const dirOf = (yaw: number, pitch: number) =>
+  v3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+export const aimYaw = (f: Fighter) => f.yaw + f.kickY + f.swayY;
+export const aimPitch = (f: Fighter) => f.pitch + f.kickP + f.swayP;
+export const dist = (a: V3, b: V3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+export const weaponOf = (f: Fighter): WeaponId =>
+  f.slot === 0 ? f.loadout.primary : f.slot === 1 ? f.loadout.secondary : f.loadout.melee;
+
+/** Where a ray meets a fighter: a ball for the head and an upright pill for the body. */
+export function rayFighter(o: V3, d: V3, f: Fighter): { t: number; head: boolean } | null {
+  const headY = f.pos.y + eyeHeight(f) + 0.02;
+  const ox = o.x - f.pos.x;
+  const oz = o.z - f.pos.z;
+  const oy = o.y - headY;
+  const b = ox * d.x + oy * d.y + oz * d.z;
+  const c = ox * ox + oy * oy + oz * oz - 0.2 * 0.2;
+  const disc = b * b - c;
+  const head = disc >= 0 && -b - Math.sqrt(disc) > 0 ? -b - Math.sqrt(disc) : Infinity;
+  let body = Infinity;
+  const a2 = d.x * d.x + d.z * d.z;
+  if (a2 > 1e-8) {
+    const b2 = ox * d.x + oz * d.z;
+    const c2 = ox * ox + oz * oz - 0.33 * 0.33;
+    const disc2 = b2 * b2 - a2 * c2;
+    if (disc2 >= 0) {
+      const t = (-b2 - Math.sqrt(disc2)) / a2;
+      const y = o.y + d.y * t;
+      if (t > 0 && y >= f.pos.y && y <= headY - 0.17) body = t;
+    }
+  }
+  if (head === Infinity && body === Infinity) return null;
+  return head <= body ? { t: head, head: true } : { t: body, head: false };
+}
+
+export class Match {
+  boxes = makeBoxes();
+  nav = new NavGrid(this.boxes);
+  fighters: Fighter[] = [];
+  projectiles: Projectile[] = [];
+  zones: Zone[] = [];
+  events: SimEvent[] = [];
+  /** Goes up whenever cover breaks. */
+  mapVersion = 0;
+  time = 0;
+  left: number;
+  countdown = COUNTDOWN;
+  over = false;
+  /** The winning team, or -1 for a draw. */
+  winner = -1;
+  private nextId = 1;
+
+  constructor(
+    public mode: ModeId,
+    public difficulty: Difficulty,
+    me: { name: string; loadout: Loadout } | null,
+    public rand: () => number = Math.random,
+  ) {
+    this.left = MODES[mode].time;
+    const names = [...BOT_NAMES].sort(() => rand() - 0.5);
+    for (let i = 0; i < 8; i++) {
+      const isMe = i === 0 && me !== null;
+      const team = mode === "solo" ? i : i < 4 ? 0 : 1;
+      const f = this.makeFighter(i, isMe ? me.name : (names[i] ?? `Bot ${i}`), team);
+      if (isMe) f.loadout = me.loadout;
+      else f.bot = newBrain(this, i);
+      this.fighters.push(f);
+    }
+    for (const f of this.fighters) this.spawn(f);
+    this.events = [];
+  }
+
+  private makeFighter(id: number, name: string, team: number): Fighter {
+    return {
+      id,
+      name,
+      team,
+      bot: null,
+      loadout: { primary: "rifle", secondary: "pistol", melee: "knife", equips: ["frag", "smoke"] },
+      next: null,
+      pos: v3(),
+      vel: v3(),
+      onGround: true,
+      yaw: 0,
+      pitch: 0,
+      kickP: 0,
+      kickY: 0,
+      swayP: 0,
+      swayY: 0,
+      low: 0,
+      hp: 100,
+      alive: false,
+      respawn: 0,
+      safe: 0,
+      sinceHurt: 99,
+      slot: 0,
+      ammo: [0, 0],
+      ads: 0,
+      bloom: 0,
+      cooldown: 0,
+      swapping: 0,
+      reloading: 0,
+      triggerHeld: false,
+      swing: 0,
+      swingId: 0,
+      returnSlot: null,
+      equips: [0, 0],
+      throwing: null,
+      breath: 1,
+      blind: 0,
+      suppressed: 0,
+      spotted: new Map(),
+      hurtBy: new Map(),
+      kills: 0,
+      deaths: 0,
+      assists: 0,
+      score: 0,
+      streak: 0,
+      lastKill: -99,
+      stride: 0,
+      sprinting: false,
+    };
+  }
+
+  enemies(f: Fighter) {
+    return this.fighters.filter((o) => o.team !== f.team && o.alive);
+  }
+
+  teamScore(team: number) {
+    return this.fighters.reduce((n, f) => (f.team === team ? n + f.kills : n), 0);
+  }
+
+  spawn(f: Fighter) {
+    const foes = this.enemies(f);
+    let best = SPAWNS[0]!;
+    let bestScore = -Infinity;
+    for (const s of SPAWNS) {
+      const p = v3(s.x, 1.6, s.z);
+      let near = 60;
+      for (const o of this.fighters) {
+        if (!o.alive || o === f) continue;
+        const d = Math.hypot(o.pos.x - s.x, o.pos.z - s.z);
+        if (d < 1.5) near = -50; // someone is standing there
+        if (o.team !== f.team) near = Math.min(near, d);
+      }
+      const seen = foes.some((o) => clearLine(this.boxes, p, eyeOf(o))) ? 18 : 0;
+      const home = this.mode === "teams" && s.side === f.team ? 14 : 0;
+      const score = near - seen + home + this.rand() * 6;
+      if (score > bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    }
+    if (f.bot) f.loadout = f.bot.pickLoadout();
+    else if (f.next) f.loadout = f.next;
+    f.next = null;
+    Object.assign(f, {
+      pos: v3(best.x, 0, best.z),
+      vel: v3(),
+      yaw: Math.atan2(best.x, best.z),
+      pitch: 0,
+      kickP: 0,
+      kickY: 0,
+      low: 0,
+      hp: 100,
+      alive: true,
+      safe: 1.5,
+      sinceHurt: 99,
+      slot: 0,
+      ammo: [GUNS[f.loadout.primary].mag, GUNS[f.loadout.secondary].mag],
+      equips: f.loadout.equips.map((e) => EQUIPS[e].count) as [number, number],
+      ads: 0,
+      bloom: 0,
+      cooldown: 0,
+      swapping: 0.3,
+      reloading: 0,
+      swing: 0,
+      returnSlot: null,
+      throwing: null,
+      breath: 1,
+      blind: 0,
+      suppressed: 0,
+      streak: 0,
+    });
+    f.spotted.clear();
+    f.hurtBy.clear();
+    this.events.push({ type: "respawn", by: f.id });
+  }
+
+  /** Moves the match on. `mine` drives fighter 0 when a person is playing. */
+  step(dt: number, mine: Command | null) {
+    if (this.over) return;
+    if (this.countdown > 0) {
+      this.countdown -= dt;
+      return;
+    }
+    this.time += dt;
+    this.left -= dt;
+    for (const f of this.fighters) {
+      if (!f.alive) {
+        f.respawn -= dt;
+        if (f.respawn <= 0) this.spawn(f);
+        continue;
+      }
+      const cmd = f.bot ? botCommand(this, f, f.bot, dt) : (mine ?? idle());
+      this.drive(f, cmd, dt);
+    }
+    this.stepProjectiles(dt);
+    this.stepZones(dt);
+    this.checkOver();
+  }
+
+  private checkOver() {
+    const teams = [...new Set(this.fighters.map((f) => f.team))];
+    const scores = teams.map((t) => this.teamScore(t));
+    const top = Math.max(...scores);
+    if (top < MODES[this.mode].goal && this.left > 0) return;
+    this.over = true;
+    this.left = Math.max(0, this.left);
+    const leaders = teams.filter((_, i) => scores[i] === top);
+    this.winner = leaders.length === 1 ? leaders[0]! : -1;
+    this.events.push({ type: "over" });
+  }
+
+  private drive(f: Fighter, cmd: Command, dt: number) {
+    const ease = (from: number, to: number, seconds: number) =>
+      from + Math.max(-dt / seconds, Math.min(dt / seconds, to - from));
+    f.safe = Math.max(0, f.safe - dt);
+    f.sinceHurt += dt;
+    if (f.sinceHurt > 4.5) f.hp = Math.min(100, f.hp + 30 * dt);
+    f.blind = Math.max(0, f.blind - dt);
+    f.suppressed = Math.max(0, f.suppressed - dt * 0.7);
+    for (const [k, t] of f.spotted) {
+      if (t <= dt) f.spotted.delete(k);
+      else f.spotted.set(k, t - dt);
+    }
+    for (const [k, t] of f.hurtBy) {
+      if (t <= dt) f.hurtBy.delete(k);
+      else f.hurtBy.set(k, t - dt);
+    }
+
+    // stance and walking
+    const wantLow =
+      cmd.crouch || (f.low > 0.05 && !isFree(this.boxes, f.pos.x, f.pos.y, f.pos.z, 0.34, STAND));
+    f.low = ease(f.low, wantLow ? 1 : 0, 0.16);
+    const len = Math.hypot(cmd.mx, cmd.mz);
+    const moving = len > 0.1;
+    const wid = weaponOf(f);
+    const busy = f.throwing !== null || f.swing > 0;
+    const sprint =
+      cmd.sprint && cmd.mz > 0.3 && !cmd.ads && !cmd.fire && !wantLow && !busy && f.ads < 0.2;
+    f.sprinting = sprint && moving;
+    let speed = 4.7 * (isMelee(wid) ? MELEES[wid].move : GUNS[wid].move);
+    if (sprint) speed *= 1.45;
+    speed *= 1 - f.low * 0.5;
+    speed *= 1 - f.ads * 0.38;
+    if (f.blind > 0.6) speed *= 0.65;
+    const k = len > 1 ? 1 / len : 1;
+    const sin = Math.sin(f.yaw);
+    const cos = Math.cos(f.yaw);
+    const wx = (cmd.mx * cos - cmd.mz * sin) * k * speed;
+    const wz = (-cmd.mx * sin - cmd.mz * cos) * k * speed;
+    const grip = 1 - Math.exp(-dt * (f.onGround ? 13 : 2.5));
+    f.vel.x += (wx - f.vel.x) * grip;
+    f.vel.z += (wz - f.vel.z) * grip;
+    if (cmd.jump && f.onGround && !wantLow) {
+      f.vel.y = 5.7;
+      f.onGround = false;
+      this.events.push({ type: "jump", by: f.id });
+    }
+    f.vel.y -= GRAVITY * dt;
+    moveBody(this.boxes, f, dt, tallness(f));
+    const ground = Math.hypot(f.vel.x, f.vel.z);
+    if (f.onGround && ground > 1) {
+      f.stride += ground * dt;
+      if (f.stride > (sprint ? 2.5 : 2)) {
+        f.stride = 0;
+        if (f.low < 0.5) this.events.push({ type: "step", by: f.id, at: { ...f.pos } });
+      }
+    }
+
+    // recoil settles, and long scopes sway until you hold your breath
+    const settle = Math.exp(-dt * (f.triggerHeld && f.cooldown > 0 ? 3 : 8));
+    f.kickP *= settle;
+    f.kickY *= settle;
+    f.bloom = Math.max(0, f.bloom - dt * 5);
+    const swayMax = isMelee(wid) ? 0 : GUNS[wid].sway;
+    const steady = cmd.steady && f.ads > 0.8 && swayMax > 0 && f.breath > 0;
+    f.breath = Math.max(0, Math.min(1, f.breath + (steady ? -dt / 3.5 : dt / 5)));
+    const sway = swayMax * f.ads * RAD * (steady ? 0.12 : 1) * (1 - f.low * 0.35);
+    f.swayY = Math.sin(this.time * 1.15 + f.id) * sway;
+    f.swayP = Math.sin(this.time * 1.9 + f.id * 2) * sway * 0.75;
+
+    this.useWeapon(f, cmd, dt, moving, ease);
+  }
+
+  private setSlot(f: Fighter, slot: 0 | 1 | 2) {
+    if (slot === f.slot) return;
+    f.slot = slot;
+    f.reloading = 0;
+    f.ads = 0;
+    f.swing = 0;
+    const id = weaponOf(f);
+    f.swapping = isMelee(id) ? MELEES[id].swap : GUNS[id].swap;
+    f.cooldown = 0;
+    this.events.push({ type: "swap", by: f.id });
+  }
+
+  private useWeapon(
+    f: Fighter,
+    cmd: Command,
+    dt: number,
+    moving: boolean,
+    ease: (from: number, to: number, seconds: number) => number,
+  ) {
+    f.cooldown = Math.max(0, f.cooldown - dt);
+    f.swapping = Math.max(0, f.swapping - dt);
+    const press = cmd.fire && !f.triggerHeld;
+    f.triggerHeld = cmd.fire;
+
+    if (f.throwing) {
+      f.throwing.t -= dt;
+      f.ads = ease(f.ads, 0, 0.12);
+      if (f.throwing.t <= 0) {
+        this.throwEquip(f, f.throwing.slot);
+        f.throwing = null;
+        f.swapping = 0.3;
+      }
+      return;
+    }
+    if (f.swing > 0) {
+      f.swing -= dt;
+      if (f.swing <= 0) this.landMelee(f);
+      return;
+    }
+    if (f.returnSlot !== null && f.cooldown <= 0) {
+      const back = f.returnSlot;
+      f.returnSlot = null;
+      this.setSlot(f, back);
+    }
+    if (cmd.equip !== null && f.equips[cmd.equip] > 0) {
+      f.equips[cmd.equip]--;
+      f.throwing = { slot: cmd.equip, t: 0.32 };
+      f.reloading = 0;
+      this.events.push({ type: "throw", by: f.id });
+      return;
+    }
+    if (cmd.quickMelee && f.slot !== 2 && f.cooldown <= 0.2) {
+      const back = f.slot;
+      this.setSlot(f, 2);
+      f.returnSlot = back;
+      f.swapping = 0;
+      this.startSwing(f);
+      return;
+    }
+    if (cmd.slot !== null && f.returnSlot === null) this.setSlot(f, cmd.slot);
+
+    const id = weaponOf(f);
+    if (isMelee(id)) {
+      f.ads = 0;
+      if (cmd.fire && f.swapping <= 0 && f.cooldown <= 0) this.startSwing(f);
+      return;
+    }
+
+    const gun = GUNS[id];
+    const slot = f.slot as 0 | 1;
+    if (f.reloading > 0) {
+      f.reloading -= dt;
+      if (f.reloading <= 0) {
+        if (gun.perShell) {
+          f.ammo[slot]++;
+          f.reloading = f.ammo[slot] < gun.mag ? gun.reload : 0;
+        } else {
+          f.ammo[slot] = gun.mag;
+          f.reloading = 0;
+        }
+      }
+      // a shotgun can stop loading shells to shoot
+      if (gun.perShell && press && f.ammo[slot] > 0) f.reloading = 0;
+    }
+    const canAim = f.swapping <= 0 && (f.reloading <= 0 || !!gun.perShell) && !f.sprinting;
+    // the bolt has to be worked before a sniper can aim again
+    const bolt = id === "sniper" && f.cooldown > 0.25 && f.cooldown < 1.2;
+    f.ads = ease(f.ads, cmd.ads && canAim && !bolt ? 1 : 0, gun.adsTime);
+
+    if (cmd.reload && f.reloading <= 0 && f.ammo[slot] < gun.mag && f.cooldown < 0.3) {
+      f.reloading = gun.reload;
+      this.events.push({ type: "reload", by: f.id });
+    }
+    if (!(gun.auto ? cmd.fire : press)) return;
+    if (f.swapping > 0 || f.reloading > 0 || f.cooldown > 0) {
+      // clicking a touch early still counts
+      if (press && !gun.auto && f.cooldown > 0 && f.cooldown < 0.12) f.triggerHeld = false;
+      return;
+    }
+    if (f.ammo[slot] <= 0) {
+      if (press) this.events.push({ type: "dry", by: f.id });
+      f.reloading = gun.reload;
+      this.events.push({ type: "reload", by: f.id });
+      return;
+    }
+    this.shoot(f, slot, moving);
+  }
+
+  private shoot(f: Fighter, slot: 0 | 1, moving: boolean) {
+    const id = weaponOf(f);
+    if (isMelee(id)) return;
+    const gun = GUNS[id];
+    f.ammo[slot]--;
+    f.cooldown = 60 / gun.rpm;
+    f.safe = 0;
+    const spread =
+      spreadOf(gun, {
+        ads: f.ads,
+        moving,
+        crouched: f.low > 0.5,
+        inAir: !f.onGround,
+        bloom: f.bloom + f.suppressed * 1.5,
+      }) * RAD;
+    const o = eyeOf(f);
+    const ends: { at: V3; n: V3 | null; body: boolean }[] = [];
+    const hits = new Map<Fighter, { amount: number; head: boolean; at: V3 }>();
+    const shaken = new Set<Fighter>();
+    const yaw = aimYaw(f);
+    const pitch = aimPitch(f);
+    for (let i = 0; i < gun.pellets; i++) {
+      const a = this.rand() * Math.PI * 2;
+      const r = Math.sqrt(this.rand()) * spread;
+      const d = dirOf(yaw + Math.cos(a) * r, pitch + Math.sin(a) * r);
+      const wall = rayBoxes(this.boxes, o, d, 140);
+      let t = wall?.t ?? 140;
+      let struck: Fighter | null = null;
+      let head = false;
+      for (const e of this.fighters) {
+        if (!e.alive || e === f || e.team === f.team) continue;
+        const h = rayFighter(o, d, e);
+        if (h && h.t < t) {
+          t = h.t;
+          struck = e;
+          head = h.head;
+        }
+      }
+      const at = v3(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t);
+      ends.push({ at, n: struck ? null : (wall?.n ?? null), body: struck !== null });
+      if (struck) {
+        const sum = hits.get(struck) ?? { amount: 0, head: false, at };
+        sum.amount += damageAt(gun, t, head);
+        sum.head ||= head;
+        hits.set(struck, sum);
+      } else if (wall?.box?.kind === "barrel") {
+        this.hurtBox(wall.box, gun.damage, f);
+      }
+      // near misses rattle people
+      for (const e of this.fighters) {
+        if (!e.alive || e.team === f.team || e === struck || shaken.has(e)) continue;
+        const c = chestOf(e);
+        const along = (c.x - o.x) * d.x + (c.y - o.y) * d.y + (c.z - o.z) * d.z;
+        if (along < 2 || along > t + 1.5) continue;
+        const off = dist(c, v3(o.x + d.x * along, o.y + d.y * along, o.z + d.z * along));
+        if (off < 1.6) {
+          shaken.add(e);
+          e.suppressed = Math.min(1, e.suppressed + gun.suppress);
+        }
+      }
+    }
+    this.events.push({ type: "shot", by: f.id, gun: id, from: o, ends });
+    for (const [e, h] of hits) this.hurt(e, f, h.amount, id, h.head, h.at);
+    const calm = (1 - f.ads * 0.25) * (1 - f.low * 0.18);
+    f.kickP = Math.min(14 * RAD, f.kickP + gun.climb * calm * RAD);
+    f.kickY += (this.rand() * 2 - 1) * gun.wobble * calm * RAD;
+    f.bloom = Math.min(3, f.bloom + (gun.auto ? 0.32 : 0.8));
+    for (const e of this.enemies(f)) e.bot?.hear(this, e, f);
+  }
+
+  private startSwing(f: Fighter) {
+    const m = MELEES[f.loadout.melee];
+    f.swing = m.windup;
+    f.swingId++;
+    f.cooldown = m.windup + m.recover;
+    f.reloading = 0;
+    f.safe = 0;
+    this.events.push({ type: "swing", by: f.id, melee: m.id });
+  }
+
+  private landMelee(f: Fighter) {
+    const m = MELEES[f.loadout.melee];
+    f.swing = 0;
+    const o = eyeOf(f);
+    const look = dirOf(aimYaw(f), aimPitch(f));
+    let struck = false;
+    for (const e of this.enemies(f)) {
+      const c = chestOf(e);
+      const dx = c.x - o.x;
+      const dz = c.z - o.z;
+      const flat = Math.hypot(dx, dz);
+      if (flat > m.reach + BODY_R || Math.abs(e.pos.y - f.pos.y) > 1.7) continue;
+      const cos = (dx * -Math.sin(aimYaw(f)) + dz * -Math.cos(aimYaw(f))) / (flat || 1);
+      if (flat > 0.5 && cos < Math.cos(m.arc * RAD)) continue;
+      if (!clearLine(this.boxes, o, c)) continue;
+      struck = true;
+      this.events.push({ type: "meleeHit", by: f.id, at: c, body: true });
+      this.hurt(e, f, m.damage, m.id, false, c);
+      if (m.id !== "katana") break;
+    }
+    const wall = rayBoxes(this.boxes, o, look, m.reach);
+    if (wall && !struck) {
+      const at = v3(o.x + look.x * wall.t, o.y + look.y * wall.t, o.z + look.z * wall.t);
+      this.events.push({ type: "meleeHit", by: f.id, at, body: false });
+      if (wall.box && (m.breaksCover || wall.box.kind === "barrel"))
+        this.hurtBox(wall.box, m.breaksCover ? 100 : 20, f);
+    }
+  }
+
+  private hurtBox(b: Box, amount: number, by: Fighter) {
+    if (b.hp === undefined || b.hp <= 0) return;
+    b.hp -= amount;
+    if (b.hp > 0) return;
+    this.boxes = this.boxes.filter((x) => x !== b);
+    this.events.push({ type: "break", box: b });
+    // anything stacked on top drops down
+    for (const top of this.boxes)
+      if (
+        top.kind === "crate" &&
+        Math.abs(top.y - (b.y + b.h)) < 0.05 &&
+        Math.abs(top.x - b.x) < b.w * 0.75 &&
+        Math.abs(top.z - b.z) < b.d * 0.75 &&
+        !this.boxes.some(
+          (o) =>
+            o !== top &&
+            Math.abs(o.y + o.h - top.y) < 0.05 &&
+            Math.abs(o.x - top.x) < 1 &&
+            Math.abs(o.z - top.z) < 1,
+        )
+      )
+        top.y = b.y;
+    this.mapVersion++;
+    this.nav = new NavGrid(this.boxes);
+    if (b.kind === "barrel") this.explode(v3(b.x, b.y + 0.6, b.z), 5, 115, by, "barrel");
+  }
+
+  private hurt(
+    e: Fighter,
+    by: Fighter,
+    raw: number,
+    how: WeaponId | EquipId | "barrel",
+    head: boolean,
+    at: V3,
+  ) {
+    if (!e.alive || e.safe > 0 || (e.team === by.team && e !== by)) return;
+    // bots go easier on people, depending on the difficulty
+    const amount = by.bot && !e.bot ? raw * by.bot.skill.damage : raw;
+    e.hp -= amount;
+    e.sinceHurt = 0;
+    if (by !== e) e.hurtBy.set(by.id, 8);
+    this.events.push({ type: "hurt", who: e.id, by: by.id, amount, head, at });
+    e.bot?.feel(this, e, by);
+    if (e.hp > 0) return;
+    e.hp = 0;
+    e.alive = false;
+    e.deaths++;
+    e.streak = 0;
+    e.respawn = RESPAWN;
+    this.events.push({ type: "kill", who: e.id, by: by.id, with: how, head, at: { ...e.pos } });
+    for (const id of e.hurtBy.keys()) {
+      const helper = this.fighters[id];
+      if (!helper || helper === by) continue;
+      helper.assists++;
+      helper.score += 50;
+    }
+    if (by === e) return;
+    by.kills++;
+    by.streak++;
+    by.score += head ? 125 : 100;
+    const medal = (text: string, bonus: number) => {
+      by.score += bonus;
+      this.events.push({ type: "medal", who: by.id, text });
+    };
+    if (this.time - by.lastKill < 4) medal("Double takedown", 50);
+    if (by.streak === 5) medal("On fire: 5 in a row", 100);
+    if (by.streak === 10) medal("Unstoppable: 10 in a row", 250);
+    if (head && how === "sniper") medal("Long shot", 50);
+    if (how === "sledge") medal("Flattened", 25);
+    by.lastKill = this.time;
+  }
+
+  private throwEquip(f: Fighter, slot: 0 | 1) {
+    const kind = f.loadout.equips[slot];
+    const d = dirOf(f.yaw, f.pitch + (kind === "recon" ? 0.02 : 0.13));
+    const speed = kind === "recon" ? 34 : 17;
+    const o = eyeOf(f);
+    this.projectiles.push({
+      id: this.nextId++,
+      kind,
+      owner: f.id,
+      pos: v3(o.x + d.x * 0.3, o.y + d.y * 0.3, o.z + d.z * 0.3),
+      vel: v3(
+        d.x * speed + f.vel.x * 0.4,
+        d.y * speed + Math.max(0, f.vel.y) * 0.3,
+        d.z * speed + f.vel.z * 0.4,
+      ),
+      fuse: EQUIPS[kind].fuse,
+      stuck: false,
+    });
+    f.safe = 0;
+  }
+
+  private stepProjectiles(dt: number) {
+    const keep: Projectile[] = [];
+    for (const p of this.projectiles) {
+      p.fuse -= dt;
+      let gone = p.fuse <= 0;
+      if (!p.stuck && !gone) {
+        p.vel.y -= (p.kind === "recon" ? 5 : 13) * dt;
+        const speed = Math.hypot(p.vel.x, p.vel.y, p.vel.z);
+        const d = v3(p.vel.x / speed, p.vel.y / speed, p.vel.z / speed);
+        const hit = rayBoxes(this.boxes, p.pos, d, speed * dt + 0.08);
+        if (hit) {
+          const t = Math.max(0, hit.t - 0.08);
+          p.pos = v3(p.pos.x + d.x * t, p.pos.y + d.y * t, p.pos.z + d.z * t);
+          if (p.kind === "molotov" || p.kind === "recon") gone = true;
+          else {
+            const dot = p.vel.x * hit.n.x + p.vel.y * hit.n.y + p.vel.z * hit.n.z;
+            p.vel.x = (p.vel.x - hit.n.x * dot * 1.42) * 0.72;
+            p.vel.y = (p.vel.y - hit.n.y * dot * 1.42) * 0.72;
+            p.vel.z = (p.vel.z - hit.n.z * dot * 1.42) * 0.72;
+            if (speed > 2) this.events.push({ type: "bounce", kind: p.kind, at: { ...p.pos } });
+            if (Math.hypot(p.vel.x, p.vel.y, p.vel.z) < 0.7 && hit.n.y > 0.5) p.stuck = true;
+          }
+        } else {
+          p.pos.x += p.vel.x * dt;
+          p.pos.y += p.vel.y * dt;
+          p.pos.z += p.vel.z * dt;
+          if (p.kind === "molotov" && this.touchesEnemy(p)) gone = true;
+        }
+        if (Math.abs(p.pos.x) > HALF_X + 3 || Math.abs(p.pos.z) > HALF_Z + 3) continue;
+      }
+      if (gone) this.setOff(p);
+      else keep.push(p);
+    }
+    this.projectiles = keep;
+  }
+
+  private touchesEnemy(p: Projectile) {
+    const owner = this.fighters[p.owner]!;
+    return this.enemies(owner).some((e) => dist(chestOf(e), p.pos) < 0.7);
+  }
+
+  private setOff(p: Projectile) {
+    const owner = this.fighters[p.owner]!;
+    const eq = EQUIPS[p.kind];
+    if (p.kind === "frag") {
+      this.explode(p.pos, eq.radius, 135, owner, "frag");
+      return;
+    }
+    this.events.push({ type: "pop", kind: p.kind, at: { ...p.pos } });
+    if (p.kind === "flash") {
+      const from = v3(p.pos.x, p.pos.y + 0.15, p.pos.z);
+      for (const f of this.fighters) {
+        if (!f.alive || (f.team === owner.team && f !== owner)) continue;
+        const eye = eyeOf(f);
+        const d = dist(eye, from);
+        if (d > eq.radius || !clearLine(this.boxes, eye, from) || this.inSmoke(eye, from)) continue;
+        const look = dirOf(f.yaw, f.pitch);
+        const facing =
+          (look.x * (from.x - eye.x) + look.y * (from.y - eye.y) + look.z * (from.z - eye.z)) /
+          (d || 1);
+        const power = (facing > 0.3 ? 1 : 0.35) * (1 - (d / eq.radius) * 0.6);
+        f.blind = Math.max(f.blind, eq.lasts * power);
+        this.events.push({ type: "flashed", who: f.id, amount: power });
+      }
+      return;
+    }
+    const y =
+      p.kind === "molotov"
+        ? p.pos.y -
+          (rayBoxes(this.boxes, v3(p.pos.x, p.pos.y + 0.05, p.pos.z), v3(0, -1, 0), 20)?.t ?? 0) +
+          0.05
+        : p.pos.y;
+    this.zones.push({
+      id: this.nextId++,
+      kind: p.kind,
+      owner: p.owner,
+      pos: v3(p.pos.x, y, p.pos.z),
+      left: eq.lasts,
+      total: eq.lasts,
+      radius: eq.radius,
+      tick: 0,
+    });
+  }
+
+  private explode(at: V3, radius: number, power: number, by: Fighter, how: "frag" | "barrel") {
+    const from = v3(at.x, at.y + 0.15, at.z);
+    this.events.push({ type: "boom", at: { ...at }, radius });
+    for (const f of this.fighters) {
+      if (!f.alive) continue;
+      const d = dist(chestOf(f), from);
+      if (d > radius) continue;
+      if (!clearLine(this.boxes, from, chestOf(f)) && !clearLine(this.boxes, from, eyeOf(f)))
+        continue;
+      const amount = power * (1 - (d / radius) ** 1.4) * (f === by ? 0.6 : 1);
+      this.hurt(f, by, amount, how, false, chestOf(f));
+    }
+    for (const b of [...this.boxes])
+      if (b.hp !== undefined && dist(v3(b.x, b.y + b.h / 2, b.z), at) < radius * 0.5)
+        this.hurtBox(b, 100, by);
+  }
+
+  private stepZones(dt: number) {
+    for (const z of this.zones) {
+      z.left -= dt;
+      z.tick -= dt;
+      const owner = this.fighters[z.owner]!;
+      if (z.kind === "molotov" && z.tick <= 0) {
+        z.tick = 0.25;
+        for (const f of this.fighters) {
+          if (!f.alive || (f.team === owner.team && f !== owner)) continue;
+          if (Math.hypot(f.pos.x - z.pos.x, f.pos.z - z.pos.z) > z.radius) continue;
+          if (Math.abs(f.pos.y - z.pos.y) > 1) continue;
+          if (!clearLine(this.boxes, v3(z.pos.x, z.pos.y + 0.4, z.pos.z), chestOf(f))) continue;
+          this.hurt(f, owner, 8.5, "molotov", false, chestOf(f));
+        }
+      }
+      if (z.kind === "recon" && z.tick <= 0) {
+        z.tick = 1;
+        for (const f of this.enemies(owner))
+          if (dist(chestOf(f), z.pos) < z.radius) f.spotted.set(owner.team, 1.3);
+      }
+    }
+    this.zones = this.zones.filter((z) => z.left > 0);
+  }
+
+  /** How big a smoke cloud is right now: it puffs up, then thins out. */
+  static smokeSize(z: Zone) {
+    const age = z.total - z.left;
+    return z.radius * Math.min(1, age / 0.9) * Math.min(1, z.left / 1.2);
+  }
+
+  /** True when a smoke cloud is between two points. */
+  inSmoke(a: V3, b: V3) {
+    return this.zones.some((z) => {
+      if (z.kind !== "smoke") return false;
+      const r = Match.smokeSize(z) * 0.9;
+      const c = v3(z.pos.x, z.pos.y + 1, z.pos.z);
+      const d = v3(b.x - a.x, b.y - a.y, b.z - a.z);
+      const l2 = d.x * d.x + d.y * d.y + d.z * d.z || 1;
+      const t = Math.max(
+        0,
+        Math.min(1, ((c.x - a.x) * d.x + (c.y - a.y) * d.y + (c.z - a.z) * d.z) / l2),
+      );
+      return dist(c, v3(a.x + d.x * t, a.y + d.y * t, a.z + d.z * t)) < r;
+    });
+  }
+
+  canSee(f: Fighter, e: Fighter) {
+    const eye = eyeOf(f);
+    const head = eyeOf(e);
+    if (this.inSmoke(eye, head)) return false;
+    return clearLine(this.boxes, eye, head) || clearLine(this.boxes, eye, chestOf(e));
+  }
+}
