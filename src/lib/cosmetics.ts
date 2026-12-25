@@ -22,12 +22,13 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   name: "Name style",
 };
 
-export type Collection = "anniv" | "ny" | "frost" | "xmas" | "aqua" | "food" | "mn" | "mk" | "hk" | "classic" | "relic" | "owner" | "admin";
+export type Collection = "anniv" | "bday" | "ny" | "frost" | "xmas" | "aqua" | "food" | "mn" | "mk" | "hk" | "classic" | "relic" | "owner" | "admin";
 /** Named groups of items, in the order the shop and Settings show them. */
 export const COLLECTIONS: { id: Collection; name: string; blurb: string }[] = [
   { id: "anniv", name: "Horizon 50th Anniversary", blurb: "Made for Horizon's 50th day." },
   { id: "ny", name: "New Year", blurb: "Ring in 2027 with fireworks and confetti." },
   { id: "frost", name: "Frostfall Festival", blurb: "Earned on the reward track in January 2027. Never sold." },
+  { id: "bday", name: "Birthday", blurb: "A gift from Horizon on your birthday. Never sold." },
   { id: "xmas", name: "First Christmas with Horizon", blurb: "From our very first Christmas together." },
   { id: "aqua", name: "Aquatic", blurb: "Straight out of the deep blue sea." },
   { id: "food", name: "Food", blurb: "Something tasty for your avatar." },
@@ -171,6 +172,8 @@ export const DECORATIONS: Decoration[] = [
   { id: "ff_penguin", name: "Penguin Pal", ring: "none", anim: "" },
   { id: "ff_globe", name: "Snow Globe", ring: "none", anim: "" },
   { id: "ff_fox", name: "Frostfall Fox", ring: "none", anim: "" },
+  // The birthday gift (docs/database/birthdays.sql), never sold. Art in components/horizon/birthday-art.tsx.
+  { id: "bd_cake", name: "Birthday Cake", ring: "none", anim: "" },
   // Admin only (ids start with "ad_"): only Horizon admins can wear these
   { id: "ad_aegis", name: "Aegis Shield", ring: "conic-gradient(#b3122e,#c9d2e3,#ff4d4d,#c9d2e3,#b3122e)", anim: spin(5) },
   { id: "ad_radar", name: "Overwatch Radar", ring: "conic-gradient(#0f2a1e,#3dff9a,#0f2a1e,#9dffcb,#0f2a1e)", anim: spin(3.2) },
@@ -593,10 +596,14 @@ const FESTIVAL: Record<string, Rarity> = {
 };
 export const isFestival = (kind: ItemKind, id: string) => itemKey(kind, id) in FESTIVAL;
 
+/** The birthday gift: only given out on your birthday, so its shop row is exclusive and hidden too. */
+export const isBirthdayGift = (kind: ItemKind, id: string) => kind === "deco" && id === "bd_cake";
+
 export function itemInfo(kind: ItemKind, id: string): { rarity: Rarity; price: number; exclusive: boolean; hidden: boolean } {
   if (isAdminOnly(kind, id)) return { rarity: "Admin", price: 0, exclusive: false, hidden: true };
   if (isRelic(kind, id)) return { rarity: "Mythic", price: 0, exclusive: true, hidden: true };
   if (isFestival(kind, id)) return { rarity: FESTIVAL[itemKey(kind, id)]!, price: 0, exclusive: true, hidden: true };
+  if (isBirthdayGift(kind, id)) return { rarity: "Epic", price: 0, exclusive: true, hidden: true };
   const row = shopRows.get(itemKey(kind, id));
   if (row) {
     if (row.exclusive) return { rarity: "Exclusive", price: 0, exclusive: true, hidden: !!row.hidden };
@@ -619,6 +626,7 @@ export function collectionOf(kind: ItemKind, id: string): Collection {
   if (isAdminOnly(kind, id)) return "admin";
   if (isRelic(kind, id)) return "relic";
   if (isFestival(kind, id)) return "frost";
+  if (isBirthdayGift(kind, id)) return "bday";
   if (itemInfo(kind, id).exclusive) return "owner";
   if (isAnniversary(kind, id)) return "anniv";
   if (id.startsWith("ny_")) return "ny";

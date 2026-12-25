@@ -125,3 +125,8 @@ an admin. Until it is run, PLUS members can't claim them free. Safe to run more 
 Snowflakes, a 30-step reward track, and server goals that unlock four emojis and a server banner. Every reward is
 checked in the database, and the items are never sold. Rewards can be collected until 7 February. Run it after
 `even_more_glome_rewards.sql`. Until it is run, the festival page says it's almost ready. Safe to run more than once.
+
+`birthdays.sql` switches on birthdays (Settings > Profile): a cake by your name on the day, and a gift of 250 Glomes
+plus the never-sold Birthday Cake decoration. Only the day and month are kept, and nobody can look up someone else's.
+The date must be saved 7 days before to get the gift, and gifts are at least 360 days apart. Until it is run, Settings
+says birthdays are almost ready. Safe to run more than once.
