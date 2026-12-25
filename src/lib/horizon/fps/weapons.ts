@@ -536,7 +536,7 @@ export interface Melee {
   sweeps?: boolean;
   /** Jump again in the air while you hold this. */
   doubleJump?: boolean;
-  /** Speed of the lunge that comes with each swing. */
+  /** How many metres each swing carries you forward, during its wind-up. */
   dash?: number;
 }
 
@@ -603,7 +603,7 @@ export const MELEES: Record<MeleeId, Melee> = {
     id: "scythe",
     name: "Scythe",
     kind: "Dashing melee",
-    blurb: "Each swing throws you forward and sweeps through everyone in front.",
+    blurb: "Each swing dashes you 5 metres forward and sweeps through everyone in front.",
     damage: 62,
     reach: 2.8,
     arc: 65,
@@ -613,7 +613,7 @@ export const MELEES: Record<MeleeId, Melee> = {
     move: 1.06,
     breaksCover: false,
     sweeps: true,
-    dash: 13,
+    dash: 5,
   },
   sledge: {
     id: "sledge",

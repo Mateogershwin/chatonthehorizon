@@ -353,6 +353,29 @@ describe("round two", () => {
     far.run(0.5, { fire: true });
     expect(far.foe.hp).toBe(100);
   });
+  it("scythe dashes a long way, but stops at an enemy and at walls", () => {
+    const go = (gap: number) => {
+      const d = duel({ melee: "scythe" }, gap);
+      const from = d.me.pos.x;
+      d.run(0.5, (t) => ({ quickMelee: t === 0 }));
+      return { gone: d.me.pos.x - from, foe: d.foe };
+    };
+    const open = go(20);
+    expect(open.gone).toBeGreaterThan(4.8);
+    expect(open.gone).toBeLessThan(7);
+    expect(open.foe.hp).toBe(100);
+    for (const gap of [1, 2.5, 4, 6]) expect(go(gap).foe.hp, `${gap} m`).toBe(38);
+    expect(go(4).gone).toBeLessThan(3.5);
+    // off a ledge it slows down again instead of flying across the map
+    const d = duel({ melee: "scythe" }, 38);
+    d.me.pos.y = 3;
+    const from = d.me.pos.x;
+    d.run(0.6, (t) => ({ quickMelee: t === 0 }));
+    expect(d.me.pos.x - from).toBeGreaterThan(4.8);
+    expect(d.me.pos.x - from).toBeLessThan(7.5);
+    for (const f of d.m.fighters)
+      expect(isFree(d.m.boxes, f.pos.x, f.pos.y, f.pos.z, 0.3, 1.8)).toBe(true);
+  });
   it("medkit heals, jump pad launches, scythe dashes", () => {
     const { me, run } = duel({ equips: ["medkit", "jumppad"], melee: "scythe" }, 40);
     me.hp = 20;
