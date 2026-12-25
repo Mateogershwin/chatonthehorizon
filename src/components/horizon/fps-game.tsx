@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ChevronsDown,
   ChevronsUp,
+  Smile,
   Crosshair,
   Pause,
   Play,
@@ -24,10 +25,13 @@ import {
   MapPicker,
   Picture,
   Tasks,
-  WrapPicker,
+  LookPicker,
   duskfireKey,
   useDuskfire,
 } from "@/components/horizon/fps-lobby";
+import { ExtrasPicker, ShopTab } from "@/components/horizon/fps-shop";
+import { EFFECT_IDS, type EffectId, type Item } from "@/lib/horizon/fps/catalog";
+import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
 import { finishRun, startRun, type Payout } from "@/lib/horizon/fps/rewards";
 import { LOOKS, ownedSkins, type LookId, type Skins } from "@/lib/horizon/fps/skins";
@@ -54,8 +58,11 @@ import {
 
 interface Save {
   loadout: Loadout;
-  /** The wrap on each weapon. */
+  /** The wrap or skin on each weapon. */
   skins: Skins;
+  effect: EffectId | null;
+  /** The emote you do when you win. */
+  victory: EmoteId;
   map: MapId | "random";
   mode: ModeId;
   difficulty: Difficulty;
@@ -70,6 +77,8 @@ interface Save {
 const FRESH: Save = {
   loadout: DEFAULT_LOADOUT,
   skins: {},
+  effect: null,
+  victory: "cheer",
   map: "random",
   mode: "teams",
   difficulty: "normal",
@@ -91,6 +100,8 @@ function loadSave(uid: string | null | undefined): Save {
     return {
       loadout: cleanLoadout(raw.loadout),
       skins: raw.skins && typeof raw.skins === "object" ? raw.skins : {},
+      effect: EFFECT_IDS.find((x) => x === raw.effect) ?? null,
+      victory: EMOTE_IDS.find((x) => x === raw.victory) ?? "cheer",
       map: MAP_IDS.find((m) => m === raw.map) ?? "random",
       mode: raw.mode === "solo" ? "solo" : "teams",
       difficulty:
@@ -185,6 +196,16 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
   );
 }
 
+/** The effect and emotes from a save that someone really owns. */
+function ownedExtras(save: Save, owned: readonly string[]) {
+  const emotes = EMOTE_IDS.filter((id) => !EMOTES[id].rarity || owned.includes(`emote:${id}`));
+  return {
+    effect: save.effect && owned.includes(`effect:${save.effect}`) ? save.effect : null,
+    victory: emotes.includes(save.victory) ? save.victory : ("cheer" as const),
+    emotes,
+  };
+}
+
 type Update = (patch: Partial<Save> | ((s: Save) => Partial<Save>)) => void;
 
 function Lobby({
@@ -203,6 +224,29 @@ function Lobby({
   onPlay: () => void;
 }) {
   const { uid } = useHorizon();
+  const [tab, setTab] = useState<"play" | "shop" | "locker">("play");
+  const wear = (item: Item) => {
+    if (item.effect) update({ effect: item.effect });
+    if (item.emote) update({ victory: item.emote });
+    const look = item.look;
+    if (look) {
+      const weapon = LOOKS[look].weapon;
+      update((s) => {
+        if (!weapon) return { skins: { ...s.skins, [s.loadout.primary]: look } };
+        // a skin comes with its weapon in hand
+        const slot = (["primary", "secondary", "melee"] as const).find((k) =>
+          (k === "primary" ? PRIMARIES : k === "secondary" ? SECONDARIES : MELEE_IDS).some(
+            (w) => w === weapon,
+          ),
+        )!;
+        return {
+          skins: { ...s.skins, [weapon]: look },
+          loadout: { ...s.loadout, [slot]: weapon } as Loadout,
+        };
+      });
+    }
+    setTab("locker");
+  };
   return (
     <div className="h-full overflow-y-auto bg-[radial-gradient(120%_70%_at_50%_0%,#ff8a3c55,#7a2f6a55_45%,transparent_75%)]">
       <div className="mx-auto max-w-6xl space-y-5 p-4 pb-28 md:p-8 md:pb-28">
@@ -238,41 +282,87 @@ function Lobby({
           </dl>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2">
-          {(Object.keys(MODES) as ModeId[]).map((id) => (
+        <nav className="flex w-fit rounded-full bg-white/10 p-1" aria-label="Duskfire">
+          {(
+            [
+              ["play", "Play"],
+              ["shop", "Shop"],
+              ["locker", "Locker"],
+            ] as const
+          ).map(([id, text]) => (
             <button
               key={id}
-              onClick={() => update({ mode: id })}
-              aria-pressed={save.mode === id}
+              onClick={() => setTab(id)}
+              aria-current={tab === id ? "page" : undefined}
               className={cn(
-                "rounded-2xl border-2 p-4 text-left transition",
-                save.mode === id
-                  ? "border-orange-400 bg-orange-500/20"
-                  : "border-white/10 bg-white/5 hover:border-white/30",
+                "rounded-full px-6 py-2 font-display font-extrabold transition",
+                tab === id ? "bg-white text-[#1a1026]" : "text-white/80 hover:text-white",
               )}
             >
-              <span className="font-display text-lg font-extrabold">{MODES[id].name}</span>
-              <span className="mt-0.5 block text-sm text-white/70">{MODES[id].blurb}</span>
+              {text}
             </button>
           ))}
-        </div>
+        </nav>
+        {tab === "shop" && (
+          <ShopTab
+            uid={uid}
+            owned={owned}
+            studio={studio}
+            primary={save.loadout.primary}
+            onWear={wear}
+          />
+        )}
+        {tab === "locker" && (
+          <>
+            <LookPicker
+              loadout={save.loadout}
+              skins={save.skins}
+              owned={owned}
+              studio={studio}
+              onChange={(skins) => update({ skins })}
+            />
+            <ExtrasPicker
+              owned={owned}
+              studio={studio}
+              effect={save.effect}
+              victory={save.victory}
+              onEffect={(effect) => update({ effect })}
+              onVictory={(victory) => update({ victory })}
+            />
+          </>
+        )}
+        {tab === "play" && (
+          <>
+            <div className="grid gap-3 md:grid-cols-2">
+              {(Object.keys(MODES) as ModeId[]).map((id) => (
+                <button
+                  key={id}
+                  onClick={() => update({ mode: id })}
+                  aria-pressed={save.mode === id}
+                  className={cn(
+                    "rounded-2xl border-2 p-4 text-left transition",
+                    save.mode === id
+                      ? "border-orange-400 bg-orange-500/20"
+                      : "border-white/10 bg-white/5 hover:border-white/30",
+                  )}
+                >
+                  <span className="font-display text-lg font-extrabold">{MODES[id].name}</span>
+                  <span className="mt-0.5 block text-sm text-white/70">{MODES[id].blurb}</span>
+                </button>
+              ))}
+            </div>
 
-        <Tasks uid={uid} studio={studio} />
-        <MapPicker value={save.map} onChange={(map) => update({ map })} />
-        <LoadoutPicker
-          value={save.loadout}
-          onChange={(loadout) => update({ loadout })}
-          studio={studio}
-        />
-        <WrapPicker
-          loadout={save.loadout}
-          skins={save.skins}
-          owned={owned}
-          studio={studio}
-          onChange={(skins) => update({ skins })}
-        />
-        <Settings save={save} update={update} />
-        <Controls />
+            <Tasks uid={uid} studio={studio} />
+            <MapPicker value={save.map} onChange={(map) => update({ map })} />
+            <LoadoutPicker
+              value={save.loadout}
+              onChange={(loadout) => update({ loadout })}
+              studio={studio}
+            />
+            <Settings save={save} update={update} />
+            <Controls />
+          </>
+        )}
       </div>
       <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 border-t border-white/10 bg-[#120b1c]/90 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
         <Choice
@@ -490,7 +580,8 @@ function Controls() {
     ["R", "Reload"],
     ["1 2 3", "Switch weapon"],
     ["V", "Quick melee"],
-    ["Q / G", "Throw equipment"],
+    ["Q / G", "Use equipment"],
+    ["B", "Emotes"],
     ["Esc", "Pause"],
   ];
   return (
@@ -548,12 +639,16 @@ function Arena({
   const [place] = useState<MapId>(() =>
     save.map === "random" ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)]! : save.map,
   );
-  const first = useRef({ save, skins: ownedSkins(save.skins, owned, ALL_WEAPONS) });
+  const first = useRef({
+    save,
+    skins: ownedSkins(save.skins, owned, ALL_WEAPONS),
+    ...ownedExtras(save, owned),
+  });
   const { uid } = useHorizon();
   const qc = useQueryClient();
 
   useEffect(() => {
-    const { save: s, skins } = first.current;
+    const { save: s, skins, effect, victory, emotes } = first.current;
     // the server times the match and pays for it once, when it ends or you leave
     const run = uid ? startRun().catch(() => null) : null;
     let paid = false;
@@ -583,6 +678,9 @@ function Arena({
           map: place,
           loadout: s.loadout,
           skins,
+          effect,
+          victory,
+          emotes,
           sensitivity: s.sensitivity,
           volume: s.volume,
           quality: s.quality,
@@ -683,6 +781,15 @@ function Arena({
         >
           <Pause className="h-5 w-5" />
         </button>
+      )}
+      {hud?.wheel && !paused && !result && (
+        <EmoteMenu
+          emotes={first.current.emotes}
+          studio={studio}
+          touch={touch}
+          onPick={(id) => game.current?.emote(id)}
+          onClose={() => game.current?.toggleWheel(false)}
+        />
       )}
       {board && !result && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 p-4">
@@ -842,6 +949,7 @@ function HudLayer({
         className={cn(
           "absolute",
           touch ? "left-1/2 top-[4.6rem] w-40 -translate-x-1/2" : "bottom-5 left-5 w-64",
+          touch && hud.emoting && "hidden",
         )}
       >
         <div className={cn(panel, "flex items-center gap-3 px-3 py-2")}>
@@ -868,6 +976,7 @@ function HudLayer({
         className={cn(
           "absolute text-right",
           touch ? "left-1/2 top-[7.2rem] -translate-x-1/2" : "bottom-5 right-5",
+          touch && hud.emoting && "hidden",
         )}
       >
         <div className={cn("[text-shadow:0_1px_4px_#000]", touch ? "px-3 py-1" : "px-1 py-2")}>
@@ -1135,6 +1244,13 @@ function TouchPad({ game, hud }: { game: React.RefObject<FpsGame | null>; hud: H
       >
         <Swords className="h-5 w-5" />
       </button>
+      <button
+        aria-label="Emotes"
+        className={cn(btn, "right-[4.25rem] top-3 h-11 w-11")}
+        onPointerDown={() => game.current?.toggleWheel()}
+      >
+        <Smile className="h-5 w-5" />
+      </button>
       {hud?.equips.map(([id, n], i) => (
         <button
           key={id}
@@ -1164,6 +1280,52 @@ const SHORT: Record<EquipId, string> = {
   medkit: "Heal",
   jumppad: "Pad",
 };
+
+/** Your emotes. Keys on a computer, taps on a phone. */
+function EmoteMenu({
+  emotes,
+  studio,
+  touch,
+  onPick,
+  onClose,
+}: {
+  emotes: EmoteId[];
+  studio: Studio | null;
+  touch: boolean;
+  onPick: (id: EmoteId) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className={cn(
+        "absolute inset-0 flex items-center justify-center p-4",
+        touch ? "touch-auto bg-black/45" : "pointer-events-none",
+      )}
+      onPointerDown={onClose}
+    >
+      <div className="grid max-w-2xl grid-cols-5 gap-2 rounded-3xl bg-[#1a1026]/85 p-3">
+        {emotes.map((id, i) => (
+          <button
+            key={id}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              onPick(id);
+            }}
+            className="flex w-full min-w-0 flex-col items-center rounded-2xl bg-white/5 p-2 text-center text-xs font-bold leading-tight"
+          >
+            <Picture studio={studio} id={`emote:${id}`} className="h-16 w-full md:h-20" />
+            <span className="mt-1">
+              {!touch && (
+                <kbd className="mr-1 rounded bg-white/20 px-1.5 font-sans">{(i + 1) % 10}</kbd>
+              )}
+              {EMOTES[id].name}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function PauseMenu({
   save,
@@ -1205,7 +1367,7 @@ function PauseMenu({
         <Settings save={save} update={update} />
         <p className="text-sm text-white/70">New weapons are ready the next time you respawn.</p>
         <LoadoutPicker value={save.loadout} onChange={onLoadout} studio={studio} />
-        <WrapPicker
+        <LookPicker
           loadout={save.loadout}
           skins={save.skins}
           owned={owned}

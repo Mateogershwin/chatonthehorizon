@@ -2605,3 +2605,62 @@
     display: none;
   }
 }
+
+/* Duskfire: opening a box */
+@keyframes df-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  15%,
+  45%,
+  75% {
+    transform: translateX(-7px) rotate(-3deg);
+  }
+  30%,
+  60%,
+  90% {
+    transform: translateX(7px) rotate(3deg);
+  }
+}
+@keyframes df-rise {
+  from {
+    opacity: 0;
+    transform: translateY(90px) scale(0.3);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-8px) scale(1.06);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes df-rays {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+.df-shake {
+  animation: df-shake 0.55s ease-in-out infinite;
+}
+.df-rise {
+  animation: df-rise 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.df-rays {
+  transform: translate(-50%, -50%);
+  opacity: 0.4;
+  background: repeating-conic-gradient(var(--ray) 0deg 7deg, transparent 7deg 20deg);
+  mask-image: radial-gradient(circle, #000 0%, transparent 42%);
+  animation: df-rays 40s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .df-shake,
+  .df-rise,
+  .df-rays {
+    animation: none;
+  }
+}

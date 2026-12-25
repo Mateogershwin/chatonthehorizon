@@ -1,9 +1,11 @@
 /**
- * What weapons are made of: steel, polymer, wood and cloth, all painted on small canvases,
- * and the wraps that cover a weapon from end to end.
+ * What weapons are made of: steel, polymer, wood and cloth, all painted on small canvases.
+ * A look covers them: a wrap goes over the whole weapon, a skin paints it part by part.
  */
 import * as THREE from "three";
-import type { LookId } from "./skins";
+import { around, canvasTex } from "./canvas";
+import { PAINTS, SKIN_METAL, type Metal } from "./paints";
+import { LOOKS, type LookId } from "./skins";
 
 export type MatId =
   | "poly"
@@ -30,48 +32,6 @@ export type MatId =
   | "white"
   | "dark"
   | "metal";
-
-type Rand = () => number;
-function rng(seed: number): Rand {
-  let s = seed;
-  return () => (s = (s * 16807) % 2147483647) / 2147483647;
-}
-
-export function canvasTex(
-  size: number,
-  draw: (c: CanvasRenderingContext2D, r: Rand, s: number) => void,
-  colour = true,
-) {
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = size;
-  const c = cv.getContext("2d");
-  if (c) draw(c, rng(size * 31 + 7), size);
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  if (colour) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-/** Runs a drawing again on every side it hangs over, so the pattern repeats without a seam. */
-export function around(
-  c: CanvasRenderingContext2D,
-  s: number,
-  x: number,
-  y: number,
-  reach: number,
-  draw: () => void,
-) {
-  for (const ox of [-s, 0, s])
-    for (const oy of [-s, 0, s]) {
-      if (x + ox + reach < 0 || x + ox - reach > s || y + oy + reach < 0 || y + oy - reach > s)
-        continue;
-      c.save();
-      c.translate(x + ox, y + oy);
-      draw();
-      c.restore();
-    }
-}
 
 // ------------------------------------------------------------------ plain materials
 
@@ -224,345 +184,13 @@ const WRAPPED: MatId[] = [
   "blade",
   "shell",
 ];
-
-// ------------------------------------------------------------------ wraps
-
-interface Paint {
-  map: THREE.Texture;
-  bump?: number;
-  roughness: number;
-  metalness: number;
-  /** The parts of the picture that glow. */
-  glow?: THREE.Texture;
-}
-
-function candycane(): Paint {
-  const map = canvasTex(512, (c, _r, s) => {
-    c.fillStyle = "#fbf3ee";
-    c.fillRect(0, 0, s, s);
-    const band = (at: number, w: number, color: string) => {
-      c.strokeStyle = color;
-      c.lineWidth = w;
-      for (let k = -2; k <= 4; k++) {
-        c.beginPath();
-        c.moveTo(at + (k * s) / 2 - s, -10);
-        c.lineTo(at + (k * s) / 2 + 20, s + 10);
-        c.stroke();
-      }
-    };
-    band(0, 62, "#c4121f");
-    band(-14, 14, "#e64452");
-    band(24, 8, "#8f0a16");
-    band(76, 9, "#d3202d");
-    band(98, 9, "#d3202d");
-    band(140, 5, "#1f8a4d");
-  });
-  return { map, roughness: 0.16, metalness: 0 };
-}
-
-function gingerbread(): Paint {
-  const map = canvasTex(1024, (c, r, s) => {
-    c.fillStyle = "#8a4a1b";
-    c.fillRect(0, 0, s, s);
-    for (let i = 0; i < 70; i++) {
-      const rad = 20 + r() * 90;
-      const col = r() < 0.5 ? "90,44,14" : "214,150,84";
-      around(c, s, r() * s, r() * s, rad, () => {
-        const g = c.createRadialGradient(0, 0, 0, 0, 0, rad);
-        g.addColorStop(0, `rgba(${col},0.24)`);
-        g.addColorStop(1, `rgba(${col},0)`);
-        c.fillStyle = g;
-        c.fillRect(-rad, -rad, rad * 2, rad * 2);
-      });
-    }
-    for (let i = 0; i < 9000; i++) {
-      c.fillStyle = `rgba(${r() < 0.5 ? "70,32,8" : "236,184,120"},${r() * 0.3})`;
-      c.fillRect(r() * s, r() * s, 1 + r() * 3, 1 + r() * 2);
-    }
-    const icing = (w: number, path: () => void) => {
-      c.lineCap = c.lineJoin = "round";
-      c.save();
-      c.translate(2, 4);
-      c.strokeStyle = "rgba(60,26,6,0.55)";
-      c.lineWidth = w + 2;
-      path();
-      c.restore();
-      c.strokeStyle = "#fff8ef";
-      c.lineWidth = w;
-      path();
-      c.strokeStyle = "rgba(255,255,255,0.9)";
-      c.lineWidth = w * 0.3;
-      path();
-    };
-    // loops of icing along the edges
-    for (const y of [70, 326, 582, 838]) {
-      icing(9, () => {
-        c.beginPath();
-        for (let x = 0; x <= s; x += 8) c.lineTo(x, y + Math.sin((x / s) * Math.PI * 32) * 15);
-        c.stroke();
-      });
-      for (let i = 0; i < 16; i++) {
-        c.fillStyle = ["#d8262f", "#2b9d57", "#f3c33c"][i % 3]!;
-        c.beginPath();
-        c.arc(i * 64 + 32, y - 34, 9, 0, 7);
-        c.fill();
-        c.fillStyle = "rgba(255,255,255,0.6)";
-        c.beginPath();
-        c.arc(i * 64 + 29, y - 37, 3, 0, 7);
-        c.fill();
-      }
-    }
-    const person = (x: number, y: number, k: number, turn: number) =>
-      around(c, s, x, y, 90 * k, () => {
-        c.rotate(turn);
-        c.scale(k, k);
-        const body = () => {
-          c.beginPath();
-          c.arc(0, -44, 26, 0, 7);
-          c.fill();
-          c.lineWidth = 27;
-          c.lineCap = "round";
-          for (const [x1, y1, x2, y2] of [
-            [0, -10, -40, -18],
-            [0, -10, 40, -18],
-            [0, 0, 0, 20],
-            [-6, 16, -20, 58],
-            [6, 16, 20, 58],
-          ] as const) {
-            c.beginPath();
-            c.moveTo(x1, y1);
-            c.lineTo(x2, y2);
-            c.stroke();
-          }
-        };
-        c.save();
-        c.translate(3, 5);
-        c.fillStyle = c.strokeStyle = "rgba(50,20,4,0.6)";
-        body();
-        c.restore();
-        c.fillStyle = c.strokeStyle = "#6b3510";
-        body();
-        c.save();
-        c.scale(0.9, 0.93);
-        c.fillStyle = c.strokeStyle = "#b56f30";
-        body();
-        c.restore();
-        c.fillStyle = "#2a1306";
-        for (const e of [-9, 9]) {
-          c.beginPath();
-          c.arc(e, -49, 3.4, 0, 7);
-          c.fill();
-        }
-        icing(3.6, () => {
-          c.beginPath();
-          c.arc(0, -44, 12, 0.35, Math.PI - 0.35);
-          c.stroke();
-          for (const [ax, ay, n] of [
-            [-42, -18, 1],
-            [42, -18, 1],
-            [-20, 54, 0],
-            [20, 54, 0],
-          ] as const) {
-            c.beginPath();
-            for (let i = 0; i <= 6; i++) {
-              const o = i % 2 ? 3 : -3;
-              if (n) c.lineTo(ax + o, ay - 10 + i * 3.4);
-              else c.lineTo(ax - 10 + i * 3.4, ay + o);
-            }
-            c.stroke();
-          }
-        });
-        for (const [i, by] of [-12, 4, 20].entries()) {
-          c.fillStyle = ["#d8262f", "#2b9d57", "#d8262f"][i]!;
-          c.beginPath();
-          c.arc(0, by, 5, 0, 7);
-          c.fill();
-        }
-      });
-    const heart = (x: number, y: number, k: number) =>
-      around(c, s, x, y, 40 * k, () => {
-        c.scale(k, k);
-        icing(6, () => {
-          c.beginPath();
-          c.moveTo(0, 24);
-          c.bezierCurveTo(-40, -6, -20, -34, 0, -12);
-          c.bezierCurveTo(20, -34, 40, -6, 0, 24);
-          c.stroke();
-        });
-      });
-    for (let row = 0; row < 4; row++)
-      for (let i = 0; i < 4; i++) {
-        const x = i * 256 + (row % 2 ? 128 : 0) + 60;
-        const y = 196 + row * 256;
-        person(x, y, 0.95, (r() - 0.5) * 0.5);
-        heart(x + 128, y, 1);
-      }
-  });
-  return { map, bump: 1.6, roughness: 0.72, metalness: 0 };
-}
-
-/** One letter is one stitch: r red, w white, g green, d dark red. */
-const JUMPER = [
-  "wwrwwrwwrwwrwwrwwrwwrwwr",
-  "rrrrrrrrrrrrrrrrrrrrrrrr",
-  "rrrrrwrrrrrrrrrrrwrrrrrr",
-  "rrwrrwrrwrrrrrwrrwrrwrrr",
-  "rrrwrwrwrrrwrrrwrwrwrrrw",
-  "rrrrwwwrrrrrrrrrwwwrrrrr",
-  "rwwwwrwwwwrrrwwwwrwwwwrr",
-  "rrrrwwwrrrrrrrrrwwwrrrrr",
-  "rrrwrwrwrrrwrrrwrwrwrrrw",
-  "rrwrrwrrwrrrrrwrrwrrwrrr",
-  "rrrrrwrrrrrrrrrrrwrrrrrr",
-  "rrrrrrrrrrrrrrrrrrrrrrrr",
-  "ggwggggwggggwggggwggggwg",
-  "gwgwggwgwggwgwggwgwggwgw",
-  "wggwwwggwwwggwwwggwwwggw",
-  "gggggggggggggggggggggggg",
-  "wwwwwwwwwwwwwwwwwwwwwwww",
-  "wwwwwrwrwwwwwwwwwrwrwwww",
-  "wwwwrwrwwwwwwwwwrwrwwwww",
-  "wwwwwrrwwwwwwwwwwrrwwwww",
-  "wrwwwrrrwwwwwrwwwrrrwwww",
-  "wrrrrrwwwwwwwrrrrrwwwwww",
-  "wwrrrrwwwwwwwwrrrrwwwwww",
-  "wwrwwrwwwwwwwwrwwrwwwwww",
-];
-function knit(): Paint {
-  const map = canvasTex(1008, (c, r, s) => {
-    const n = 24;
-    const size = s / n;
-    const ink: Record<string, [string, string]> = {
-      r: ["#b3202a", "#7d1019"],
-      w: ["#f3ede2", "#bfb4a3"],
-      g: ["#23694a", "#123f2b"],
-    };
-    c.fillStyle = "#4a0c12";
-    c.fillRect(0, 0, s, s);
-    for (let y = 0; y < n; y++)
-      for (let x = 0; x < n; x++) {
-        const [light, dark] = ink[JUMPER[y]![x]!]!;
-        for (const side of [-1, 1]) {
-          c.save();
-          c.translate((x + 0.5) * size + side * size * 0.23, (y + 0.5) * size);
-          c.rotate(side * -0.5);
-          const g = c.createLinearGradient(-size * 0.26, 0, size * 0.26, 0);
-          g.addColorStop(0, dark);
-          g.addColorStop(0.5, light);
-          g.addColorStop(1, dark);
-          c.fillStyle = g;
-          c.beginPath();
-          c.ellipse(0, 0, size * 0.25, size * 0.64, 0, 0, 7);
-          c.fill();
-          // strands of wool
-          c.strokeStyle = "rgba(255,255,255,0.2)";
-          c.lineWidth = 1;
-          for (let i = -2; i <= 2; i++) {
-            c.beginPath();
-            c.moveTo(i * 4 - 3, -size * 0.45);
-            c.lineTo(i * 4 + 3 + (r() - 0.5) * 3, size * 0.45);
-            c.stroke();
-          }
-          c.restore();
-        }
-      }
-  });
-  return { map, bump: 3, roughness: 0.96, metalness: 0 };
-}
-
-function lights(): Paint {
-  const bulbs: [number, number, string, number][] = [];
-  const s = 1024;
-  const spot = rng(99);
-  const wires = [128, 384, 640, 896];
-  const wireY = (y: number, x: number) => y + Math.sin((x / s) * Math.PI * 4 + y) * 34;
-  for (const [w, y] of wires.entries())
-    for (let i = 0; i < 9; i++) {
-      const x = ((i + (w % 2) * 0.5) / 9) * s;
-      const color = ["#ff4636", "#ffc531", "#3fdc7a", "#4aa8ff", "#ff6fd0"][(i + w * 2) % 5]!;
-      bulbs.push([x, wireY(y, x) + 16, color, (spot() - 0.5) * 0.8]);
-    }
-  const bulb = (c: CanvasRenderingContext2D, x: number, y: number, col: string, turn: number) =>
-    around(c, s, x, y, 70, () => {
-      const halo = c.createRadialGradient(0, 8, 0, 0, 8, 64);
-      halo.addColorStop(0, `${col}99`);
-      halo.addColorStop(1, `${col}00`);
-      c.fillStyle = halo;
-      c.fillRect(-64, -56, 128, 128);
-      c.rotate(turn);
-      c.fillStyle = col;
-      c.beginPath();
-      c.moveTo(-9, -4);
-      c.bezierCurveTo(-20, 16, -8, 34, 0, 40);
-      c.bezierCurveTo(8, 34, 20, 16, 9, -4);
-      c.fill();
-      c.fillStyle = "rgba(255,255,255,0.75)";
-      c.beginPath();
-      c.ellipse(-4, 12, 3, 9, 0.2, 0, 7);
-      c.fill();
-    });
-  const map = canvasTex(s, (c, r) => {
-    c.fillStyle = "#0c2417";
-    c.fillRect(0, 0, s, s);
-    // layers of fir branches, darker ones first
-    for (let i = 0; i < 230; i++) {
-      const len = 70 + r() * 70;
-      const turn = r() * 6.3;
-      const k = i / 230;
-      const x = r() * s;
-      const y = r() * s;
-      const seeds = Array.from({ length: 44 }, () => r());
-      around(c, s, x, y, len + 34, () => {
-        c.rotate(turn);
-        c.strokeStyle = `rgb(${52 + k * 40},${40 + k * 26},${22 + k * 12})`;
-        c.lineWidth = 3;
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.lineTo(len, 0);
-        c.stroke();
-        c.lineWidth = 2.4;
-        seeds.forEach((q, j) => {
-          const at = (j / 44) * len;
-          const side = j % 2 ? 1 : -1;
-          const g = 34 + k * 62 + q * 30;
-          c.strokeStyle = `rgb(${g * 0.32},${g},${g * 0.5})`;
-          c.beginPath();
-          c.moveTo(at, 0);
-          c.lineTo(at + 14 + q * 8, side * (18 + q * 14) * (1 - (at / len) * 0.5));
-          c.stroke();
-        });
-      });
-    }
-    c.strokeStyle = "#071009";
-    c.lineWidth = 6;
-    for (const y of wires) {
-      c.beginPath();
-      for (let x = 0; x <= s; x += 8) c.lineTo(x, wireY(y, x));
-      c.stroke();
-    }
-    for (const [x, y, , t] of bulbs)
-      around(c, s, x, y, 20, () => {
-        c.rotate(t);
-        c.fillStyle = "#d9b04a";
-        c.fillRect(-8, -16, 16, 14);
-      });
-    for (const [x, y, col, t] of bulbs) bulb(c, x, y, col, t);
-  });
-  const glow = canvasTex(s / 2, (c) => {
-    c.scale(0.5, 0.5);
-    c.fillStyle = "#000";
-    c.fillRect(0, 0, s, s);
-    for (const [x, y, col, t] of bulbs) bulb(c, x, y, col, t);
-  });
-  return { map, glow, bump: 1.2, roughness: 0.7, metalness: 0 };
-}
-
-const PAINTS: Record<Exclude<LookId, "standard">, () => Paint> = {
-  candycane,
-  gingerbread,
-  knit,
-  lights,
-};
+/** Skins paint these, and give the metal parts a metal of their own. */
+const PAINTED: MatId[] = ["poly", "poly2", "tan", "olive", "wood", "shell", "red", "orange"];
+const METALS: MatId[] = ["steel", "gun", "blade", "bright", "brass"];
+/** Weapons that are all metal, where a skin has to go over the metal. */
+const ALL_METAL: LookId[] = ["frostshard", "comet", "midnight", "runekeeper", "marble", "doodle"];
+/** Skins that go over the gun metal too, because those guns have little else. */
+const OVER_GUN: LookId[] = ["papercrane", "jellyfish", "typhoon", "arcade"];
 
 // ------------------------------------------------------------------ handing them out
 
@@ -571,6 +199,7 @@ export class Finishes {
   private made = new Map<string, THREE.MeshStandardMaterial>();
   private tex = new Map<string, THREE.Texture>();
   private paints = new Map<LookId, THREE.MeshStandardMaterial>();
+  private metals = new Map<Metal, THREE.MeshStandardMaterial>();
 
   private texture(id: string, make: () => THREE.Texture) {
     let t = this.tex.get(id);
@@ -578,8 +207,22 @@ export class Finishes {
     return t;
   }
 
+  /** Paints a look ahead of time, so nothing stutters when it first shows up. */
+  warm(look: LookId) {
+    if (look !== "standard") this.wrap(look);
+  }
+
   get(id: MatId, look: LookId = "standard"): THREE.MeshStandardMaterial {
-    if (look !== "standard" && WRAPPED.includes(id)) return this.wrap(look);
+    if (look !== "standard") {
+      if (LOOKS[look].kind === "wrap") {
+        if (WRAPPED.includes(id)) return this.wrap(look);
+      } else {
+        const over = ALL_METAL.includes(look) && (id === "blade" || id === "steel");
+        const gun = OVER_GUN.includes(look) && (id === "gun" || id === "steel");
+        if (PAINTED.includes(id) || over || gun) return this.wrap(look);
+        if (METALS.includes(id)) return this.metal(look);
+      }
+    }
     let m = this.made.get(id);
     if (!m) {
       const { tex, ...spec } = SPEC[id];
@@ -610,6 +253,26 @@ export class Finishes {
     return m;
   }
 
+  private metal(look: LookId) {
+    const of: Metal = SKIN_METAL[look] ?? "gold";
+    let m = this.metals.get(of);
+    if (!m) {
+      const [color, roughness] = {
+        gold: [0xe0a843, 0.24],
+        silver: [0xd2d8e0, 0.24],
+        black: [0x24252b, 0.4],
+        copper: [0xc26d42, 0.3],
+        white: [0xe9e7e2, 0.45],
+      }[of] as [number, number];
+      const flat = of === "white";
+      m = new THREE.MeshStandardMaterial({ color, roughness, metalness: flat ? 0.1 : 1 });
+      m.bumpMap = this.texture("worn", wornTex);
+      m.bumpScale = 0.15;
+      this.metals.set(of, m);
+    }
+    return m;
+  }
+
   private wrap(look: Exclude<LookId, "standard">) {
     let m = this.paints.get(look);
     if (!m) {
@@ -636,7 +299,8 @@ export class Finishes {
   }
 
   dispose() {
-    for (const m of [...this.made.values(), ...this.paints.values()]) m.dispose();
+    for (const m of [...this.made.values(), ...this.paints.values(), ...this.metals.values()])
+      m.dispose();
     for (const t of this.tex.values()) t.dispose();
   }
 }

@@ -648,6 +648,29 @@ export const glowTex = () =>
     },
     false,
   );
+/** A soap bubble: a thin rim, a soft inside and two shiny spots. */
+export const bubbleTex = () =>
+  paint(
+    128,
+    128,
+    (c) => {
+      const g = c.createRadialGradient(64, 64, 30, 64, 64, 62);
+      g.addColorStop(0, "rgba(255,255,255,0.06)");
+      g.addColorStop(0.8, "rgba(255,255,255,0.3)");
+      g.addColorStop(0.93, "rgba(255,255,255,1)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 128);
+      c.fillStyle = "rgba(255,255,255,0.95)";
+      c.beginPath();
+      c.ellipse(42, 38, 13, 7, -0.8, 0, 7);
+      c.fill();
+      c.beginPath();
+      c.arc(88, 90, 4, 0, 7);
+      c.fill();
+    },
+    false,
+  );
 export const flashTex = () =>
   paint(
     128,

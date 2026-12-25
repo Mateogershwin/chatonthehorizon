@@ -1,0 +1,155 @@
+/**
+ * Everything Duskfire's shop and boxes can give. docs/database/duskfire_shop.sql holds the same
+ * list and does all the paying and rolling; a test checks that the two agree.
+ */
+import { EMOTES, EMOTE_IDS, type EmoteId } from "./emotes";
+import { LOOKS, LOOK_IDS, itemOf, type LookId, type Rarity } from "./skins";
+
+export type EffectId = "confetti" | "bubbles" | "petals" | "frost" | "voltage" | "collapse";
+export interface Effect {
+  id: EffectId;
+  name: string;
+  blurb: string;
+  rarity: Rarity;
+}
+/** What happens where you eliminate someone. */
+export const EFFECTS: Record<EffectId, Effect> = {
+  confetti: {
+    id: "confetti",
+    name: "Confetti Pop",
+    blurb: "A burst of paper in every colour.",
+    rarity: "common",
+  },
+  bubbles: {
+    id: "bubbles",
+    name: "Bubble Bath",
+    blurb: "They float away in soap bubbles.",
+    rarity: "common",
+  },
+  petals: {
+    id: "petals",
+    name: "Petal Fall",
+    blurb: "Pink petals drift down.",
+    rarity: "rare",
+  },
+  frost: {
+    id: "frost",
+    name: "Deep Freeze",
+    blurb: "Shatters into splinters of ice.",
+    rarity: "rare",
+  },
+  voltage: {
+    id: "voltage",
+    name: "Overload",
+    blurb: "Lightning jumps out of every joint.",
+    rarity: "epic",
+  },
+  collapse: {
+    id: "collapse",
+    name: "Collapse",
+    blurb: "Pulled into a dark star, then gone.",
+    rarity: "legendary",
+  },
+};
+export const EFFECT_IDS = Object.keys(EFFECTS) as EffectId[];
+
+export const RARITIES: Rarity[] = ["common", "rare", "epic", "legendary"];
+export const RARITY: Record<Rarity, { name: string; color: string; price: number }> = {
+  common: { name: "Common", color: "#9fb3c8", price: 150 },
+  rare: { name: "Rare", color: "#4aa8ff", price: 300 },
+  epic: { name: "Epic", color: "#c06bff", price: 600 },
+  legendary: { name: "Legendary", color: "#ffb52e", price: 1200 },
+};
+
+export type ItemKind = "wrap" | "skin" | "effect" | "emote";
+export interface Item {
+  /** `wrap:dune`, `skin:tiger`, `effect:frost` or `emote:reboot`. */
+  item: string;
+  kind: ItemKind;
+  name: string;
+  blurb: string;
+  rarity: Rarity;
+  look?: LookId;
+  effect?: EffectId;
+  emote?: EmoteId;
+}
+export const CATALOG: Item[] = [
+  ...LOOK_IDS.flatMap((id): Item[] => {
+    const { kind, name, blurb, rarity } = LOOKS[id];
+    return rarity ? [{ item: itemOf(id), kind, name, blurb, rarity, look: id }] : [];
+  }),
+  ...EFFECT_IDS.map((id): Item => {
+    const { name, blurb, rarity } = EFFECTS[id];
+    return { item: `effect:${id}`, kind: "effect", name, blurb, rarity, effect: id };
+  }),
+  ...EMOTE_IDS.flatMap((id): Item[] => {
+    const { name, blurb, rarity } = EMOTES[id];
+    return rarity ? [{ item: `emote:${id}`, kind: "emote", name, blurb, rarity, emote: id }] : [];
+  }),
+];
+export const itemInfo = (item: string) => CATALOG.find((x) => x.item === item);
+
+export type BoxId = "skin" | "box1" | "box2" | "box3";
+export interface Box {
+  id: BoxId;
+  name: string;
+  blurb: string;
+  price: number;
+  kinds: ItemKind[];
+  /** Chances in a hundred. */
+  odds: Record<Rarity, number>;
+}
+const EVERYTHING: ItemKind[] = ["wrap", "skin", "effect", "emote"];
+export const BOXES: Record<BoxId, Box> = {
+  skin: {
+    id: "skin",
+    name: "Skin Box",
+    blurb: "Always a skin or a wrap.",
+    price: 300,
+    kinds: ["wrap", "skin"],
+    odds: { common: 40, rare: 35, epic: 18, legendary: 7 },
+  },
+  box1: {
+    id: "box1",
+    name: "Loot Box 1",
+    blurb: "Skins, wraps, effects or emotes.",
+    price: 100,
+    kinds: EVERYTHING,
+    odds: { common: 70, rare: 24, epic: 5, legendary: 1 },
+  },
+  box2: {
+    id: "box2",
+    name: "Loot Box 2",
+    blurb: "Better odds of something rare.",
+    price: 250,
+    kinds: EVERYTHING,
+    odds: { common: 35, rare: 42, epic: 18, legendary: 5 },
+  },
+  box3: {
+    id: "box3",
+    name: "Loot Box 3",
+    blurb: "Never common. The best odds.",
+    price: 500,
+    kinds: EVERYTHING,
+    odds: { common: 0, rare: 45, epic: 38, legendary: 17 },
+  },
+};
+export const BOX_IDS = Object.keys(BOXES) as BoxId[];
+
+/**
+ * The real odds for someone: nothing comes twice, so a rarity they've finished drops out and the
+ * others share its chance. Null when there's nothing left to find.
+ */
+export function oddsFor(box: Box, owned: readonly string[]): Record<Rarity, number> | null {
+  const left = RARITIES.map((r) =>
+    CATALOG.some((x) => x.rarity === r && box.kinds.includes(x.kind) && !owned.includes(x.item))
+      ? box.odds[r]
+      : 0,
+  );
+  const total = left.reduce((a, b) => a + b, 0);
+  if (!total) return null;
+  return Object.fromEntries(RARITIES.map((r, i) => [r, (left[i]! / total) * 100])) as Record<
+    Rarity,
+    number
+  >;
+}

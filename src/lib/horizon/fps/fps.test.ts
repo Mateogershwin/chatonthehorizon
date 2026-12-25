@@ -394,19 +394,21 @@ describe("matches", () => {
       const m = new Match(mode, "normal", null, seeded(11), map);
       const still = new Map<Fighter, { at: number; x: number; z: number }>();
       let longest = 0;
+      let lost = 0;
       const used = new Set<string>();
       for (let i = 0; i < 60 * (COUNTDOWN + 310) && !m.over; i++) {
         m.step(DT, null);
         for (const e of m.events) if (e.type === "kill") used.add(e.with);
         m.events = [];
         for (const f of m.fighters) {
-          expect(Number.isFinite(f.pos.x + f.pos.y + f.pos.z)).toBe(true);
+          if (!Number.isFinite(f.pos.x + f.pos.y + f.pos.z)) lost++;
           const s = still.get(f);
           if (!s || !f.alive || Math.hypot(s.x - f.pos.x, s.z - f.pos.z) > 1)
             still.set(f, { at: m.time, x: f.pos.x, z: f.pos.z });
           else longest = Math.max(longest, m.time - s.at);
         }
       }
+      expect(lost).toBe(0);
       expect(m.over).toBe(true);
       const kills = m.fighters.reduce((n, f) => n + f.kills, 0);
       expect(kills).toBeGreaterThan(15);
