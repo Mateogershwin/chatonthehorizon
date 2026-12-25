@@ -8,6 +8,7 @@ import { errMsg, PinsNotReadyError, requestJumpToMessage, setMessagePinned, useP
 import { SERVER_BOTS } from "@/lib/server-settings";
 import { TRIVIA_BOT } from "@/lib/horizon/daily-trivia";
 import { GIVEAWAY_BOT } from "@/lib/horizon/giveaways";
+import { LEVELS_BOT } from "@/lib/horizon/levels";
 import { customBotIdFromMessage, type CustomBot } from "@/lib/custom-bots";
 import { Avatar, StyledName } from "./cosmetics";
 import { attachmentLabel } from "@/lib/horizon/message-preview";
@@ -26,6 +27,7 @@ function botName(botId: string | null, customBots: CustomBot[]) {
   }
   if (botId === TRIVIA_BOT.id) return { name: TRIVIA_BOT.name, emoji: TRIVIA_BOT.emoji };
   if (botId === GIVEAWAY_BOT.id) return { name: GIVEAWAY_BOT.name, emoji: GIVEAWAY_BOT.emoji };
+  if (botId === LEVELS_BOT.id) return { name: LEVELS_BOT.name, emoji: LEVELS_BOT.emoji };
   const b = SERVER_BOTS.find((x) => x.id === botId);
   return b ? { name: b.name, emoji: b.emoji } : { name: "Bot", emoji: "🤖" };
 }

@@ -125,3 +125,8 @@ an admin. Until it is run, PLUS members can't claim them free. Safe to run more 
 Snowflakes, a 30-step reward track, and server goals that unlock four emojis and a server banner. Every reward is
 checked in the database, and the items are never sold. Rewards can be collected until 7 February. Run it after
 `even_more_glome_rewards.sql`. Until it is run, the festival page says it's almost ready. Safe to run more than once.
+
+`server_levels.sql` switches on chat levels (Server settings > Levels, off in each server until someone with Manage
+Server turns them on). Members earn 15 to 25 XP for a message at most once a minute, counted in the database, and can
+unlock roles at the levels you pick. Only roles without permissions can be unlocked. These are separate from Boost
+Levels. Until it is run, the Levels tab says "almost ready". Safe to run more than once.
