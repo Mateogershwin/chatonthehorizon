@@ -21,6 +21,7 @@ import {
   type SimEvent,
 } from "./sim";
 import type { Skins } from "./skins";
+import { gunOf, twistOf, type TwistId } from "./twists";
 import { FpsView, type Quality } from "./view";
 import {
   EQUIPS,
@@ -62,6 +63,8 @@ export interface Hud {
   respawn: number;
   killedBy: string | null;
   weapon: WeaponId;
+  /** Set when its skin has a scope of its own. */
+  twist: TwistId | null;
   slot: 0 | 1 | 2;
   ammo: number;
   mag: number;
@@ -275,6 +278,8 @@ export class FpsGame {
 
   wear(skins: Skins) {
     this.me.skins = skins;
+    // some skins hold more or less, so start with a full one
+    if (this.match.countdown > 0) this.match.spawn(this.me);
   }
 
   /** What this match has earned so far, also when you leave early. */
@@ -326,7 +331,7 @@ export class FpsGame {
     const me = this.me;
     if (this.paused || !me.alive || this.match.over) return;
     const id = weaponOf(me);
-    const zoom = isMelee(id) ? 1 : 1 + (GUNS[id].zoom - 1) * me.ads;
+    const zoom = isMelee(id) ? 1 : 1 + (gunOf(me.skins, id).zoom - 1) * me.ads;
     let s = (this.opts.sensitivity * (touch ? 0.0062 : 0.0021)) / zoom;
     if (me.blind > 0.6) s *= 0.5;
     // on phones the aim slows a little as it crosses an enemy
@@ -615,7 +620,7 @@ export class FpsGame {
     const h = this.root.clientHeight;
     let gap = 6;
     if (!isMelee(id)) {
-      const deg = spreadOf(GUNS[id], {
+      const deg = spreadOf(gunOf(me.skins, id), {
         ads: me.ads,
         moving: Math.hypot(me.vel.x, me.vel.z) > 1,
         crouched: me.low > 0.5,
@@ -664,10 +669,12 @@ export class FpsGame {
       respawn: Math.max(0, me.respawn),
       killedBy: this.killedBy,
       weapon: id,
+      twist: twistOf(me.skins, id),
       slot: me.slot,
       ammo: me.slot === 2 ? 0 : Math.floor(me.ammo[me.slot]),
-      mag: isMelee(id) ? 0 : GUNS[id].mag,
-      reloading: me.reloading > 0 && !isMelee(id) ? 1 - me.reloading / GUNS[id].reload : 0,
+      mag: isMelee(id) ? 0 : gunOf(me.skins, id).mag,
+      reloading:
+        me.reloading > 0 && !isMelee(id) ? 1 - me.reloading / gunOf(me.skins, id).reload : 0,
       equips: me.loadout.equips.map((e, i) => [e, me.equips[i]!] as [EquipId, number]),
       left: Math.ceil(m.left),
       countdown: m.countdown,

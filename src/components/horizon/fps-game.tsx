@@ -35,6 +35,7 @@ import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
 import { finishRun, startRun, type Payout } from "@/lib/horizon/fps/rewards";
 import { LOOKS, ownedSkins, type LookId, type Skins } from "@/lib/horizon/fps/skins";
+import { gunOf, type TwistId } from "@/lib/horizon/fps/twists";
 import { FpsGame, nameOf, type BoardRow, type Hud, type Result } from "@/lib/horizon/fps/game";
 import { MODES, type ModeId } from "@/lib/horizon/fps/sim";
 import type { Difficulty } from "@/lib/horizon/fps/bots";
@@ -357,6 +358,7 @@ function Lobby({
             <Tasks uid={uid} studio={studio} />
             <MapPicker value={save.map} onChange={(map) => update({ map })} />
             <LoadoutPicker
+              skins={ownedSkins(save.skins, owned, ALL_WEAPONS)}
               value={save.loadout}
               onChange={(loadout) => update({ loadout })}
               studio={studio}
@@ -419,10 +421,12 @@ function Choice<T extends string | number>({
 
 function LoadoutPicker({
   value,
+  skins,
   onChange,
   studio,
 }: {
   value: Loadout;
+  skins: Skins;
   onChange: (l: Loadout) => void;
   studio: Studio | null;
 }) {
@@ -458,7 +462,7 @@ function LoadoutPicker({
     if (value.equips.includes(id)) return;
     onChange({ ...value, equips: [value.equips[1], id] });
   };
-  const bars = gunBars(GUNS[value.primary]);
+  const bars = gunBars(gunOf(skins, value.primary));
   return (
     <div className="space-y-5">
       <Group title="Primary weapon">
@@ -759,7 +763,7 @@ function Arena({
   return (
     <div ref={root} className="relative h-full w-full touch-none overflow-hidden">
       <canvas ref={canvas} className="block h-full w-full" aria-label="Duskfire match" />
-      <Overlays />
+      <Overlays scope={hud?.twist ?? null} />
       {touch && !paused && !result && <TouchPad game={game} hud={hud} />}
       <canvas
         ref={map}
@@ -829,8 +833,132 @@ function Arena({
   );
 }
 
+function PlainScope() {
+  return (
+    <div className="absolute left-1/2 top-1/2 h-[82vmin] w-[82vmin] -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[inset_0_0_9vmin_#000]">
+      <div className="absolute inset-y-0 left-1/2 w-px bg-black" />
+      <div className="absolute inset-x-0 top-1/2 h-px bg-black" />
+      {[12, 24, 36].map((n) => (
+        <div
+          key={n}
+          className="absolute left-1/2 h-px w-[3vmin] -translate-x-1/2 bg-black"
+          style={{ top: `${50 + n}%` }}
+        />
+      ))}
+      <div className="absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500" />
+    </div>
+  );
+}
+
+/** Around 0,0 with a view 100 across: about as wide as the short side of the screen. */
+function TwistScope({ scope }: { scope: TwistId }) {
+  const box = "absolute left-1/2 top-1/2 h-[100vmin] w-[100vmin] -translate-x-1/2 -translate-y-1/2";
+  if (scope === "pixel") {
+    // a circle drawn with big square blocks
+    const block = 100 / 26;
+    const dark: [number, number][] = [];
+    const rim: [number, number][] = [];
+    for (let i = 0; i < 26; i++)
+      for (let j = 0; j < 26; j++) {
+        const d = Math.hypot(i - 12.5, j - 12.5);
+        if (d > 11.2) dark.push([i, j]);
+        else if (d > 10.2) rim.push([i, j]);
+      }
+    const cells = (list: [number, number][]) =>
+      list
+        .map(([i, j]) => `M${i * block - 50} ${j * block - 50}h${block}v${block}h${-block}z`)
+        .join("");
+    return (
+      <>
+        <div className={box} style={{ boxShadow: "0 0 0 200vmax #0c0a1c" }} />
+        <svg viewBox="-50 -50 100 100" className={box} shapeRendering="crispEdges">
+          <path d={cells(dark)} fill="#0c0a1c" />
+          <path d={cells(rim)} fill="#1fa6b8" />
+          {[0, 90, 180, 270].map((a) => (
+            <g key={a} transform={`rotate(${a})`} fill="#0c0a1c">
+              <path d="M-0.4 -39h0.8v26h-0.8z" />
+              <path d="M-2 -28h4v0.8h-4zM-1.4 -20h2.8v0.8h-2.8z" />
+              <path d="M-0.4 -6h0.8v2.4h-0.8z" fill="#ff3d6e" />
+            </g>
+          ))}
+          <path d="M-0.4 -0.4h0.8v0.8h-0.8z" fill="#ff3d6e" />
+        </svg>
+      </>
+    );
+  }
+  const spokes = (n: number) => Array.from({ length: n }, (_, i) => (i * 360) / n);
+  if (scope === "octo")
+    return (
+      <svg viewBox="-50 -50 100 100" className={box}>
+        <circle r="42.5" fill="#0fb8c414" stroke="#8a5a20" strokeWidth="4" />
+        <circle r="41" fill="none" stroke="#e8b45a" strokeWidth="0.7" />
+        {spokes(8).map((a) => (
+          <g key={a} transform={`rotate(${a + 22.5})`}>
+            <circle cy="-42.8" r="1.1" fill="#ffd98a" stroke="#5c3a12" strokeWidth="0.3" />
+          </g>
+        ))}
+        {/* eight arms reach in, and the space between their tips is where you aim */}
+        {spokes(8).map((a) => (
+          <g key={a} transform={`rotate(${a})`}>
+            <path
+              d={
+                a % 90
+                  ? "M-1.6 -41C-1.6 -34 1.6 -32 0.6 -27C0.2 -25 -1.2 -26 -0.6 -27.4C0.2 -31 -0.2 -33 1.6 -41z"
+                  : "M-1.8 -41C-1.2 -30 -0.5 -18 -0.12 -5L0.12 -5C0.5 -18 1.2 -30 1.8 -41z"
+              }
+              fill="#c23b32"
+              stroke="#4a1216"
+              strokeWidth="0.25"
+            />
+            {a % 90 === 0 &&
+              [-38, -34.4, -31, -27.8, -24.8].map((y, i) => (
+                <circle key={y} cy={y} r={0.8 - i * 0.12} fill="#ffc3a8" />
+              ))}
+          </g>
+        ))}
+        <circle r="0.55" fill="#ff5a3c" stroke="#2a0a08" strokeWidth="0.2" />
+      </svg>
+    );
+  return (
+    <svg viewBox="-50 -50 100 100" className={box}>
+      <defs>
+        <radialGradient id="df-void">
+          <stop offset="70%" stopColor="#7a1cff" stopOpacity="0" />
+          <stop offset="100%" stopColor="#7a1cff" stopOpacity="0.5" />
+        </radialGradient>
+      </defs>
+      <circle r="41.4" fill="url(#df-void)" />
+      <circle r="41.6" fill="none" stroke="#b45cff" strokeWidth="0.9" />
+      <g className="motion-safe:animate-[spin_9s_linear_infinite]">
+        {spokes(9).map((a, i) => (
+          <path
+            key={a}
+            transform={`rotate(${a})`}
+            d={i % 3 ? "M-3 -41.5L0 -36L3 -41.5z" : "M-5 -41.5L-0.6 -31L4 -41.5z"}
+            fill="#0a0612"
+            stroke="#8a3cff"
+            strokeWidth="0.35"
+          />
+        ))}
+      </g>
+      {/* nothing crosses the middle, so there's little in the way of a quick shot */}
+      {spokes(4).map((a) => (
+        <path
+          key={a}
+          transform={`rotate(${a})`}
+          d="M0 -5L0.55 -9L0 -22L-0.55 -9z"
+          fill="#c98bff"
+          stroke="#1a0630"
+          strokeWidth="0.25"
+        />
+      ))}
+      <circle r="0.5" fill="#ff5cd0" stroke="#1a0630" strokeWidth="0.2" />
+    </svg>
+  );
+}
+
 /** Crosshair, scope, flash and smoke. The game moves these with CSS variables. */
-function Overlays() {
+function Overlays({ scope }: { scope: TwistId | null }) {
   const line = "absolute bg-white shadow-[0_0_2px_#000]";
   return (
     <div className="pointer-events-none absolute inset-0" aria-hidden>
@@ -851,21 +979,12 @@ function Overlays() {
         style={{
           opacity: "var(--scope, 0)",
           background:
-            "radial-gradient(circle at center, transparent 0 41vmin, #05030a 41.6vmin 100%)",
+            scope === "pixel"
+              ? "none"
+              : "radial-gradient(circle at center, transparent 0 41vmin, #05030a 41.6vmin 100%)",
         }}
       >
-        <div className="absolute left-1/2 top-1/2 h-[82vmin] w-[82vmin] -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[inset_0_0_9vmin_#000]">
-          <div className="absolute inset-y-0 left-1/2 w-px bg-black" />
-          <div className="absolute inset-x-0 top-1/2 h-px bg-black" />
-          {[12, 24, 36].map((n) => (
-            <div
-              key={n}
-              className="absolute left-1/2 h-px w-[3vmin] -translate-x-1/2 bg-black"
-              style={{ top: `${50 + n}%` }}
-            />
-          ))}
-          <div className="absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500" />
-        </div>
+        {scope ? <TwistScope scope={scope} /> : <PlainScope />}
       </div>
       <div className="absolute left-1/2 top-1/2" style={{ opacity: "var(--cross, 1)" }}>
         <div className={cn(line, "-left-px -top-px h-0.5 w-0.5")} />
@@ -982,7 +1101,12 @@ function HudLayer({
         )}
       >
         <div className={cn("[text-shadow:0_1px_4px_#000]", touch ? "px-3 py-1" : "px-1 py-2")}>
-          {!touch && <p className="text-xs text-white/75">{nameOf(hud.weapon)}</p>}
+          {!touch && (
+            <p className="text-xs text-white/75">
+              {hud.twist && `${LOOKS[hud.twist].name} `}
+              {nameOf(hud.weapon)}
+            </p>
+          )}
           {gun ? (
             <p className="font-display font-black tabular-nums leading-none">
               <span className={cn("text-3xl", hud.ammo <= hud.mag * 0.25 && "text-rose-400")}>
@@ -1368,7 +1492,12 @@ function PauseMenu({
         </div>
         <Settings save={save} update={update} />
         <p className="text-sm text-white/70">New weapons are ready the next time you respawn.</p>
-        <LoadoutPicker value={save.loadout} onChange={onLoadout} studio={studio} />
+        <LoadoutPicker
+          value={save.loadout}
+          skins={ownedSkins(save.skins, owned, ALL_WEAPONS)}
+          onChange={onLoadout}
+          studio={studio}
+        />
         <LookPicker
           loadout={save.loadout}
           skins={save.skins}

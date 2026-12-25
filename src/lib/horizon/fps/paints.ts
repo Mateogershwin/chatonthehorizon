@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { around, canvasTex, rng, type Rand } from "./canvas";
 import type { LookId } from "./skins";
+import type { TwistId } from "./twists";
 
 export interface Paint {
   map: THREE.Texture;
@@ -1890,7 +1891,7 @@ function doodle() {
   return p.done(0.55, 0);
 }
 
-export const PAINTS: Record<Exclude<LookId, "standard">, () => Paint> = {
+export const PAINTS: Record<Exclude<LookId, "standard" | TwistId>, () => Paint> = {
   candycane,
   gingerbread,
   knit,

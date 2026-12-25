@@ -41,6 +41,7 @@ import {
 import type { EffectId } from "./catalog";
 import { EMOTES, type EmoteId } from "./emotes";
 import { randomLook, type Skins } from "./skins";
+import { gunOf } from "./twists";
 import { botCommand, newBrain, type Brain, type Difficulty } from "./bots";
 
 export type ModeId = "teams" | "solo";
@@ -481,7 +482,7 @@ export class Match {
       safe: 1.5,
       sinceHurt: 99,
       slot: 0,
-      ammo: [GUNS[f.loadout.primary].mag, GUNS[f.loadout.secondary].mag],
+      ammo: [gunOf(f.skins, f.loadout.primary).mag, gunOf(f.skins, f.loadout.secondary).mag],
       equips: f.loadout.equips.map((e) => EQUIPS[e].count) as [number, number],
       ads: 0,
       bloom: 0,
@@ -594,7 +595,7 @@ export class Match {
     const sprint =
       cmd.sprint && cmd.mz > 0.3 && !cmd.ads && !cmd.fire && !wantLow && !busy && f.ads < 0.2;
     f.sprinting = sprint && moving;
-    let speed = 4.7 * (isMelee(wid) ? MELEES[wid].move : GUNS[wid].move);
+    let speed = 4.7 * (isMelee(wid) ? MELEES[wid].move : gunOf(f.skins, wid).move);
     if (sprint) speed *= 1.45;
     speed *= 1 - f.low * 0.5;
     speed *= 1 - f.ads * 0.38;
@@ -648,7 +649,7 @@ export class Match {
     const second = GUNS[f.loadout.secondary];
     if (second.recharge && f.cooldown <= 0)
       f.ammo[1] = Math.min(second.mag, f.ammo[1] + second.recharge * dt);
-    const swayMax = isMelee(wid) ? 0 : GUNS[wid].sway;
+    const swayMax = isMelee(wid) ? 0 : gunOf(f.skins, wid).sway;
     const steady = cmd.steady && f.ads > 0.8 && swayMax > 0 && f.breath > 0;
     f.breath = Math.max(0, Math.min(1, f.breath + (steady ? -dt / 3.5 : dt / 5)));
     const sway = swayMax * f.ads * RAD * (steady ? 0.12 : 1) * (1 - f.low * 0.35);
@@ -685,7 +686,7 @@ export class Match {
     f.burstLeft = 0;
     f.charge = 0;
     const id = weaponOf(f);
-    f.swapping = isMelee(id) ? MELEES[id].swap : GUNS[id].swap;
+    f.swapping = isMelee(id) ? MELEES[id].swap : gunOf(f.skins, id).swap;
     f.cooldown = 0;
     this.events.push({ type: "swap", by: f.id });
   }
@@ -750,8 +751,10 @@ export class Match {
       return;
     }
 
-    const gun = GUNS[id];
+    const gun = gunOf(f.skins, id);
     const slot = f.slot as 0 | 1;
+    // changing skins in the middle of a match can leave a smaller magazine
+    f.ammo[slot] = Math.min(f.ammo[slot], gun.mag);
     if (f.reloading > 0) {
       f.reloading -= dt;
       if (f.reloading <= 0) {
@@ -859,7 +862,7 @@ export class Match {
   private shoot(f: Fighter, slot: 0 | 1, moving: boolean) {
     const id = weaponOf(f);
     if (isMelee(id)) return;
-    const gun = GUNS[id];
+    const gun = gunOf(f.skins, id);
     f.ammo[slot]--;
     f.cooldown = 60 / gun.rpm;
     f.safe = 0;

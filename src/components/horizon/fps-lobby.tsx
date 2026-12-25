@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, Crosshair, Gift, ListChecks, Lock, Shuffle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GlomeIcon } from "@/components/horizon/cosmetics";
+import { Changes } from "@/components/horizon/fps-changes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
 import {
   CHRISTMAS_ENDS,
@@ -337,7 +338,7 @@ export function LookPicker({
               if (!carries(loadout, id)) onLoadout(carry(loadout, id));
             }}
             className={cn(
-              "relative rounded-2xl border-2 p-3 text-left transition disabled:cursor-default",
+              "relative flex flex-col rounded-2xl border-2 p-3 text-left transition disabled:cursor-default",
               has(l) ? picked(now === l) : "border-white/10 bg-white/5",
             )}
           >
@@ -363,6 +364,7 @@ export function LookPicker({
                   ? "Find it in the shop or in a box."
                   : "Unlock it with a Christmas task."}
             </span>
+            <Changes look={l} />
             {!has(l) && (
               <Lock className="absolute right-3 top-3 h-4 w-4 text-white/70" aria-label="Locked" />
             )}

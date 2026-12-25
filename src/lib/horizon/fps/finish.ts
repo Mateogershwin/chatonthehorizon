@@ -6,6 +6,8 @@ import * as THREE from "three";
 import { around, canvasTex } from "./canvas";
 import { PAINTS, SKIN_METAL, type Metal } from "./paints";
 import { LOOKS, type LookId } from "./skins";
+import { SHADES } from "./specials";
+import { isTwist, type TwistId } from "./twists";
 
 export type MatId =
   | "poly"
@@ -199,6 +201,7 @@ export class Finishes {
   private made = new Map<string, THREE.MeshStandardMaterial>();
   private tex = new Map<string, THREE.Texture>();
   private paints = new Map<LookId, THREE.MeshStandardMaterial>();
+  private shades = new Map<string, THREE.MeshStandardMaterial>();
   private metals = new Map<Metal, THREE.MeshStandardMaterial>();
 
   private texture(id: string, make: () => THREE.Texture) {
@@ -209,11 +212,14 @@ export class Finishes {
 
   /** Paints a look ahead of time, so nothing stutters when it first shows up. */
   warm(look: LookId) {
-    if (look !== "standard") this.wrap(look);
+    if (look !== "standard" && !isTwist(look)) this.wrap(look);
   }
 
   get(id: MatId, look: LookId = "standard"): THREE.MeshStandardMaterial {
-    if (look !== "standard") {
+    if (isTwist(look)) {
+      const own = this.shade(id, look);
+      if (own) return own;
+    } else if (look !== "standard") {
       if (LOOKS[look].kind === "wrap") {
         if (WRAPPED.includes(id)) return this.wrap(look);
       } else {
@@ -273,7 +279,18 @@ export class Finishes {
     return m;
   }
 
-  private wrap(look: Exclude<LookId, "standard">) {
+  /** Skins with a model of their own bring their own materials. */
+  private shade(id: MatId, look: TwistId) {
+    const spec = SHADES[look][id];
+    if (!spec) return null;
+    const key = `${look}:${id}`;
+    let m = this.shades.get(key);
+    if (!m) this.shades.set(key, (m = new THREE.MeshStandardMaterial(spec)));
+    if (spec.transparent) m.depthWrite = false;
+    return m;
+  }
+
+  private wrap(look: Exclude<LookId, "standard" | TwistId>) {
     let m = this.paints.get(look);
     if (!m) {
       const p = PAINTS[look]();
@@ -299,7 +316,12 @@ export class Finishes {
   }
 
   dispose() {
-    for (const m of [...this.made.values(), ...this.paints.values(), ...this.metals.values()])
+    for (const m of [
+      ...this.made.values(),
+      ...this.shades.values(),
+      ...this.paints.values(),
+      ...this.metals.values(),
+    ])
       m.dispose();
     for (const t of this.tex.values()) t.dispose();
   }

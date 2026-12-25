@@ -9,7 +9,7 @@ import type { FpsAudio } from "./audio";
 import type { EffectId } from "./catalog";
 import { poseAt } from "./emotes";
 import { Finishes } from "./finish";
-import { Hands, modelStore } from "./hands";
+import { FLASH, Hands, modelStore } from "./hands";
 import {
   buildEquip,
   buildRobot,
@@ -34,15 +34,8 @@ import {
 } from "./sim";
 import { lookOf } from "./skins";
 import { bakeSky, bubbleTex, glowTex, puffTex } from "./textures";
-import {
-  BUBBLE_HP,
-  EQUIPS,
-  GUNS,
-  isMelee,
-  type EquipId,
-  type ShotKind,
-  type WeaponId,
-} from "./weapons";
+import { gunOf, isTwist, twistOf, type TwistId } from "./twists";
+import { BUBBLE_HP, EQUIPS, isMelee, type EquipId, type ShotKind, type WeaponId } from "./weapons";
 
 /** 0 is for slow devices, 2 has everything on. */
 export type Quality = 0 | 1 | 2;
@@ -388,7 +381,9 @@ export class FpsView {
       cam.rotation.set(pitch, yaw, 0, "YXZ");
     }
     const id = weaponOf(me);
-    const zoom = isMelee(id) ? 1 : 1 + (GUNS[id].zoom - 1) * smooth(me.alive ? me.ads : 0);
+    const zoom = isMelee(id)
+      ? 1
+      : 1 + (gunOf(me.skins, id).zoom - 1) * smooth(me.alive ? me.ads : 0);
     this.sprint += ((me.sprinting ? 1 : 0) - this.sprint) * (1 - Math.exp(-dt * 9));
     // keep a wide view on tall phone screens
     const tall = cam.aspect < 1 ? 1.25 : 1;
@@ -455,8 +450,8 @@ export class FpsView {
       if (b.weapon !== `${id}:${look}`) {
         if (b.model) robot.hand.remove(b.model.group);
         b.weapon = `${id}:${look}`;
-        if (id === "bow") {
-          // every bow bends by itself
+        if (id === "bow" || isTwist(look)) {
+          // every bow bends by itself, and living parts move by themselves
           b.model = buildWeapon(id, this.finishes, look);
           this.own.push(b.model);
         } else {
@@ -511,6 +506,7 @@ export class FpsView {
       robot.hand.rotation.set(melee ? 0.7 - sw * 1.9 : b.recoil * 0.1 - dip, sw * 0.9, 0);
       const h = robot.hand.position;
       aimArm(robot.arms[0]!, h.x, h.y - 0.03, h.z + 0.02);
+      b.model?.idle?.(this.match.time, 9);
       const l = b.model?.left;
       if (id === "fists") {
         const jab = f.swingId % 2 ? sw : 0;
@@ -1057,6 +1053,128 @@ export class FpsView {
       });
   }
 
+  /** The shot of a skin that has its own: blocks, ink or a tear in space. */
+  private twistShot(
+    twist: TwistId,
+    from: THREE.Vector3,
+    end: { at: V3; body: boolean; n: V3 | null },
+  ) {
+    const to = new THREE.Vector3(end.at.x, end.at.y, end.at.z);
+    const n = end.n ?? v(0, 0.4, 0);
+    const way = to.clone().sub(from);
+    const len = way.length();
+    way.normalize();
+    // points along the shot, closer together near you
+    const along = (count: number, each: (p: THREE.Vector3, i: number) => void) => {
+      const far = Math.min(len, 46);
+      for (let i = 0; i < count; i++)
+        each(
+          from.clone().addScaledVector(way, 0.6 + ((i + Math.random()) / count) ** 1.5 * far),
+          i,
+        );
+    };
+    if (twist === "pixel") {
+      const colors = [0x59f7ff, 0xffe14a, 0xff3d6e, 0xffffff];
+      this.tracers.add(from, end.at, 0x2ad8ff, 2.2);
+      along(20, (p, i) => {
+        const s = 0.03 + (i % 3) * 0.015;
+        this.debris.add(p, v(jitter(0.4), 0.3, jitter(0.4)), [s, s, s], colors[i % 4]!, 0.45, 2);
+      });
+      for (let i = 0; i < 14; i++) {
+        const s = 0.05 + Math.random() * 0.06;
+        this.debris.add(
+          end.at,
+          v(n.x * 3 + jitter(4), n.y * 3 + Math.random() * 3.4, n.z * 3 + jitter(4)),
+          [s, s, s],
+          colors[i % 4]!,
+          0.8,
+        );
+      }
+      if (end.n) this.holes.add(end.at, end.n);
+      return;
+    }
+    if (twist === "octo") {
+      this.tracers.add(from, end.at, 0x6a2cff, 2);
+      along(18, (at) =>
+        this.smoke.add({
+          at,
+          vel: v(jitter(0.3), -0.15, jitter(0.3)),
+          life: 0.5 + Math.random() * 0.3,
+          from: 0.07,
+          to: 0.3,
+          color: 0x1c0a3a,
+          alpha: 0.6,
+          drag: 2,
+        }),
+      );
+      for (let i = 0; i < 16; i++)
+        this.smoke.add({
+          at: end.at,
+          vel: v(n.x * 2.4 + jitter(3), n.y * 2.4 + Math.random() * 2, n.z * 2.4 + jitter(3)),
+          life: 0.5 + Math.random() * 0.4,
+          from: 0.16,
+          to: 0.5,
+          color: i % 3 ? 0x1a0836 : 0x4a1c92,
+          alpha: 0.8,
+          drag: 4,
+          fall: 5,
+        });
+      if (end.n) {
+        // one big blot with drips around it
+        this.holes.add(end.at, end.n, 5.5);
+        const side = new THREE.Vector3(end.n.x, end.n.y, end.n.z);
+        for (let i = 0; i < 5; i++) {
+          const off = new THREE.Vector3(jitter(0.7), jitter(0.7), jitter(0.7)).projectOnPlane(side);
+          const drip = to.clone().add(off);
+          // not past the edge of the wall, where it would hang in the air
+          const back = side.clone().negate();
+          const wall = rayBoxes(
+            this.match.boxes,
+            drip.clone().addScaledVector(side, 0.1),
+            back,
+            0.2,
+          );
+          if (wall) this.holes.add(drip, end.n, 1 + Math.random() * 1.6);
+        }
+      }
+      return;
+    }
+    this.tracers.add(from, end.at, 0xb45cff, 3);
+    const a = new THREE.Vector3(0, 1, 0).cross(way).normalize();
+    const b = way.clone().cross(a);
+    // sparks wind around the line it tore
+    along(30, (p, i) => {
+      const turn = i * 0.75;
+      const at = p
+        .addScaledVector(a, Math.cos(turn) * 0.12)
+        .addScaledVector(b, Math.sin(turn) * 0.12);
+      this.glow.add({
+        at,
+        life: 0.35 + Math.random() * 0.3,
+        from: 0.11,
+        to: 0.01,
+        color: i % 4 ? 0x9a3cff : 0xff5cd0,
+        bright: 2.4,
+      });
+    });
+    // everything falls into the hole it leaves
+    this.glow.add({ at: end.at, life: 0.4, from: 1.5, to: 0.05, color: 0x8a2cff, bright: 2.2 });
+    this.smoke.add({ at: end.at, life: 0.45, from: 0.6, to: 0.05, color: 0x000000, alpha: 1 });
+    for (let i = 0; i < 12; i++) {
+      const o = new THREE.Vector3(jitter(1), jitter(1), jitter(1)).normalize().multiplyScalar(0.7);
+      this.glow.add({
+        at: to.clone().add(o),
+        vel: v(-o.x * 2.6, -o.y * 2.6, -o.z * 2.6),
+        life: 0.36,
+        from: 0.09,
+        to: 0.02,
+        color: i % 3 ? 0xb45cff : 0xff5cd0,
+        bright: 3,
+      });
+    }
+    if (end.n) this.holes.add(end.at, end.n, 2);
+  }
+
   private explode(at: V3, radius: number) {
     const k = radius / 6;
     this.boomLight.position.set(at.x, at.y + 1, at.z);
@@ -1103,11 +1221,12 @@ export class FpsView {
     const at = mine || !who ? null : chestOf(who);
     switch (e.type) {
       case "shot": {
-        a.shot(e.gun, at);
+        const twist = who ? twistOf(who.skins, e.gun) : null;
+        a.shot(e.gun, at, twist);
         let from: THREE.Vector3;
         if (mine) {
-          const g = isMelee(e.gun) ? null : GUNS[e.gun];
-          if (g) this.hands.fired(g);
+          const g = isMelee(e.gun) || !who ? null : gunOf(who.skins, e.gun);
+          if (g) this.hands.fired(g, twist);
           from = this.hands.muzzle(this.camera);
           if (g && EJECTS.includes(g.id)) {
             const side = new THREE.Vector3(1, 0.5, 0.1).applyQuaternion(this.camera.quaternion);
@@ -1133,7 +1252,7 @@ export class FpsView {
               life: 0.06,
               from: 0.75,
               to: 0.35,
-              color: 0xffa040,
+              color: twist ? FLASH[twist] : 0xffa040,
               bright: 2.2,
             });
         }
@@ -1141,9 +1260,13 @@ export class FpsView {
         this.flashLight.intensity = mine ? 16 : 22;
         if (e.gun === "bow") this.flashLight.intensity = 0;
         if (e.gun === "energy") this.flashLight.color.set(0x40c0ff);
-        else this.flashLight.color.set(0xffb060);
+        else this.flashLight.color.set(twist ? FLASH[twist] : 0xffb060);
         if (e.gun === "flamer") {
           for (const end of e.ends) this.flame(from, end.at);
+          break;
+        }
+        if (twist) {
+          for (const end of e.ends) this.twistShot(twist, from, end);
           break;
         }
         for (const end of e.ends) {
@@ -1172,7 +1295,7 @@ export class FpsView {
       case "reload":
         if (mine) {
           const id = weaponOf(this.me);
-          if (!isMelee(id)) a.reload(GUNS[id].reload);
+          if (!isMelee(id)) a.reload(gunOf(this.me.skins, id).reload);
         }
         break;
       case "swap":

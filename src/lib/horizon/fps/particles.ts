@@ -174,12 +174,19 @@ const E = new THREE.Euler();
 /** Bright streaks behind bullets. */
 export class Tracers {
   mesh: THREE.InstancedMesh;
-  private live: { a: THREE.Vector3; d: THREE.Vector3; len: number; t: number }[] = [];
+  private live: {
+    a: THREE.Vector3;
+    d: THREE.Vector3;
+    len: number;
+    t: number;
+    c: number;
+    w: number;
+  }[] = [];
   constructor(private max = 60) {
     this.mesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.018, 0.018, 1),
       new THREE.MeshBasicMaterial({
-        color: new THREE.Color(3.2, 1.9, 0.8),
+        color: new THREE.Color(3.2, 3.2, 3.2),
         transparent: true,
         opacity: 0.8,
         blending: THREE.AdditiveBlending,
@@ -190,13 +197,13 @@ export class Tracers {
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
   }
-  add(from: V3, to: V3) {
+  add(from: V3, to: V3, color = 0xffcb8a, wide = 1) {
     const a = new THREE.Vector3(from.x, from.y, from.z);
     const d = new THREE.Vector3(to.x, to.y, to.z).sub(a);
     const len = d.length();
     if (len < 1.5) return;
     if (this.live.length >= this.max) this.live.shift();
-    this.live.push({ a, d: d.normalize(), len, t: 0 });
+    this.live.push({ a, d: d.normalize(), len, t: 0, c: color, w: wide });
   }
   update(dt: number) {
     this.live = this.live.filter((l) => l.t * 230 < l.len + 7);
@@ -205,10 +212,12 @@ export class Tracers {
       const tail = Math.max(0, Math.min(l.len, l.t * 230 - 5));
       P.copy(l.a).addScaledVector(l.d, (head + tail) / 2);
       Q.setFromUnitVectors(Z, l.d);
-      this.mesh.setMatrixAt(i, M.compose(P, Q, S.set(1, 1, Math.max(0.01, head - tail))));
+      this.mesh.setMatrixAt(i, M.compose(P, Q, S.set(l.w, l.w, Math.max(0.01, head - tail))));
+      this.mesh.setColorAt(i, tint.set(l.c));
       l.t += dt;
     });
     this.mesh.count = this.live.length;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
   dispose() {
@@ -237,11 +246,11 @@ export class Holes {
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
   }
-  add(at: V3, n: V3) {
+  add(at: V3, n: V3, size = 1) {
     P.set(at.x + n.x * 0.006, at.y + n.y * 0.006, at.z + n.z * 0.006);
     Q.setFromUnitVectors(Z, S.set(n.x, n.y, n.z));
     this.at[this.next] = P.clone();
-    this.mesh.setMatrixAt(this.next, M.compose(P, Q, S.set(1, 1, 1)));
+    this.mesh.setMatrixAt(this.next, M.compose(P, Q, S.set(size, size, 1)));
     this.next = (this.next + 1) % this.max;
     this.mesh.count = Math.max(this.mesh.count, this.next, this.at.length);
     this.mesh.instanceMatrix.needsUpdate = true;
