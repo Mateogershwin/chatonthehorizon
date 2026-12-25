@@ -155,6 +155,8 @@ export interface Fighter {
   /** A melee swing under way: counts down to the hit. */
   swing: number;
   swingId: number;
+  /** Metres left of a dash that comes with the swing. */
+  dash: number;
   returnSlot: 0 | 1 | null;
   equips: [number, number];
   throwing: { slot: 0 | 1; t: number } | null;
@@ -396,6 +398,7 @@ export class Match {
       burn: null,
       swing: 0,
       swingId: 0,
+      dash: 0,
       returnSlot: null,
       equips: [0, 0],
       throwing: null,
@@ -486,6 +489,7 @@ export class Match {
       swapping: 0.3,
       reloading: 0,
       swing: 0,
+      dash: 0,
       returnSlot: null,
       throwing: null,
       breath: 1,
@@ -603,6 +607,7 @@ export class Match {
     const grip = 1 - Math.exp(-dt * (f.onGround ? 13 : 2.5));
     f.vel.x += (wx - f.vel.x) * grip;
     f.vel.z += (wz - f.vel.z) * grip;
+    if (f.dash > 0) this.dashOn(f, dt);
     if (f.onGround) f.airJumps = 0;
     if (cmd.jump && f.onGround && !wantLow) {
       f.vel.y = 5.7;
@@ -676,6 +681,7 @@ export class Match {
     f.reloading = 0;
     f.ads = 0;
     f.swing = 0;
+    f.dash = 0;
     f.burstLeft = 0;
     f.charge = 0;
     const id = weaponOf(f);
@@ -959,11 +965,37 @@ export class Match {
     f.cooldown = m.windup + m.recover;
     f.reloading = 0;
     f.safe = 0;
-    if (m.dash) {
-      f.vel.x -= Math.sin(f.yaw) * m.dash;
-      f.vel.z -= Math.cos(f.yaw) * m.dash;
-    }
+    f.dash = m.dash ?? 0;
     this.events.push({ type: "swing", by: f.id, melee: m.id });
+  }
+
+  private dashOn(f: Fighter, dt: number) {
+    const m = MELEES[f.loadout.melee];
+    const x = -Math.sin(f.yaw);
+    const z = -Math.cos(f.yaw);
+    // pull up in front of an enemy, so that the swing lands instead of flying past
+    const met = this.enemies(f).some((e) => {
+      const dx = e.pos.x - f.pos.x;
+      const dz = e.pos.z - f.pos.z;
+      const ahead = dx * x + dz * z;
+      return (
+        ahead > 0 &&
+        ahead < 1.5 &&
+        Math.abs(dx * z - dz * x) < 0.9 &&
+        Math.abs(e.pos.y - f.pos.y) < 1.7
+      );
+    });
+    // the last sliver is where the speed comes off again
+    if (!m.dash || f.swing <= 0 || f.dash <= 0.001 || met) {
+      f.dash = 0;
+      f.vel.x = x * 4;
+      f.vel.z = z * 4;
+      return;
+    }
+    const speed = Math.min(m.dash / m.windup, f.dash / dt);
+    f.vel.x = x * speed;
+    f.vel.z = z * speed;
+    f.dash = Math.max(0.001, f.dash - speed * dt);
   }
 
   private landMelee(f: Fighter) {
