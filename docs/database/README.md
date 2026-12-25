@@ -101,6 +101,10 @@ being an admin. The app already hides them from everyone else. Safe to run more 
 ranked by real Glome balances (the owner's too, always listed). Wallets stay private apart from these totals.
 Until it is run, the leaderboard says it's almost ready. Safe to run more than once.
 
+`year_recap.sql` switches on Horizon Recap (`/app/recap`): your year in messages, Glomes, reactions and more, with a
+card to save or send. It only reads, and it only ever answers about the person who is signed in. Voice time isn't
+included because it has never been recorded. Until it is run, the page says it's almost ready. Safe to run more than once.
+
 `glomebot_owner.sql` makes GlomeBot's `!top` include the Horizon owner, ranked by their real Glomes (with a 👑),
 and makes `!glomes` show the owner's real balance instead of ∞. Safe to run more than once.
 
