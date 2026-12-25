@@ -139,3 +139,7 @@ Levels. Until it is run, the Levels tab says "almost ready". Safe to run more th
 plus the never-sold Birthday Cake decoration. Only the day and month are kept, and nobody can look up someone else's.
 The date must be saved 7 days before to get the gift, and gifts are at least 360 days apart. Until it is run, Settings
 says birthdays are almost ready. Safe to run more than once.
+
+`duskfire.sql` switches on Glomes in Duskfire, the first-person game in Community: 1 Glome for each elimination (up to
+100 a day), three daily tasks worth 25 each, and four Christmas tasks (until 6 January 2027) that unlock weapon wraps.
+Until it is run, the game works and says that rewards are almost ready.

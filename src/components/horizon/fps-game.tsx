@@ -4,7 +4,6 @@ import {
   ChevronsDown,
   ChevronsUp,
   Crosshair,
-  Flame,
   Pause,
   Play,
   RefreshCw,
@@ -15,14 +14,28 @@ import {
   Trophy,
   Volume2,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useHorizon } from "@/components/horizon/app-context";
-import { duskfireLeft, duskfirePhase } from "@/lib/horizon/fps/event";
+import { GlomeIcon } from "@/components/horizon/cosmetics";
+import {
+  ALL_WEAPONS,
+  MapPicker,
+  Picture,
+  Tasks,
+  WrapPicker,
+  duskfireKey,
+  useDuskfire,
+} from "@/components/horizon/fps-lobby";
+import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
+import { finishRun, startRun, type Payout } from "@/lib/horizon/fps/rewards";
+import { LOOKS, ownedSkins, type LookId, type Skins } from "@/lib/horizon/fps/skins";
 import { FpsGame, nameOf, type BoardRow, type Hud, type Result } from "@/lib/horizon/fps/game";
 import { MODES, type ModeId } from "@/lib/horizon/fps/sim";
 import type { Difficulty } from "@/lib/horizon/fps/bots";
 import type { Quality } from "@/lib/horizon/fps/view";
-import { weaponThumbs, type Thumbs } from "@/lib/horizon/fps/thumbs";
+import { Studio } from "@/lib/horizon/fps/thumbs";
 import {
   DEFAULT_LOADOUT,
   EQUIPS,
@@ -41,6 +54,9 @@ import {
 
 interface Save {
   loadout: Loadout;
+  /** The wrap on each weapon. */
+  skins: Skins;
+  map: MapId | "random";
   mode: ModeId;
   difficulty: Difficulty;
   sensitivity: number;
@@ -53,6 +69,8 @@ interface Save {
 }
 const FRESH: Save = {
   loadout: DEFAULT_LOADOUT,
+  skins: {},
+  map: "random",
   mode: "teams",
   difficulty: "normal",
   sensitivity: 1,
@@ -72,6 +90,8 @@ function loadSave(uid: string | null | undefined): Save {
       typeof x === "number" && Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : or;
     return {
       loadout: cleanLoadout(raw.loadout),
+      skins: raw.skins && typeof raw.skins === "object" ? raw.skins : {},
+      map: MAP_IDS.find((m) => m === raw.map) ?? "random",
       mode: raw.mode === "solo" ? "solo" : "teams",
       difficulty:
         raw.difficulty === "easy" || raw.difficulty === "hard" ? raw.difficulty : "normal",
@@ -95,14 +115,16 @@ const DIFFS: { id: Difficulty; name: string }[] = [
 ];
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-/** Duskfire: Horizon's limited-time first-person game. Matches are against bots. */
+/** Duskfire: Horizon's first-person game. Matches are against bots. */
 export default function DuskfireGame({ onBack }: { onBack: () => void }) {
   const { uid, me } = useHorizon();
   const name = me?.display_name || me?.username || "You";
   const [save, setSave] = useState<Save>(() => loadSave(uid));
   const [playing, setPlaying] = useState(false);
   const [round, setRound] = useState(0);
-  const [thumbs, setThumbs] = useState<Thumbs | null>(null);
+  const [studio, setStudio] = useState<Studio | null>(null);
+  const { state } = useDuskfire(uid);
+  const owned = useMemo(() => state?.owned ?? [], [state]);
   const update = useCallback(
     (patch: Partial<Save> | ((s: Save) => Partial<Save>)) =>
       setSave((s) => {
@@ -117,9 +139,20 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
     [uid],
   );
   useEffect(() => {
-    // let the screen appear first, then take the weapon pictures
-    const t = setTimeout(() => setThumbs(weaponThumbs()), 30);
-    return () => clearTimeout(t);
+    // let the screen appear first, then get the camera out
+    let s: Studio | undefined;
+    const t = setTimeout(() => {
+      try {
+        s = new Studio();
+        setStudio(s);
+      } catch {
+        // no 3D here: the lobby works without pictures
+      }
+    }, 30);
+    return () => {
+      clearTimeout(t);
+      s?.dispose();
+    };
   }, []);
 
   return (
@@ -130,7 +163,8 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
           name={name}
           save={save}
           update={update}
-          thumbs={thumbs}
+          studio={studio}
+          owned={owned}
           onAgain={() => setRound((n) => n + 1)}
           onLeave={() => setPlaying(false)}
         />
@@ -138,7 +172,8 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
         <Lobby
           save={save}
           update={update}
-          thumbs={thumbs}
+          studio={studio}
+          owned={owned}
           onBack={onBack}
           onPlay={() => {
             setRound((n) => n + 1);
@@ -155,17 +190,19 @@ type Update = (patch: Partial<Save> | ((s: Save) => Partial<Save>)) => void;
 function Lobby({
   save,
   update,
-  thumbs,
+  studio,
+  owned,
   onBack,
   onPlay,
 }: {
   save: Save;
   update: Update;
-  thumbs: Thumbs | null;
+  studio: Studio | null;
+  owned: readonly string[];
   onBack: () => void;
   onPlay: () => void;
 }) {
-  const open = duskfirePhase() === "open";
+  const { uid } = useHorizon();
   return (
     <div className="h-full overflow-y-auto bg-[radial-gradient(120%_70%_at_50%_0%,#ff8a3c55,#7a2f6a55_45%,transparent_75%)]">
       <div className="mx-auto max-w-6xl space-y-5 p-4 pb-28 md:p-8 md:pb-28">
@@ -177,14 +214,11 @@ function Lobby({
         </button>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="inline-flex items-center gap-1 rounded-full bg-orange-500/25 px-3 py-1 text-xs font-bold text-orange-200">
-              <Flame className="h-3.5 w-3.5" /> Limited time · {duskfireLeft()}
-            </p>
-            <h1 className="mt-2 font-display text-5xl font-black tracking-tight md:text-7xl">
+            <h1 className="font-display text-5xl font-black tracking-tight md:text-7xl">
               DUSKFIRE
             </h1>
             <p className="mt-1 text-white/70">
-              First-person matches against training robots at the Horizon Depot.
+              First-person matches against training robots. Eliminations and tasks pay Glomes.
             </p>
           </div>
           <dl className="flex gap-6 text-sm">
@@ -223,10 +257,19 @@ function Lobby({
           ))}
         </div>
 
+        <Tasks uid={uid} studio={studio} />
+        <MapPicker value={save.map} onChange={(map) => update({ map })} />
         <LoadoutPicker
           value={save.loadout}
           onChange={(loadout) => update({ loadout })}
-          thumbs={thumbs}
+          studio={studio}
+        />
+        <WrapPicker
+          loadout={save.loadout}
+          skins={save.skins}
+          owned={owned}
+          studio={studio}
+          onChange={(skins) => update({ skins })}
         />
         <Settings save={save} update={update} />
         <Controls />
@@ -240,10 +283,9 @@ function Lobby({
         />
         <button
           onClick={onPlay}
-          disabled={!open}
-          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-10 py-3 font-display text-lg font-extrabold shadow-lg shadow-orange-600/30 transition hover:brightness-110 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-10 py-3 font-display text-lg font-extrabold shadow-lg shadow-orange-600/30 transition hover:brightness-110"
         >
-          <Play className="h-5 w-5" /> {open ? "Play" : "Event over"}
+          <Play className="h-5 w-5" /> Play
         </button>
       </div>
     </div>
@@ -286,11 +328,11 @@ function Choice<T extends string | number>({
 function LoadoutPicker({
   value,
   onChange,
-  thumbs,
+  studio,
 }: {
   value: Loadout;
   onChange: (l: Loadout) => void;
-  thumbs: Thumbs | null;
+  studio: Studio | null;
 }) {
   const info = (id: WeaponId): { name: string; kind: string; blurb: string } =>
     id in GUNS ? GUNS[id as keyof typeof GUNS] : MELEES[id as keyof typeof MELEES];
@@ -309,13 +351,7 @@ function LoadoutPicker({
             : "border-white/10 bg-white/5 hover:border-white/30",
         )}
       >
-        <span className="flex h-16 items-center justify-center md:h-20">
-          {thumbs ? (
-            <img src={thumbs[id]} alt="" draggable={false} className="max-h-full max-w-full" />
-          ) : (
-            <Crosshair className="h-6 w-6 text-white/20" />
-          )}
-        </span>
+        <Picture studio={studio} id={id} className="h-16 md:h-20" />
         <span className="mt-2 font-display font-extrabold leading-tight">
           {e ? e.name : w!.name}
         </span>
@@ -447,7 +483,7 @@ function Controls() {
   const keys = [
     ["WASD", "Move"],
     ["Shift", "Sprint, or steady the scope"],
-    ["Space", "Jump"],
+    ["Space", "Jump, and again in the air with fists"],
     ["C", "Crouch"],
     ["Left click", "Shoot or swing"],
     ["Right click", "Aim"],
@@ -483,14 +519,16 @@ function Arena({
   name,
   save,
   update,
-  thumbs,
+  studio,
+  owned,
   onAgain,
   onLeave,
 }: {
   name: string;
   save: Save;
   update: Update;
-  thumbs: Thumbs | null;
+  studio: Studio | null;
+  owned: readonly string[];
   onAgain: () => void;
   onLeave: () => void;
 }) {
@@ -506,10 +544,33 @@ function Arena({
   const [board, setBoard] = useState<BoardRow[] | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [failed, setFailed] = useState(false);
-  const first = useRef(save);
+  const [payout, setPayout] = useState<Payout | null>(null);
+  const [place] = useState<MapId>(() =>
+    save.map === "random" ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)]! : save.map,
+  );
+  const first = useRef({ save, skins: ownedSkins(save.skins, owned, ALL_WEAPONS) });
+  const { uid } = useHorizon();
+  const qc = useQueryClient();
 
   useEffect(() => {
-    const s = first.current;
+    const { save: s, skins } = first.current;
+    // the server times the match and pays for it once, when it ends or you leave
+    const run = uid ? startRun().catch(() => null) : null;
+    let paid = false;
+    const collect = async (g: FpsGame) => {
+      if (paid) return null;
+      paid = true;
+      const tally = g.tally();
+      const id = tally.kills || tally.done ? await run : null;
+      if (!id) return null;
+      const p = await finishRun(id, tally).catch(() => null);
+      void qc.invalidateQueries({ queryKey: duskfireKey(uid) });
+      if (p && p.ko_glomes + p.task_glomes > 0) {
+        void qc.invalidateQueries({ queryKey: ["wallet", uid] });
+        void qc.invalidateQueries({ queryKey: ["glome-leaderboard"] });
+      }
+      return p;
+    };
     try {
       const g = new FpsGame(
         canvas.current!,
@@ -519,7 +580,9 @@ function Arena({
           mode: s.mode,
           difficulty: s.difficulty,
           name,
+          map: place,
           loadout: s.loadout,
+          skins,
           sensitivity: s.sensitivity,
           volume: s.volume,
           quality: s.quality,
@@ -530,6 +593,7 @@ function Arena({
           paused: setPaused,
           over: (r) => {
             setResult(r);
+            void collect(g).then(setPayout);
             const mine = r.rows.find((x) => x.me);
             update((old) => ({
               matches: old.matches + 1,
@@ -543,6 +607,11 @@ function Arena({
       game.current = g;
       return () => {
         game.current = null;
+        const early = !g.match.over;
+        void collect(g).then((p) => {
+          const won = p ? p.ko_glomes + p.task_glomes : 0;
+          if (early && won) toast.success(`You earned ${won} Glomes in Duskfire`);
+        });
         g.dispose();
       };
     } catch (e) {
@@ -550,7 +619,7 @@ function Arena({
       setFailed(true);
       return undefined;
     }
-  }, [name, touch, update]);
+  }, [name, touch, update, uid, qc, place]);
 
   useEffect(() => {
     game.current?.tune(save);
@@ -603,7 +672,9 @@ function Arena({
           result && "hidden",
         )}
       />
-      {hud && !result && <HudLayer hud={hud} touch={touch} mode={save.mode} />}
+      {hud && !result && (
+        <HudLayer hud={hud} touch={touch} mode={save.mode} place={MAPS[place].name} />
+      )}
       {touch && !paused && !result && (
         <button
           aria-label="Pause"
@@ -622,16 +693,29 @@ function Arena({
         <PauseMenu
           save={save}
           update={update}
-          thumbs={thumbs}
+          studio={studio}
+          owned={owned}
           onLoadout={(l) => {
             update({ loadout: l });
             game.current?.nextLoadout(l);
+          }}
+          onSkins={(skins) => {
+            update({ skins });
+            game.current?.wear(ownedSkins(skins, owned, ALL_WEAPONS));
           }}
           onResume={() => game.current?.pause(false)}
           onLeave={onLeave}
         />
       )}
-      {result && <EndScreen result={result} mode={save.mode} onAgain={onAgain} onLeave={onLeave} />}
+      {result && (
+        <EndScreen
+          result={result}
+          payout={payout}
+          mode={save.mode}
+          onAgain={onAgain}
+          onLeave={onLeave}
+        />
+      )}
     </div>
   );
 }
@@ -698,7 +782,17 @@ function Overlays() {
   );
 }
 
-function HudLayer({ hud, touch, mode }: { hud: Hud; touch: boolean; mode: ModeId }) {
+function HudLayer({
+  hud,
+  touch,
+  mode,
+  place,
+}: {
+  hud: Hud;
+  touch: boolean;
+  mode: ModeId;
+  place: string;
+}) {
   const gun = hud.slot !== 2;
   const panel = "rounded-xl bg-[#1a1026]/60 backdrop-blur-sm";
   return (
@@ -843,6 +937,15 @@ function HudLayer({ hud, touch, mode }: { hud: Hud; touch: boolean; mode: ModeId
         </div>
       )}
 
+      {hud.charge !== null && hud.charge > 0.02 && hud.alive && (
+        <div className="absolute left-1/2 top-[56%] h-1.5 w-24 -translate-x-1/2 overflow-hidden rounded-full bg-black/50">
+          <div
+            className={cn("h-full rounded-full", hud.charge > 0.98 ? "bg-amber-300" : "bg-white")}
+            style={{ width: `${hud.charge * 100}%` }}
+          />
+        </div>
+      )}
+
       {hud.medal && hud.alive && (
         <div
           key={hud.medal.key}
@@ -865,7 +968,9 @@ function HudLayer({ hud, touch, mode }: { hud: Hud; touch: boolean; mode: ModeId
       )}
       {hud.countdown > 0 && (
         <div className="absolute inset-x-0 top-1/4 text-center [text-shadow:0_3px_12px_#000]">
-          <p className="text-lg">{MODES[mode].name}</p>
+          <p className="text-lg">
+            {MODES[mode].name} · {place}
+          </p>
           <p className="font-display text-8xl font-black">{Math.ceil(hud.countdown)}</p>
         </div>
       )}
@@ -1055,20 +1160,27 @@ const SHORT: Record<EquipId, string> = {
   flash: "Flash",
   molotov: "Fire",
   recon: "Recon",
+  bubble: "Shield",
+  medkit: "Heal",
+  jumppad: "Pad",
 };
 
 function PauseMenu({
   save,
   update,
-  thumbs,
+  studio,
+  owned,
   onLoadout,
+  onSkins,
   onResume,
   onLeave,
 }: {
   save: Save;
   update: Update;
-  thumbs: Thumbs | null;
+  studio: Studio | null;
+  owned: readonly string[];
   onLoadout: (l: Loadout) => void;
+  onSkins: (s: Skins) => void;
   onResume: () => void;
   onLeave: () => void;
 }) {
@@ -1092,7 +1204,14 @@ function PauseMenu({
         </div>
         <Settings save={save} update={update} />
         <p className="text-sm text-white/70">New weapons are ready the next time you respawn.</p>
-        <LoadoutPicker value={save.loadout} onChange={onLoadout} thumbs={thumbs} />
+        <LoadoutPicker value={save.loadout} onChange={onLoadout} studio={studio} />
+        <WrapPicker
+          loadout={save.loadout}
+          skins={save.skins}
+          owned={owned}
+          studio={studio}
+          onChange={onSkins}
+        />
         <Controls />
       </div>
     </div>
@@ -1143,11 +1262,13 @@ function Board({ rows, mode }: { rows: BoardRow[]; mode: ModeId }) {
 
 function EndScreen({
   result,
+  payout,
   mode,
   onAgain,
   onLeave,
 }: {
   result: Result;
+  payout: Payout | null;
   mode: ModeId;
   onAgain: () => void;
   onLeave: () => void;
@@ -1156,7 +1277,6 @@ function EndScreen({
     () => ({ win: "Victory", lose: "Defeat", draw: "Draw" })[result.outcome],
     [result.outcome],
   );
-  const open = duskfirePhase() === "open";
   return (
     <div className="absolute inset-0 flex touch-auto flex-col items-center gap-4 overflow-y-auto bg-[#120b1c]/85 p-4 py-8 backdrop-blur-sm">
       <div className="my-auto flex w-full flex-col items-center gap-4">
@@ -1169,6 +1289,7 @@ function EndScreen({
               : `You finished in place ${result.place} of ${result.rows.length}`}
           </p>
         </div>
+        {payout?.counted && <Earned payout={payout} />}
         <Board rows={result.rows} mode={mode} />
         <div className="flex gap-3">
           <button
@@ -1177,16 +1298,36 @@ function EndScreen({
           >
             Change loadout
           </button>
-          {open && (
-            <button
-              onClick={onAgain}
-              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-8 py-3 font-bold"
-            >
-              <Play className="h-4 w-4" /> Play again
-            </button>
-          )}
+          <button
+            onClick={onAgain}
+            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-8 py-3 font-bold"
+          >
+            <Play className="h-4 w-4" /> Play again
+          </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** What the match paid. */
+function Earned({ payout }: { payout: Payout }) {
+  const total = payout.ko_glomes + payout.task_glomes;
+  const looks = payout.items.map((i) => LOOKS[i.replace("wrap:", "") as LookId]).filter(Boolean);
+  return (
+    <div className="w-full max-w-xl rounded-2xl bg-orange-500/20 px-5 py-4 text-center">
+      <p className="flex items-center justify-center gap-2 font-display text-2xl font-black">
+        <GlomeIcon className="h-6 w-6" /> +{total} Glomes
+      </p>
+      <p className="text-sm text-white/80">
+        {payout.ko_glomes} from eliminations
+        {payout.task_glomes > 0 && `, ${payout.task_glomes} from daily tasks`}
+      </p>
+      {looks.length > 0 && (
+        <p className="mt-1 text-sm font-bold text-amber-200">
+          New wrap unlocked: {looks.map((l) => l.name).join(", ")}
+        </p>
+      )}
     </div>
   );
 }

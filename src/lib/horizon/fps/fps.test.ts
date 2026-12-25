@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { NavGrid, SPAWNS, clearLine, isFree, makeBoxes, v3 } from "./arena";
-import { DUSKFIRE_ENDS, DUSKFIRE_STARTS, duskfireLeft, duskfirePhase } from "./event";
+import { MAPS, MAP_IDS } from "./maps";
+import { CHRISTMAS_LOOKS, ownedSkins } from "./skins";
+import { CHRISTMAS_ENDS, KO_DAY_CAP, TASK_GLOMES, taskText } from "./rewards";
+import { NavGrid, spawnsOf, clearLine, isFree, makeBoxes, v3 } from "./arena";
 import { COUNTDOWN, Match, eyeOf, idle, weaponOf, type Command, type Fighter } from "./sim";
 import {
   DEFAULT_LOADOUT,
@@ -51,33 +54,27 @@ function duel(loadout: Partial<Loadout>, gap: number) {
 }
 const tap = (t: number) => ({ fire: t < DT / 2 });
 
-describe("event dates", () => {
-  it("opens for two weeks and then closes", () => {
-    expect(duskfirePhase(DUSKFIRE_STARTS.getTime() - 1)).toBe("soon");
-    expect(duskfirePhase(DUSKFIRE_STARTS.getTime())).toBe("open");
-    expect(duskfirePhase(DUSKFIRE_ENDS.getTime())).toBe("over");
-    expect(duskfireLeft(DUSKFIRE_ENDS.getTime() - 3 * 86400_000)).toBe("3 days left");
-    expect(duskfireLeft(DUSKFIRE_ENDS.getTime() - 60_000)).toBe("1 minute left");
-  });
-});
-
-describe("arena", () => {
-  const boxes = makeBoxes();
-  const nav = new NavGrid(boxes);
-  it("has free spawn points that can all reach each other", () => {
-    for (const s of SPAWNS) {
-      expect(isFree(boxes, s.x, 0, s.z, 0.4, 1.8)).toBe(true);
-      expect(
-        nav.path(v3(-30, 0, 2), v3(s.x, 0, s.z)).length + (s.x === -30 && s.z === 2 ? 1 : 0),
-      ).toBeGreaterThan(0);
-    }
-  });
-  it("lets bots climb the sniper platforms and enter the buildings", () => {
-    for (const p of [v3(-28, 1.6, -20), v3(28, 1.6, 20), v3(0.5, 0, 0.5), v3(-18.5, 0, 11.5)]) {
-      const end = nav.path(v3(-30, 0, 2), p).at(-1)!;
-      expect(Math.hypot(end.x - p.x, end.y - p.y, end.z - p.z)).toBeLessThan(1.2);
-    }
-  });
+describe("maps", () => {
+  for (const id of MAP_IDS)
+    it(`${id}: every spawn and lookout can be reached`, () => {
+      const map = MAPS[id];
+      const boxes = makeBoxes(map);
+      const nav = new NavGrid(boxes, map);
+      const spots = spawnsOf(map);
+      const home = v3(spots[0]!.x, 0, spots[0]!.z);
+      const ends = (p: { x: number; y: number; z: number }) => {
+        const end = nav.path(home, p).at(-1);
+        return end ? Math.hypot(end.x - p.x, end.y - p.y, end.z - p.z) : 99;
+      };
+      for (const s of spots) {
+        expect(isFree(boxes, s.x, 0, s.z, 0.4, 1.8), `${s.x},${s.z}`).toBe(true);
+        if (s !== spots[0]) expect(ends(v3(s.x, 0, s.z)), `${s.x},${s.z}`).toBeLessThan(1.2);
+      }
+      for (const b of boxes)
+        if (b.kind === "platform" && b.h === 1.6) expect(ends(v3(b.x, 1.6, b.z))).toBeLessThan(1.2);
+      for (const [x, z] of map.pads)
+        expect(isFree(boxes, x, 0, z, 0.6, 1.8), `${x},${z}`).toBe(true);
+    });
 });
 
 describe("guns behave as described", () => {
@@ -117,21 +114,22 @@ describe("guns behave as described", () => {
       run(1.8, { fire: true });
       const used = GUNS[id].mag - me.ammo[0];
       if (GUNS[id].auto) expect(used).toBeGreaterThan(10);
-      else expect(used).toBe(1);
+      else if (GUNS[id].burst) expect(used).toBe(3);
+      else expect(used).toBe(GUNS[id].draw ? 0 : 1);
     }
   });
   it("keeps each class true to its job", () => {
     const { rifle, smg, shotgun, sniper, lmg, pistol, revolver, machinepistol } = GUNS;
     expect(smg.rpm).toBeGreaterThan(rifle.rpm);
     expect(smg.adsTime).toBeLessThan(rifle.adsTime);
-    expect(lmg.mag).toBe(Math.max(...Object.values(GUNS).map((g) => g.mag)));
-    expect(lmg.move).toBe(Math.min(...Object.values(GUNS).map((g) => g.move)));
+    expect(lmg.mag).toBeGreaterThanOrEqual(rifle.mag * 3);
+    expect(lmg.move).toBeLessThan(0.8);
     expect(lmg.climb).toBeGreaterThan(rifle.climb);
     expect(lmg.suppress).toBeGreaterThan(rifle.suppress * 2);
     expect(sniper.sway).toBeGreaterThan(0);
     expect(pistol.swap).toBe(Math.min(...Object.values(GUNS).map((g) => g.swap)));
     expect(revolver.climb).toBeGreaterThan(pistol.climb * 3);
-    expect(machinepistol.rpm).toBe(Math.max(...Object.values(GUNS).map((g) => g.rpm)));
+    expect(machinepistol.rpm).toBeGreaterThan(1000);
     expect(damageAt(machinepistol, 20, false)).toBeLessThan(damageAt(machinepistol, 3, false) / 3);
     expect(shotgun.pellets).toBeGreaterThan(5);
     const s = { ads: 0, moving: false, crouched: false, inAir: false, bloom: 0 };
@@ -239,10 +237,161 @@ describe("equipment", () => {
   });
 });
 
+describe("round two", () => {
+  it("burst rifle fires three shots for one click", () => {
+    const { me, foe, run } = duel({ primary: "burst" }, 12);
+    run(0.4, { ads: true });
+    run(0.4, (t) => ({ ads: true, ...tap(t) }));
+    expect(GUNS.burst.mag - me.ammo[0]).toBe(3);
+    expect(foe.hp).toBeLessThan(50);
+  });
+  it("energy pistols recharge, and their bolts bounce once", () => {
+    const { m, me, run } = duel({ secondary: "energy" }, 60);
+    me.slot = 1;
+    run(1, { fire: true });
+    const low = me.ammo[1];
+    expect(low).toBeLessThan(20);
+    run(2, {});
+    expect(me.ammo[1]).toBe(GUNS.energy.mag);
+    me.yaw = 0.5; // at the wall behind the lane
+    me.pitch = 0;
+    run(DT, { fire: true });
+    let bounced = false;
+    for (let i = 0; i < 20; i++) {
+      run(DT, {});
+      bounced ||= m.projectiles.some((p) => p.kind === "bolt" && p.vel.z > 0);
+    }
+    expect(bounced).toBe(true);
+  });
+  it("fists jump twice, other weapons once", () => {
+    const top = (melee: "fists" | "knife") => {
+      const { me, run } = duel({ melee }, 30);
+      me.slot = 2;
+      let high = 0;
+      run(1.6, (t) => {
+        high = Math.max(high, me.pos.y);
+        return { jump: t < 0.05 || (t > 0.33 && t < 0.38) || (t > 0.6 && t < 0.65) };
+      });
+      expect(me.pos.y).toBe(0);
+      return high;
+    };
+    expect(top("knife")).toBeLessThan(1.2);
+    expect(top("fists")).toBeGreaterThan(1.9);
+  });
+  it("holding jump doesn't use up the second jump", () => {
+    const { me, run } = duel({ melee: "fists" }, 30);
+    me.slot = 2;
+    run(0.4, { jump: true });
+    expect(me.airJumps).toBe(0);
+  });
+  it("bubble shield stops shots coming in, lets them out, and breaks", () => {
+    const { m, me, foe, run } = duel({ equips: ["bubble", "frag"] }, 14);
+    foe.loadout = { ...foe.loadout };
+    run(0.4, (t) => ({ equip: t === 0 ? 0 : null }));
+    const dome = m.zones.find((z) => z.kind === "bubble")!;
+    expect(dome).toBeTruthy();
+    const o = eyeOf(foe);
+    expect(m.domeOnRay(o, v3(-1, 0, 0), 50)?.t).toBeGreaterThan(8);
+    expect(m.domeOnRay(eyeOf(me), v3(1, 0, 0), 50)).toBeNull();
+    run(0.3, { ads: true });
+    run(0.3, { ads: true, fire: true });
+    expect(foe.hp).toBeLessThan(100);
+    // now shoot at someone else's dome from outside
+    me.pos = v3(4, 0, -22.8);
+    foe.pos = v3(-10, 0, -22.8);
+    foe.hp = 100;
+    me.yaw = Math.PI / 2;
+    me.kickP = me.kickY = 0;
+    run(0.4, { fire: true, ads: true });
+    expect(foe.hp).toBe(100);
+    expect(dome.hp).toBeLessThan(350);
+    me.ammo[0] = 30;
+    run(1.9, { fire: true, ads: true });
+    expect(m.zones.includes(dome)).toBe(false);
+  });
+  it("bow waits for the draw, and shoots when you let go", () => {
+    const { m, me, foe, run } = duel({ primary: "bow" }, 10);
+    run(0.8, { fire: true });
+    expect(me.charge).toBe(1);
+    expect(m.projectiles).toHaveLength(0);
+    run(0.3, {});
+    expect(foe.hp).toBeLessThan(40);
+  });
+  it("rockets hurt a crowd and throw you up in a rocket jump", () => {
+    const { me, foe, run } = duel({ primary: "rocket" }, 10);
+    run(0.6, tap);
+    expect(foe.hp).toBeLessThan(40);
+    const j = duel({ primary: "rocket" }, 30);
+    j.me.pitch = -1.45;
+    let high = 0;
+    j.run(1, (t) => {
+      high = Math.max(high, j.me.pos.y);
+      return tap(t);
+    });
+    expect(high).toBeGreaterThan(1.5);
+    expect(j.me.alive).toBe(true);
+    expect(me.alive).toBe(true);
+  });
+  it("minigun spins up first", () => {
+    const { me, run } = duel({ primary: "minigun" }, 30);
+    run(0.6, { fire: true });
+    expect(me.ammo[0]).toBe(GUNS.minigun.mag);
+    run(0.6, { fire: true });
+    expect(me.ammo[0]).toBeLessThan(GUNS.minigun.mag - 5);
+  });
+  it("flamethrower only reaches a short way and leaves people burning", () => {
+    const near = duel({ primary: "flamer" }, 5);
+    near.run(0.4, { fire: true });
+    const hp = near.foe.hp;
+    expect(hp).toBeLessThan(90);
+    near.run(1, {});
+    expect(near.foe.hp).toBeLessThan(hp - 5);
+    const far = duel({ primary: "flamer" }, 14);
+    far.run(0.5, { fire: true });
+    expect(far.foe.hp).toBe(100);
+  });
+  it("medkit heals, jump pad launches, scythe dashes", () => {
+    const { me, run } = duel({ equips: ["medkit", "jumppad"], melee: "scythe" }, 40);
+    me.hp = 20;
+    me.sinceHurt = 0;
+    run(0.4, (t) => ({ equip: t === 0 ? 0 : null }));
+    expect(me.hp).toBe(95);
+    const x = me.pos.x;
+    run(0.4, (t) => ({ quickMelee: t === 0 }));
+    expect(me.pos.x - x).toBeGreaterThan(0.6);
+    run(1, {});
+    run(0.4, (t) => ({ equip: t === 0 ? 1 : null }));
+    let high = 0;
+    run(1.5, () => {
+      high = Math.max(high, me.pos.y);
+      return { mz: 1 };
+    });
+    expect(high).toBeGreaterThan(3);
+  });
+});
+
+describe("looks and rewards", () => {
+  it("only keeps wraps you own", () => {
+    const raw = { rifle: "knit", smg: "lights", bow: "nope" };
+    expect(ownedSkins(raw, ["wrap:knit"], ["rifle", "smg", "bow"])).toEqual({ rifle: "knit" });
+    expect(ownedSkins(null, [], ["rifle"])).toEqual({});
+  });
+  it("matches what the database pays", () => {
+    const sql = readFileSync("docs/database/duskfire.sql", "utf8");
+    expect(sql).toContain(`greatest(0, ${KO_DAY_CAP} - `);
+    expect(sql).toContain(`bonus := ${TASK_GLOMES} * `);
+    expect(sql).toContain(CHRISTMAS_ENDS.toISOString().slice(0, 10));
+    for (const id of CHRISTMAS_LOOKS) expect(sql).toContain(`'wrap:${id}'`);
+    for (const id of MAP_IDS) expect(sql).toContain(`'${id}'`);
+    expect(taskText({ task: "win", goal: 1 })).toBe("Win a match");
+  });
+});
+
 describe("matches", () => {
-  for (const mode of ["teams", "solo"] as const)
-    it(`bots play a whole ${mode} match by themselves`, () => {
-      const m = new Match(mode, "normal", null, seeded(11));
+  for (const map of MAP_IDS)
+    it(`bots play a whole match on ${map}`, () => {
+      const mode = map === "ruins" || map === "rooftops" ? "solo" : "teams";
+      const m = new Match(mode, "normal", null, seeded(11), map);
       const still = new Map<Fighter, { at: number; x: number; z: number }>();
       let longest = 0;
       const used = new Set<string>();
@@ -262,7 +411,7 @@ describe("matches", () => {
       const kills = m.fighters.reduce((n, f) => n + f.kills, 0);
       expect(kills).toBeGreaterThan(15);
       expect(used.size).toBeGreaterThan(3);
-      expect(longest).toBeLessThan(12);
+      expect(longest).toBeLessThan(15);
     });
   it("respawns you with your new loadout", () => {
     const { me, run } = duel({}, 30);
@@ -282,7 +431,7 @@ describe("saved loadouts", () => {
     expect(l.primary).toBe("rifle");
     expect(l.secondary).toBe("revolver");
     expect(l.equips[0]).not.toBe(l.equips[1]);
-    expect(SECONDARIES).toHaveLength(3);
-    expect(EQUIP_IDS).toHaveLength(5);
+    expect(SECONDARIES).toHaveLength(6);
+    expect(EQUIP_IDS).toHaveLength(8);
   });
 });

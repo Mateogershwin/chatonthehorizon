@@ -18,6 +18,11 @@ const SHOTS: Partial<Record<WeaponId, ShotSound>> = {
   pistol: { thump: 180, crack: 3000, tail: 0.13, gain: 0.45 },
   revolver: { thump: 80, crack: 1700, tail: 0.45, gain: 0.85 },
   machinepistol: { thump: 230, crack: 4300, tail: 0.075, gain: 0.32 },
+  burst: { thump: 145, crack: 3000, tail: 0.12, gain: 0.46 },
+  minigun: { thump: 170, crack: 2400, tail: 0.08, gain: 0.34 },
+  shorty: { thump: 70, crack: 1500, tail: 0.42, gain: 0.9 },
+  rocket: { thump: 60, crack: 700, tail: 0.6, gain: 0.8 },
+  flare: { thump: 120, crack: 900, tail: 0.3, gain: 0.5 },
 };
 
 export class FpsAudio {
@@ -136,6 +141,10 @@ export class FpsAudio {
   }
 
   shot(id: WeaponId, at: V3 | null) {
+    if (id === "bow" || id === "energy" || id === "flamer") {
+      this.oddShot(id, at);
+      return;
+    }
     const s = SHOTS[id];
     if (!this.ctx || !s) return;
     const { node, far } = this.spot(at, s.gain);
@@ -146,6 +155,60 @@ export class FpsAudio {
     if (!at) this.hiss(node, "highpass", 5000, 0.18, 0.02);
     if (id === "shotgun" && !at) this.clicks([0.32, 0.5], 1500);
     if (id === "sniper" && !at) this.clicks([0.42, 0.58, 0.95], 2100);
+  }
+
+  private oddShot(id: "bow" | "energy" | "flamer", at: V3 | null) {
+    if (!this.ctx) return;
+    if (id === "bow") {
+      const { node } = this.spot(at, 0.6);
+      this.tone(node, 190, 90, 0.9, 0.16, 0, "triangle");
+      this.hiss(node, "bandpass", 2200, 0.5, 0.2, 0.01, 0.4);
+    } else if (id === "energy") {
+      const { node } = this.spot(at, 0.34);
+      this.tone(node, 1500, 260, 0.6, 0.13, 0, "sawtooth");
+      this.tone(node, 2600, 700, 0.4, 0.09);
+      this.hiss(node, "highpass", 4000, 0.2, 0.05);
+    } else {
+      const { node } = this.spot(at, 0.34);
+      this.hiss(node, "lowpass", 900, 0.8, 0.22, 0, 0.6);
+      this.hiss(node, "bandpass", 2600, 0.16, 0.16);
+    }
+  }
+
+  /** A jump pad throwing someone up. */
+  boing(at: V3 | null) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.5);
+    this.tone(node, 170, 760, 0.7, 0.28);
+    this.hiss(node, "bandpass", 900, 0.4, 0.25, 0, 3);
+  }
+  heal(at: V3 | null) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.3);
+    [440, 554, 659, 880].forEach((f, i) => this.tone(node, f, f, 0.5, 0.22, i * 0.06));
+  }
+  impact(kind: string, at: V3) {
+    if (!this.ctx || kind === "rocket") return;
+    const { node } = this.spot(at, 0.5);
+    if (kind === "bolt") this.tone(node, 900, 200, 0.5, 0.1, 0, "sawtooth");
+    else {
+      this.tone(node, kind === "arrow" ? 260 : 150, 90, 0.8, 0.09, 0, "triangle");
+      this.hiss(node, "bandpass", 1500, 0.5, kind === "arrow" ? 0.06 : 0.4);
+    }
+  }
+  /** Shots landing on a bubble shield, and the shield giving way. */
+  shield(at: V3) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.3);
+    this.tone(node, 720, 420, 0.6, 0.16);
+    this.tone(node, 1440, 900, 0.25, 0.1);
+  }
+  shatter(at: V3) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.9);
+    for (let i = 0; i < 6; i++)
+      this.tone(node, 2600 - i * 260, 900, 0.3, 0.22, i * 0.04, "triangle");
+    this.hiss(node, "highpass", 3000, 0.7, 0.5);
   }
 
   private clicks(times: number[], freq: number) {

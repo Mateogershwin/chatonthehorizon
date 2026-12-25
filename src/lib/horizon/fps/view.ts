@@ -4,19 +4,20 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { HALF_X, HALF_Z, type Box, type V3 } from "./arena";
+import type { Box, V3 } from "./arena";
 import type { FpsAudio } from "./audio";
+import { Finishes } from "./finish";
+import { Hands, modelStore } from "./hands";
 import {
-  buildArm,
   buildEquip,
   buildRobot,
+  buildShot,
   buildWeapon,
-  disposeModelMats,
   type Robot,
   type WeaponModel,
 } from "./models";
 import { Debris, Holes, Sprites, Tracers } from "./particles";
+import { buildScenery } from "./scenery";
 import {
   Match,
   aimPitch,
@@ -26,28 +27,25 @@ import {
   weaponOf,
   type Fighter,
   type SimEvent,
+  type Zone,
 } from "./sim";
+import { lookOf } from "./skins";
+import { bakeSky, glowTex, puffTex } from "./textures";
 import {
-  SUN,
-  bakeSky,
-  barrierTex,
-  crateTex,
-  flashTex,
-  floorDecals,
-  glowTex,
-  groundTex,
-  puffTex,
-  ribBump,
-  ribTex,
-  signTex,
-  treadTex,
-  wallTex,
-} from "./textures";
-import { GUNS, MELEES, isMelee, type EquipId, type WeaponId } from "./weapons";
+  BUBBLE_HP,
+  EQUIPS,
+  GUNS,
+  isMelee,
+  type EquipId,
+  type ShotKind,
+  type WeaponId,
+} from "./weapons";
 
 /** 0 is for slow devices, 2 has everything on. */
 export type Quality = 0 | 1 | 2;
 const FOV = 64;
+/** Guns that throw out a brass case with each shot. */
+const EJECTS: WeaponId[] = ["rifle", "burst", "smg", "lmg", "minigun", "pistol", "machinepistol"];
 const ALLY = 0x35b8ff;
 const ENEMY = 0xff3d4f;
 
@@ -56,27 +54,9 @@ const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
 const v = (x: number, y: number, z: number): V3 => ({ x, y, z });
 const jitter = (n: number) => (Math.random() - 0.5) * 2 * n;
 
-/** A box whose texture keeps the same size everywhere. */
-function tiledBox(b: Box, tile: number) {
-  const g = new THREE.BoxGeometry(b.w, b.h, b.d);
-  const uv = g.getAttribute("uv") as THREE.BufferAttribute;
-  const p = g.getAttribute("position") as THREE.BufferAttribute;
-  const n = g.getAttribute("normal") as THREE.BufferAttribute;
-  for (let i = 0; i < uv.count; i++) {
-    const x = p.getX(i) + b.x;
-    const y = p.getY(i) + b.h / 2 + b.y;
-    const z = p.getZ(i) + b.z;
-    if (Math.abs(n.getX(i)) > 0.5) uv.setXY(i, z / tile, y / tile);
-    else if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, x / tile, z / tile);
-    else uv.setXY(i, x / tile, y / tile);
-  }
-  g.translate(b.x, b.y + b.h / 2, b.z);
-  return g;
-}
-
 interface Body {
   robot: Robot;
-  weapon: WeaponId | null;
+  weapon: string | null;
   model: WeaponModel | null;
   yaw: number;
   walk: number;
@@ -96,9 +76,8 @@ export class FpsView {
   private env: THREE.Texture;
   private sunLight: THREE.DirectionalLight;
   private trash: { dispose(): void }[] = [];
-  private crates = new Map<Box, THREE.Object3D>();
+  private crates: Map<Box, THREE.Object3D>;
   private bodies = new Map<number, Body>();
-  private models = new Map<WeaponId, WeaponModel>();
   private robotMats: Record<"ally" | "enemy", THREE.Material[]>;
   private smoke: Sprites;
   private glow: Sprites;
@@ -106,32 +85,22 @@ export class FpsView {
   private holes = new Holes();
   private debris = new Debris();
   private thrown = new Map<number, THREE.Group>();
-  private equipModels = new Map<EquipId, THREE.Group>();
+  private shapes = new Map<string, THREE.Group>();
   private flashLight = new THREE.PointLight(0xffb060, 0, 14, 1.8);
   private boomLight = new THREE.PointLight(0xff8030, 0, 26, 1.6);
   private fireTick = 0;
+  private trailTick = 0;
   private seenZones = new Set<number>();
   private rings: { mesh: THREE.Mesh; zone: number }[] = [];
 
-  // your own weapon
-  private rig = new THREE.Group();
-  private hand = new THREE.Group();
-  private mine: WeaponModel | null = null;
-  private mineId: WeaponId | null = null;
-  private rightArm = buildArm(true);
-  private leftArm = buildArm(false);
-  private throwArm = new THREE.Group();
-  private throwKind: EquipId | null = null;
-  private flashMesh: THREE.Mesh;
+  private finishes = new Finishes();
+  private store = modelStore(this.finishes);
+  private hands = new Hands(this.finishes, this.store.get);
+  private domes = new Map<number, THREE.Mesh>();
+  private pads = new Map<number, THREE.Group>();
+  private own: WeaponModel[] = [];
   private gunSun: THREE.DirectionalLight;
-  private kick = 0;
-  private kickV = 0;
-  private lag = new THREE.Vector2();
-  private bob = 0;
   private sprint = 0;
-  private slideT = 0;
-  private flashT = 0;
-  private swingT = 0;
   private eyeY = 0;
   private land = 0;
   private wasAir = false;
@@ -157,28 +126,32 @@ export class FpsView {
     });
     const r = this.renderer;
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.02;
+    const { theme } = match.map;
+    r.toneMappingExposure = theme.exposure;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
 
-    this.sky = bakeSky(r, quality === 2 ? 2048 : 1024);
+    this.sky = bakeSky(r, quality === 2 ? 2048 : 1024, theme);
     const pmrem = new THREE.PMREMGenerator(r);
     this.env = pmrem.fromEquirectangular(this.sky.texture).texture;
     pmrem.dispose();
     this.scene.environment = this.env;
-    this.scene.environmentIntensity = 0.95;
+    this.scene.environmentIntensity = theme.ambient;
     this.gunScene.environment = this.env;
-    this.gunScene.environmentIntensity = 1.25;
-    this.scene.fog = new THREE.Fog(0xb4687a, 45, 210);
+    this.gunScene.environmentIntensity = theme.ambient * 1.25;
+    this.scene.fog = new THREE.Fog(...theme.fog);
     this.addSky();
 
     this.sunLight = this.makeSun();
     this.scene.add(this.sunLight, this.sunLight.target, this.flashLight, this.boomLight);
-    this.gunSun = new THREE.DirectionalLight(0xffb27a, 3);
-    this.gunSun.position.copy(SUN);
+    this.gunSun = new THREE.DirectionalLight(theme.sunColor, theme.sunPower * 0.75);
+    this.gunSun.position.set(...theme.sun);
     this.gunScene.add(this.gunSun);
 
-    this.buildArena();
+    this.crates = buildScenery(this.scene, match.map, match.boxes, (x) => {
+      this.trash.push(x);
+      return x;
+    });
 
     const std = (color: number, rough: number, metal: number, glow = 0) => {
       const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
@@ -215,6 +188,7 @@ export class FpsView {
     const dot = glowTex();
     this.trash.push(puff, dot);
     this.smoke = new Sprites(520, puff, false);
+    this.smoke.sun.set(...theme.sun).normalize();
     this.glow = new Sprites(620, dot, true);
     this.scene.add(
       this.smoke.mesh,
@@ -225,22 +199,7 @@ export class FpsView {
     );
 
     // weapon in your hands
-    this.gunScene.add(this.rig);
-    this.rig.add(this.hand, this.throwArm);
-    const ft = flashTex();
-    const fm = new THREE.MeshBasicMaterial({
-      map: ft,
-      color: new THREE.Color(4, 2.4, 1.1),
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    this.trash.push(ft, fm);
-    this.flashMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), fm);
-    this.flashMesh.visible = false;
-    this.hand.add(this.flashMesh);
-    this.throwArm.visible = false;
+    this.gunScene.add(this.hands.rig);
 
     this.setQuality(quality);
   }
@@ -274,8 +233,14 @@ export class FpsView {
   }
 
   private makeSun() {
-    const l = new THREE.DirectionalLight(0xffa766, 4.2);
-    l.position.copy(SUN).multiplyScalar(70);
+    const l = new THREE.DirectionalLight(
+      this.match.map.theme.sunColor,
+      this.match.map.theme.sunPower,
+    );
+    l.position
+      .set(...this.match.map.theme.sun)
+      .normalize()
+      .multiplyScalar(70);
     l.castShadow = true;
     const c = l.shadow.camera;
     c.left = -40;
@@ -287,282 +252,6 @@ export class FpsView {
     l.shadow.normalBias = 0.05;
     l.shadow.bias = -0.0004;
     return l;
-  }
-
-  private buildArena() {
-    const boxes = this.match.boxes;
-    const keep = <T extends { dispose(): void }>(x: T) => {
-      this.trash.push(x);
-      return x;
-    };
-    const std = (o: THREE.MeshStandardMaterialParameters) =>
-      keep(new THREE.MeshStandardMaterial(o));
-    const add = (geos: THREE.BufferGeometry[], m: THREE.Material, shadow = true) => {
-      if (!geos.length) return;
-      const mesh = new THREE.Mesh(keep(mergeGeometries(geos)), m);
-      for (const g of geos) g.dispose();
-      mesh.castShadow = shadow;
-      mesh.receiveShadow = true;
-      this.scene.add(mesh);
-    };
-    const small = (x: number, y: number, z: number, w: number, h: number, d: number) => {
-      const g = new THREE.BoxGeometry(w, h, d);
-      g.translate(x, y, z);
-      return g;
-    };
-
-    // floor
-    const gt = keep(groundTex());
-    const floorGeo = keep(new THREE.PlaneGeometry(140, 120));
-    floorGeo.rotateX(-Math.PI / 2);
-    gt.repeat.set(35, 30);
-    const floor = new THREE.Mesh(
-      floorGeo,
-      std({ map: gt, bumpMap: gt, bumpScale: 1.2, roughness: 0.78, metalness: 0 }),
-    );
-    floor.receiveShadow = true;
-    this.scene.add(floor);
-    const dt = keep(floorDecals(boxes));
-    const decalGeo = keep(new THREE.PlaneGeometry(HALF_X * 2, HALF_Z * 2));
-    decalGeo.rotateX(-Math.PI / 2);
-    const decals = new THREE.Mesh(
-      decalGeo,
-      std({
-        map: dt,
-        transparent: true,
-        roughness: 0.7,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-      }),
-    );
-    decals.position.y = 0.004;
-    decals.receiveShadow = true;
-    this.scene.add(decals);
-
-    const wt = keep(wallTex());
-    const rt = keep(ribTex());
-    const rb = keep(ribBump());
-    const tt = keep(treadTex());
-    const bt = keep(barrierTex());
-    const wall = std({ map: wt, bumpMap: wt, bumpScale: 1.5, roughness: 0.85 });
-    const tread = std({ map: tt, bumpMap: tt, bumpScale: 1.5, roughness: 0.42, metalness: 0.65 });
-    const barrier = std({ map: bt, roughness: 0.8 });
-    const dark = std({ color: 0x2b2a33, roughness: 0.5, metalness: 0.55 });
-    const paintOf = (color: number) =>
-      std({ map: rt, bumpMap: rb, bumpScale: 5, color, roughness: 0.48, metalness: 0.25 });
-    const paints = [paintOf(0xe06a2a), paintOf(0x6a4fd0), paintOf(0x1f9a94), paintOf(0xd9a53a)];
-    const neon = [0xff8a3c, 0x9a6cff].map((c) =>
-      std({ color: c, emissive: c, emissiveIntensity: 3.2, roughness: 0.4 }),
-    );
-    const warm = std({ color: 0xffe0b0, emissive: 0xffc27a, emissiveIntensity: 4 });
-
-    const of = (...kinds: Box["kind"][]) => boxes.filter((b) => kinds.includes(b.kind));
-    add(
-      of("wall", "concrete").map((b) => tiledBox(b, 3)),
-      wall,
-    );
-    add(
-      of("platform").map((b) => tiledBox(b, 1.5)),
-      tread,
-    );
-    add(
-      of("roof").map((b) => tiledBox(b, 1.5)),
-      dark,
-    );
-    add(
-      of("barrier").map((b) => {
-        const g = tiledBox(b, 2.3);
-        const uv = g.getAttribute("uv") as THREE.BufferAttribute;
-        const p = g.getAttribute("position") as THREE.BufferAttribute;
-        const n = g.getAttribute("normal") as THREE.BufferAttribute;
-        for (let i = 0; i < uv.count; i++)
-          uv.setY(i, Math.abs(n.getY(i)) > 0.5 ? 0.9 : (p.getY(i) - b.y) / b.h);
-        return g;
-      }),
-      barrier,
-    );
-
-    // containers: ribbed steel with a dark frame and door bars
-    const frames: THREE.BufferGeometry[] = [];
-    const byPaint: THREE.BufferGeometry[][] = [[], [], [], []];
-    for (const b of of("container")) {
-      byPaint[b.y > 1 ? (b.side ? 3 : 2) : b.side]!.push(tiledBox(b, 2.4));
-      const long = b.w > b.d;
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1])
-          frames.push(
-            small(b.x + (sx * b.w) / 2, b.y + b.h / 2, b.z + (sz * b.d) / 2, 0.14, b.h, 0.14),
-          );
-      for (const y of [b.y + 0.07, b.y + b.h - 0.07])
-        for (const s of [-1, 1]) {
-          frames.push(small(b.x, y, b.z + (s * b.d) / 2, b.w, 0.14, 0.1));
-          frames.push(small(b.x + (s * b.w) / 2, y, b.z, 0.1, 0.14, b.d));
-        }
-      for (const s of [-1, 1])
-        for (const o of [-0.75, -0.3, 0.3, 0.75])
-          frames.push(
-            long
-              ? small(b.x + s * (b.w / 2 + 0.03), b.y + b.h / 2, b.z + o, 0.04, b.h - 0.3, 0.05)
-              : small(b.x + o, b.y + b.h / 2, b.z + s * (b.d / 2 + 0.03), 0.05, b.h - 0.3, 0.04),
-          );
-    }
-    byPaint.forEach((g, i) => add(g, paints[i]!));
-
-    // trims, lamp heads, pipes and signs
-    const strips: THREE.BufferGeometry[][] = [[], []];
-    const bulbs: THREE.BufferGeometry[] = [];
-    for (const b of of("roof")) {
-      const big = b.w > 10;
-      const y = b.y + b.h - 0.08;
-      const put = (side: number, g: THREE.BufferGeometry) => strips[side]!.push(g);
-      put(big ? 0 : b.side, small(b.x - b.w / 2 - 0.02, y, b.z, 0.05, 0.07, b.d));
-      put(big ? 1 : b.side, small(b.x + b.w / 2 + 0.02, y, b.z, 0.05, 0.07, b.d));
-      for (const s of [-1, 1]) {
-        const z = b.z + s * (b.d / 2 + 0.02);
-        put(big ? 0 : b.side, small(b.x - b.w / 4, y, z, b.w / 2, 0.07, 0.05));
-        put(big ? 1 : b.side, small(b.x + b.w / 4, y, z, b.w / 2, 0.07, 0.05));
-      }
-      if (big) {
-        // vents and pipes on top, lights inside
-        frames.push(
-          small(-3, b.y + 0.75, 1, 2.2, 0.8, 1.6),
-          small(3.4, b.y + 0.65, -2, 1.4, 0.6, 2.4),
-        );
-        for (const z of [-5, 5]) frames.push(small(0, b.y + 0.48, z, 13, 0.16, 0.16));
-        for (const [x, z] of [
-          [-3.5, 2.5],
-          [3.5, -2.5],
-        ] as const)
-          bulbs.push(small(x, b.y - 0.05, z, 1.8, 0.05, 0.22));
-      } else bulbs.push(small(b.x, b.y - 0.05, b.z, 1.4, 0.05, 0.2));
-    }
-    for (const p of of("post")) {
-      frames.push(small(p.x, p.y + p.h / 2, p.z, 0.16, p.h, 0.16));
-      frames.push(small(p.x, 0.25, p.z, 0.35, 0.5, 0.35));
-      const s = Math.sign(-p.x);
-      frames.push(small(p.x + s * 0.55, p.h - 0.05, p.z, 1.2, 0.1, 0.12));
-      bulbs.push(small(p.x + s * 0.95, p.h - 0.13, p.z, 0.5, 0.06, 0.2));
-    }
-    for (const b of of("platform")) {
-      if (b.h !== 1.6) continue;
-      const s = Math.sign(b.z);
-      strips[b.side]!.push(small(b.x, 1.5, b.z - s * 3.02, 6, 0.07, 0.05));
-    }
-    // rails along the top of the outside wall
-    for (const s of [-1, 1]) {
-      frames.push(small(0, 5.05, s * (HALF_Z + 0.5), HALF_X * 2 + 2, 0.16, 1.14));
-      frames.push(small(s * (HALF_X + 0.5), 5.05, 0, 1.14, 0.16, HALF_Z * 2));
-      strips[s < 0 ? 0 : 1]!.push(small(s * (HALF_X - 0.02), 3.6, 0, 0.05, 0.1, HALF_Z * 2));
-      for (let x = -28; x <= 28; x += 8)
-        frames.push(small(x, 2.5, s * (HALF_Z - 0.06), 0.5, 5, 0.18));
-      for (let z = -20; z <= 20; z += 8)
-        frames.push(small(s * (HALF_X - 0.06), 2.5, z, 0.18, 5, 0.5));
-    }
-    add(frames, dark);
-    add(strips[0]!, neon[0]!, false);
-    add(strips[1]!, neon[1]!, false);
-    add(bulbs, warm, false);
-
-    const sign = (
-      text: string,
-      color: string,
-      x: number,
-      y: number,
-      z: number,
-      ry: number,
-      w = 5.4,
-    ) => {
-      const t = keep(signTex(text, color));
-      const m = std({
-        map: t,
-        emissiveMap: t,
-        emissive: 0xffffff,
-        emissiveIntensity: 1.5,
-        roughness: 0.4,
-      });
-      const mesh = new THREE.Mesh(keep(new THREE.BoxGeometry(w, w * 0.1875, 0.08)), m);
-      mesh.position.set(x, y, z);
-      mesh.rotation.y = ry;
-      this.scene.add(mesh);
-    };
-    sign("DUSKFIRE", "#ffa04d", -7.65, 4.15, 0, -Math.PI / 2);
-    sign("DUSKFIRE", "#b18cff", 7.65, 4.15, 0, Math.PI / 2);
-    sign("HORIZON DEPOT", "#ffc266", 0, 4.1, -HALF_Z + 0.1, 0, 7);
-    sign("HORIZON DEPOT", "#ffc266", 0, 4.1, HALF_Z - 0.1, Math.PI, 7);
-
-    // room lights
-    const room = new THREE.PointLight(0xffc890, 16, 13, 1.6);
-    room.position.set(0, 2, 0);
-    this.scene.add(room);
-
-    // breakable crates and barrels
-    const ct = keep(crateTex());
-    const wood = std({ map: ct, bumpMap: ct, bumpScale: 2, roughness: 0.78 });
-    const crateGeo = keep(new THREE.BoxGeometry(1, 1, 1));
-    const barrelGeo = keep(new THREE.CylinderGeometry(0.33, 0.33, 1, 22));
-    const hoop = keep(new THREE.TorusGeometry(0.335, 0.022, 8, 24));
-    const red = std({ color: 0xc7302b, roughness: 0.36, metalness: 0.45 });
-    const stripe = std({ color: 0xffc23c, emissive: 0xff9a20, emissiveIntensity: 0.5 });
-    const band = keep(new THREE.CylinderGeometry(0.334, 0.334, 0.16, 22, 1, true));
-    for (const b of of("crate", "barrel")) {
-      const g = new THREE.Group();
-      const m = new THREE.Mesh(
-        b.kind === "crate" ? crateGeo : barrelGeo,
-        b.kind === "crate" ? wood : red,
-      );
-      if (b.kind === "crate") {
-        m.scale.set(b.w, b.h, b.d);
-        m.position.y = b.h / 2;
-      } else {
-        m.position.y = 0.5;
-        for (const y of [0.03, 0.34, 0.66, 0.97]) {
-          const h = new THREE.Mesh(hoop, red);
-          h.rotation.x = Math.PI / 2;
-          h.position.y = y;
-          g.add(h);
-        }
-        const s = new THREE.Mesh(band, stripe);
-        s.position.y = 0.5;
-        g.add(s);
-      }
-      m.castShadow = m.receiveShadow = true;
-      g.add(m);
-      g.position.set(b.x, b.y, b.z);
-      this.scene.add(g);
-      this.crates.set(b, g);
-    }
-
-    // buildings outside the wall, for depth
-    const blocks: THREE.BufferGeometry[] = [];
-    const lit: THREE.BufferGeometry[] = [];
-    let seed = 7;
-    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 46; i++) {
-      const a = (i / 46) * Math.PI * 2 + rand() * 0.1;
-      const far = 56 + rand() * 42;
-      const x = Math.cos(a) * far * 1.15;
-      const z = Math.sin(a) * far;
-      // leave a gap so the sun shines through
-      if (x * SUN.x + z * SUN.z > far * 0.72) continue;
-      const w = 7 + rand() * 9;
-      const h = 9 + rand() * rand() * 36;
-      blocks.push(small(x, h / 2, z, w, h, w));
-      blocks.push(small(x, h + 0.6, z, w * 0.5, 1.4, w * 0.5));
-      const f = Math.atan2(-z, -x);
-      for (let y = 5; y < h - 1.5; y += 2.4)
-        for (let o = -w / 2 + 1.2; o < w / 2 - 0.8; o += 1.9) {
-          if (rand() > 0.36) continue;
-          const sideX = Math.abs(Math.cos(f)) > Math.abs(Math.sin(f));
-          const sx = Math.sign(-x) * (w / 2 + 0.03);
-          const sz = Math.sign(-z) * (w / 2 + 0.03);
-          lit.push(
-            sideX ? small(x + sx, y, z + o, 0.05, 1.2, 1) : small(x + o, y, z + sz, 1, 1.2, 0.05),
-          );
-        }
-    }
-    add(blocks, std({ color: 0x3b2d46, roughness: 0.8 }), false);
-    add(lit, std({ color: 0xffc27a, emissive: 0xffa850, emissiveIntensity: 1.5 }), false);
   }
 
   setQuality(q: Quality) {
@@ -606,8 +295,7 @@ export class FpsView {
 
   /** Turning the view makes the weapon trail behind a little. */
   turned(dx: number, dy: number) {
-    this.lag.x = clamp(this.lag.x + dx * 0.25, -0.06, 0.06);
-    this.lag.y = clamp(this.lag.y + dy * 0.25, -0.05, 0.05);
+    this.hands.turned(dx, dy);
   }
 
   update(dt: number, events: SimEvent[]) {
@@ -655,7 +343,7 @@ export class FpsView {
       cam.rotation.set(
         aimPitch(me) + jitter(s),
         aimYaw(me) + jitter(s),
-        jitter(s) - this.lag.x * 0.12,
+        jitter(s) - this.hands.lean * 0.12,
         "YXZ",
       );
     } else {
@@ -675,15 +363,6 @@ export class FpsView {
     this.audio.listen(cam.position, cam.rotation.y);
   }
 
-  private model(id: WeaponId) {
-    let m = this.models.get(id);
-    if (!m) {
-      m = buildWeapon(id);
-      this.models.set(id, m);
-    }
-    return m;
-  }
-
   private body(f: Fighter): Body {
     const got = this.bodies.get(f.id);
     if (got) return got;
@@ -694,7 +373,7 @@ export class FpsView {
       THREE.Material,
       THREE.Material,
     ];
-    const robot = buildRobot(b, a, g, x);
+    const robot = buildRobot(b, a, g, x, this.finishes);
     robot.group.scale.set(1.14, 1, 1.14);
     let marker: THREE.Mesh | null = null;
     if (ally) {
@@ -733,13 +412,25 @@ export class FpsView {
       robot.group.visible = f.alive;
       if (!f.alive) continue;
       const id = weaponOf(f);
-      if (b.weapon !== id) {
+      const look = lookOf(f.skins, id);
+      if (b.weapon !== `${id}:${look}`) {
         if (b.model) robot.hand.remove(b.model.group);
-        const src = this.model(id);
-        b.model = { ...src, group: src.group.clone() };
+        b.weapon = `${id}:${look}`;
+        if (id === "bow") {
+          // every bow bends by itself
+          b.model = buildWeapon(id, this.finishes, look);
+          this.own.push(b.model);
+        } else {
+          const src = this.store.get(id, look);
+          b.model = { ...src, group: src.group.clone() };
+          if (id === "energy") {
+            const pair = src.group.clone();
+            pair.position.set(-0.3, 0, 0);
+            b.model.group.add(pair);
+          }
+        }
         b.model.group.scale.setScalar(1.12);
         robot.hand.add(b.model.group);
-        b.weapon = id;
       }
       robot.group.position.set(f.pos.x, f.pos.y, f.pos.z);
       const yaw = aimYaw(f);
@@ -782,7 +473,18 @@ export class FpsView {
       const h = robot.hand.position;
       this.aimArm(robot.arms[0]!, h.x, h.y - 0.03, h.z + 0.02);
       const l = b.model?.left;
-      if (l) this.aimArm(robot.arms[1]!, h.x + l.x, h.y + l.y, h.z + clamp(l.z, -0.27, 0.1));
+      if (id === "fists") {
+        const jab = f.swingId % 2 ? sw : 0;
+        this.aimArm(robot.arms[0]!, 0.14, 0.3 + jab * 0.08, -0.3 - (sw - jab) * 0.32);
+        this.aimArm(robot.arms[1]!, -0.14, 0.32, -0.34 - jab * 0.3);
+      } else if (id === "bow") {
+        const pull = smooth(f.charge);
+        b.model?.draw?.(pull, f.reloading <= 0);
+        robot.hand.position.set(-0.04, 0.3, -0.46);
+        this.aimArm(robot.arms[1]!, -0.04, 0.3, -0.44);
+        this.aimArm(robot.arms[0]!, 0, 0.38, -0.3 + pull * 0.3);
+      } else if (id === "energy") this.aimArm(robot.arms[1]!, h.x - 0.32, h.y - 0.03, h.z);
+      else if (l) this.aimArm(robot.arms[1]!, h.x + l.x, h.y + l.y, h.z + clamp(l.z, -0.27, 0.1));
       else this.aimArm(robot.arms[1]!, -0.3, 0.05, -0.12);
       const seen = f.team !== this.me.team && f.spotted.has(this.me.team);
       for (const g of robot.ghosts) g.visible = seen;
@@ -790,220 +492,25 @@ export class FpsView {
     }
   }
 
-  private equipModel(kind: EquipId) {
-    let m = this.equipModels.get(kind);
+  private shape(kind: EquipId | ShotKind) {
+    let m = this.shapes.get(kind);
     if (!m) {
-      m = buildEquip(kind);
-      this.equipModels.set(kind, m);
+      m =
+        kind in EQUIPS
+          ? buildEquip(kind as EquipId, this.finishes)
+          : buildShot(kind as ShotKind, this.finishes);
+      this.shapes.set(kind, m);
     }
     return m.clone();
   }
 
   private moveWeapon(dt: number) {
     const me = this.me;
-    const id = weaponOf(me);
-    if (this.mineId !== id) {
-      if (this.mine) this.hand.remove(this.mine.group);
-      this.mine = this.model(id);
-      this.mineId = id;
-      this.hand.add(this.mine.group, this.rightArm);
-      this.mine.slide?.position.set(0, 0, 0);
-      this.mine.mag?.position.set(0, 0, 0);
-      this.slideT = 0;
-      this.swingT = 0;
-      if (this.mine.left) this.hand.add(this.leftArm);
-      else this.hand.remove(this.leftArm);
-    }
-    const m = this.mine!;
-    const gun = isMelee(id) ? null : GUNS[id];
     this.gunCamera.quaternion.copy(this.camera.quaternion);
-    this.rig.quaternion.copy(this.camera.quaternion);
+    this.hands.rig.quaternion.copy(this.camera.quaternion);
     this.gunCamera.position.set(0, 0, 0);
-
-    // recoil is a small spring
-    this.kickV += (-this.kick * 260 - this.kickV * 22) * dt;
-    this.kick += this.kickV * dt;
-    this.lag.multiplyScalar(Math.exp(-dt * 10));
-    const speed = Math.hypot(me.vel.x, me.vel.z);
-    if (me.onGround) this.bob += speed * dt * 1.75;
-    const ads = smooth(me.ads);
-    const loose = (1 - ads * 0.88) * Math.min(1, speed / 4);
-    const bx = Math.cos(this.bob) * 0.012 * loose * (1 + this.sprint);
-    const by = -Math.abs(Math.sin(this.bob)) * 0.014 * loose * (1 + this.sprint);
-    const breathe = Math.sin(this.clock * 1.6) * 0.0025 * (1 - ads);
-
-    const pos = this.hand.position;
-    const rot = this.hand.rotation;
-    if (gun) {
-      const pistol = gun.id === "pistol" || gun.id === "revolver" || gun.id === "machinepistol";
-      const hip = pistol ? [0.13, -0.15, -0.44] : [0.15, -0.195, -0.4];
-      pos.set(
-        hip[0]! * (1 - ads) + bx + this.lag.x * (1 - ads * 0.8),
-        hip[1]! + (-m.sight - hip[1]!) * ads + by + breathe - this.lag.y * (1 - ads * 0.8),
-        hip[2]! + (-m.eye - hip[2]!) * ads + this.kick * 0.075,
-      );
-      rot.set(
-        this.kick * (0.1 + (1 - ads) * 0.09) - this.lag.y * 1.2 * (1 - ads * 0.8),
-        0.03 * (1 - ads) + this.lag.x * 1.4 * (1 - ads * 0.8),
-        -this.lag.x * 1.6 * (1 - ads * 0.7) + bx * 1.5,
-      );
-      // sprinting tucks the gun across you
-      const sp = this.sprint * (1 - ads);
-      pos.x -= sp * 0.05;
-      pos.y -= sp * 0.035;
-      rot.y += sp * 0.75;
-      rot.x -= sp * 0.28;
-      rot.z += sp * 0.2;
-      // reloading tips it over, drops the magazine and brings it back
-      let r = 0;
-      if (me.reloading > 0) {
-        const t = gun.perShell ? 0.5 : 1 - me.reloading / gun.reload;
-        r = gun.perShell ? 1 : smooth(clamp(t / 0.18)) * smooth(clamp((1 - t) / 0.18));
-        const away = clamp((t - 0.18) / 0.17) * clamp((0.8 - t) / 0.2);
-        if (m.mag && !gun.perShell) m.mag.position.set(0, -0.3 * smooth(away), 0.05 * away);
-        if (gun.perShell) {
-          const c = 1 - me.reloading / gun.reload;
-          this.leftArm.position.z = 0;
-          pos.y += Math.sin(c * Math.PI) * 0.008;
-        }
-      } else m.mag?.position.set(0, 0, 0);
-      rot.x += r * 0.28;
-      rot.z += r * (gun.perShell ? 0.5 : -0.42);
-      pos.y -= r * 0.035;
-      pos.z += r * 0.03;
-      this.rightArm.position.set(0, -0.03, 0.02);
-      this.rightArm.rotation.set(0.55, 0.32, 0);
-      this.rightArm.visible = true;
-      if (m.left) {
-        const l = m.left;
-        const pump = gun.id === "shotgun" ? this.pump() : 0;
-        const c = gun.perShell && me.reloading > 0 ? 1 - me.reloading / gun.reload : -1;
-        const drop = m.mag && !gun.perShell ? -m.mag.position.y : 0;
-        const magHold = drop > 0.01 || (r > 0.5 && !gun.perShell);
-        if (c >= 0)
-          this.leftArm.position.set(-0.01, -0.05 - Math.sin(c * Math.PI) * 0.09, -0.12 + 0.05 * c);
-        else if (magHold && !pistol) this.leftArm.position.set(0, -0.14 - drop, -0.14);
-        else this.leftArm.position.set(l.x, l.y - 0.015 - drop, l.z + pump * m.slideBy);
-        this.leftArm.rotation.set(0.5, pistol ? -0.55 : -0.72, 0.35);
-        if (!pistol) this.leftArm.rotation.z = 0.9;
-      }
-      // moving parts
-      if (m.slide) {
-        if (gun.id === "shotgun") m.slide.position.z = this.pump() * m.slideBy;
-        else if (gun.id === "sniper") {
-          const t = this.slideT;
-          const open = clamp((t - 0.35) / 0.15) * clamp((1.1 - t) / 0.15);
-          m.slide.position.z = open * m.slideBy;
-        } else
-          m.slide.position.z =
-            me.ammo[me.slot as 0 | 1] === 0 && gun.id === "pistol"
-              ? m.slideBy
-              : Math.max(0, 1 - this.slideT * 14) * m.slideBy;
-      }
-      this.slideT += dt;
-      if (gun.id === "sniper" && this.slideT > 0.3 && this.slideT < 1.15) {
-        const w = Math.sin(((this.slideT - 0.3) / 0.85) * Math.PI);
-        rot.z -= w * 0.2;
-        rot.x += w * 0.1;
-        pos.y -= w * 0.02;
-      }
-      if (gun.id === "revolver") rot.x += Math.max(0, this.kick) * 0.22 * (1 - ads * 0.4);
-    } else {
-      this.poseMelee(dt, me, bx, by + breathe);
-    }
-
-    // bringing a weapon up
-    const swapTime = isMelee(id) ? MELEES[id].swap : GUNS[id].swap;
-    const up = smooth(clamp(me.swapping / swapTime));
-    pos.y -= up * 0.32;
-    rot.x -= up * 0.7;
-
-    this.flashT -= dt;
-    this.flashMesh.visible = this.flashT > 0 && !!gun;
-    if (gun) this.flashMesh.position.copy(m.muzzle).add(new THREE.Vector3(0, 0, -0.03));
-
-    // throwing
-    const th = me.throwing;
-    const show = th !== null;
-    this.throwArm.visible = show;
-    if (th) {
-      const kind = me.loadout.equips[th.slot];
-      if (this.throwKind !== kind) {
-        this.throwArm.clear();
-        const e = this.equipModel(kind);
-        e.position.set(0, 0.035, -0.035);
-        this.throwArm.add(e, buildArm(false));
-        this.throwKind = kind;
-      }
-      const t = 1 - th.t / 0.32;
-      const back = smooth(clamp(t / 0.55));
-      const fling = smooth(clamp((t - 0.55) / 0.45));
-      this.throwArm.position.set(
-        -0.16 + fling * 0.08,
-        -0.16 + back * 0.12,
-        -0.55 + back * 0.06 - fling * 0.2,
-      );
-      this.throwArm.rotation.set(0.7 + back * 0.55 - fling * 1.3, -0.3, 0);
-      pos.y -= 0.12;
-      rot.x -= 0.35;
-    }
-
-    const scoped = id === "sniper" && me.ads > 0.86;
-    this.rig.visible = me.alive && !scoped && this.match.countdown < 2.9;
-  }
-
-  /** The shotgun's pump: back and forward after each shot. */
-  private pump() {
-    const t = this.slideT;
-    if (t > 0.75) return 0;
-    return smooth(clamp((t - 0.26) / 0.13)) * smooth(clamp((0.66 - t) / 0.15));
-  }
-
-  private poseMelee(dt: number, me: Fighter, bx: number, by: number) {
-    const id = me.loadout.melee;
-    const def = MELEES[id];
-    const pos = this.hand.position;
-    const rot = this.hand.rotation;
-    const total = def.windup + Math.min(0.3, def.recover);
-    this.swingT = Math.min(1, this.swingT + dt / total);
-    const hitAt = def.windup / total;
-    const t = this.swingT;
-    // 0..1 pulling back, then 0..1 through the swing, then easing home
-    const back = me.swing > 0 ? smooth(clamp(t / hitAt)) : 0;
-    const through = me.swing > 0 ? 0 : t < 1 ? 1 - clamp((t - hitAt) / (1 - hitAt)) : 0;
-    const flip = me.swingId % 2 ? 1 : -1;
-    const lx = this.lag.x;
-    if (id === "knife") {
-      pos.set(0.15 + bx + lx, -0.13 + by, -0.32);
-      rot.set(0.35, 0.35, 0.3);
-      pos.x += back * 0.06 * flip - through * 0.2 * flip;
-      pos.z -= through * 0.2;
-      pos.y += through * 0.05;
-      rot.y += back * -0.6 * flip + through * 1.0 * flip;
-    } else if (id === "katana") {
-      pos.set(0.17 + bx + lx, -0.2 + by, -0.4);
-      rot.set(0.85, 0.4, 0.15);
-      pos.x += back * 0.16 * flip - through * 0.34 * flip;
-      pos.y += back * 0.08 + through * 0.09;
-      pos.z -= through * 0.12;
-      rot.x -= through * 0.75;
-      rot.y += -back * 0.8 * flip + through * 1.35 * flip;
-      rot.z += -through * 1.35 * flip;
-    } else {
-      pos.set(0.2 + bx + lx, -0.24 + by, -0.36);
-      rot.set(0.65, 0.35, -0.15);
-      pos.y += back * 0.02 - through * 0.02;
-      pos.z -= back * 0.14 + through * 0.16;
-      pos.x += back * 0.08 - through * 0.12;
-      rot.x += back * 0.85 - through * 1.15;
-    }
-    this.rightArm.position.set(0, -0.012, 0.015);
-    this.rightArm.rotation.set(0.35, 0.3, 0);
-    const l = this.mine!.left;
-    if (l) {
-      this.leftArm.position.set(0, -0.012, l.z);
-      this.leftArm.rotation.set(0.45, -0.5, 0.2);
-    }
+    const scoped = weaponOf(me) === "sniper" && me.ads > 0.86;
+    this.hands.update(dt, me, this.sprint, scoped || this.match.countdown > 2.9);
   }
 
   private moveThings(dt: number) {
@@ -1012,17 +519,19 @@ export class FpsView {
       live.add(p.id);
       let g = this.thrown.get(p.id);
       if (!g) {
-        g = this.equipModel(p.kind);
-        g.scale.setScalar(1.35);
+        g = this.shape(p.kind);
+        g.scale.setScalar(p.kind === "arrow" ? 1.1 : p.kind === "rocket" ? 1 : 1.35);
         this.scene.add(g);
         this.thrown.set(p.id, g);
       }
       g.position.set(p.pos.x, p.pos.y, p.pos.z);
-      if (p.kind === "recon") g.lookAt(p.pos.x - p.vel.x, p.pos.y - p.vel.y, p.pos.z - p.vel.z);
+      if (p.gun || p.kind === "recon")
+        g.lookAt(p.pos.x - p.vel.x, p.pos.y - p.vel.y, p.pos.z - p.vel.z);
       else if (!p.stuck) {
         g.rotation.x += dt * 11;
         g.rotation.z += dt * 5;
       }
+      if (p.gun) this.trail(p.kind as ShotKind, p.pos, p.vel, dt);
       if (p.kind === "frag" || p.kind === "molotov")
         this.glow.add({
           at: v(p.pos.x, p.pos.y + 0.06, p.pos.z),
@@ -1039,6 +548,7 @@ export class FpsView {
         this.thrown.delete(id);
       }
 
+    this.trailTick = this.trailTick <= 0 ? 0.02 : this.trailTick - dt;
     this.fireTick -= dt;
     const tick = this.fireTick <= 0;
     if (tick) this.fireTick = 0.045;
@@ -1047,6 +557,8 @@ export class FpsView {
         this.seenZones.add(z.id);
         if (z.kind === "smoke") this.fillSmoke(z.pos, z.radius, z.left);
         if (z.kind === "recon") this.addRing(z.id, z.pos, z.radius);
+        if (z.kind === "bubble") this.addDome(z);
+        if (z.kind === "jumppad") this.addPad(z);
       }
       if (z.kind === "molotov" && tick) {
         const strong = Math.min(1, z.left);
@@ -1082,6 +594,7 @@ export class FpsView {
         );
       }
     }
+    this.moveGadgets(tick);
     this.rings = this.rings.filter(({ mesh, zone }) => {
       const z = this.match.zones.find((q) => q.id === zone);
       if (!z) {
@@ -1097,6 +610,209 @@ export class FpsView {
     });
     for (const [b, g] of this.crates)
       if (g.position.y > b.y) g.position.y = Math.max(b.y, g.position.y - dt * 5);
+  }
+
+  /** What a flying shot leaves behind. */
+  private trail(kind: ShotKind, at: V3, vel: V3, dt: number) {
+    if (kind === "arrow") return;
+    if (kind === "bolt") {
+      this.glow.add({ at, life: 0.09, from: 0.34, to: 0.1, color: 0x30b8ff, bright: 1.6 });
+      return;
+    }
+    if (this.trailTick > 0) return;
+    const rocket = kind === "rocket";
+    const back = v(at.x - vel.x * dt, at.y - vel.y * dt, at.z - vel.z * dt);
+    this.glow.add({
+      at: back,
+      life: 0.16,
+      from: rocket ? 0.5 : 0.75,
+      to: 0.1,
+      color: rocket ? 0xffa040 : 0xff4a2a,
+      bright: 2.6,
+    });
+    this.smoke.add({
+      at: back,
+      vel: v(jitter(0.3), 0.2, jitter(0.3)),
+      life: rocket ? 1.3 : 0.7,
+      from: 0.16,
+      to: rocket ? 0.95 : 0.5,
+      color: rocket ? 0xb8b0ac : 0xd08070,
+      alpha: 0.42,
+      drag: 1,
+    });
+  }
+
+  /** A bubble shield: a hexagon-patterned hologram that flares where it's hit. */
+  private addDome(z: Zone) {
+    const mine = this.match.fighters[z.owner]!.team === this.me.team;
+    const m = new THREE.ShaderMaterial({
+      uniforms: {
+        time: { value: 0 },
+        health: { value: 1 },
+        colour: { value: new THREE.Color(mine ? 0x35c8ff : 0xff5a4a) },
+        hits: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1, 9)) },
+      },
+      vertexShader: `varying vec3 vN; varying vec3 vW; varying vec3 vP;
+        void main(){ vP = normalize(position); vN = normalize(mat3(modelMatrix)*normal);
+          vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+      fragmentShader: `uniform float time, health; uniform vec3 colour; uniform vec4 hits[4];
+        varying vec3 vN; varying vec3 vW; varying vec3 vP;
+        float hexEdge(vec2 p){ p = abs(p); float c = max(dot(p, normalize(vec2(1.,1.732))), p.x); return c; }
+        vec2 hexCell(vec2 u){ vec2 r = vec2(1.,1.732), h = r*.5;
+          vec2 a = mod(u,r)-h, b = mod(u-h,r)-h; return dot(a,a) < dot(b,b) ? a : b; }
+        void main(){
+          vec3 look = normalize(cameraPosition - vW);
+          float rim = pow(1.-abs(dot(look, normalize(vN))), 2.4);
+          vec2 uv = vec2(atan(vP.z, vP.x)*5.1, asin(clamp(vP.y,-1.,1.))*6.4);
+          vec2 cell = hexCell(uv);
+          float line = smoothstep(.43,.5,hexEdge(cell));
+          float shimmer = .5+.5*sin(vP.y*9. - time*2.6 + sin(vP.x*4.+time));
+          float ring = 0.;
+          for (int i=0;i<4;i++) {
+            float d = acos(clamp(dot(vP, hits[i].xyz),-1.,1.)); float t = hits[i].w;
+            ring += (smoothstep(.09,.0,abs(d - t*1.5)) + smoothstep(.34,.0,d)*.9)*max(0.,1.-t*2.2);
+          }
+          float crack = (1.-health)*step(.62, fract(sin(dot(floor(uv*1.3), vec2(12.9,78.2)))*43758.5))*.3;
+          float base = smoothstep(.12,.0,abs(vP.y))*.5;
+          float a = rim*.62 + line*(.15+shimmer*.14) + .045 + base + ring*(.45+line*.7) + crack*(.5+.5*sin(time*23.));
+          vec3 c = mix(colour, vec3(1.), clamp(ring*.5+rim*.24,0.,.8));
+          gl_FragColor = vec4(c*(1.05+ring*1.4), clamp(a,0.,.9)*smoothstep(0.,.35,time));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(z.radius, 48, 32), m);
+    mesh.position.set(z.pos.x, z.pos.y + 0.02, z.pos.z);
+    mesh.renderOrder = 5;
+    this.scene.add(mesh);
+    this.domes.set(z.id, mesh);
+    const base = this.shape("bubble");
+    base.scale.setScalar(1.8);
+    base.position.y = 0.02;
+    mesh.add(base);
+  }
+
+  private addPad(z: Zone) {
+    const g = this.shape("jumppad");
+    g.scale.setScalar(z.radius / 0.068);
+    g.scale.y = 5;
+    g.position.set(z.pos.x, z.pos.y + 0.03, z.pos.z);
+    this.scene.add(g);
+    this.pads.set(z.id, g);
+  }
+
+  private moveGadgets(tick: boolean) {
+    for (const [id, mesh] of this.domes) {
+      const z = this.match.zones.find((q) => q.id === id);
+      const u = (mesh.material as THREE.ShaderMaterial).uniforms;
+      if (!z) {
+        this.scene.remove(mesh);
+        this.domes.delete(id);
+        (mesh.material as THREE.Material).dispose();
+        mesh.geometry.dispose();
+        continue;
+      }
+      const age = z.total - z.left;
+      mesh.scale.setScalar(Math.min(1, 0.2 + smooth(clamp(age / 0.35)) * 0.8));
+      u["time"]!.value = age;
+      // it flickers when it's about to run out
+      u["health"]!.value = Math.min(z.hp / BUBBLE_HP, z.left < 1.5 ? 0.3 : 1);
+      for (const h of u["hits"]!.value as THREE.Vector4[]) h.w += 0.016;
+    }
+    for (const [id, g] of this.pads) {
+      const z = this.match.zones.find((q) => q.id === id);
+      if (!z) {
+        this.scene.remove(g);
+        this.pads.delete(id);
+        continue;
+      }
+      if (tick && Math.random() < 0.4)
+        this.glow.add({
+          at: v(z.pos.x + jitter(0.55), z.pos.y + 0.15, z.pos.z + jitter(0.55)),
+          vel: v(0, 2.6, 0),
+          life: 0.55,
+          from: 0.12,
+          to: 0.02,
+          color: 0x38c8ff,
+          bright: 2.2,
+        });
+    }
+    if (tick)
+      for (const f of this.match.fighters) {
+        if (!f.alive || !f.burn || f.id === this.meId) continue;
+        this.glow.add({
+          at: v(f.pos.x + jitter(0.25), f.pos.y + 0.5 + Math.random(), f.pos.z + jitter(0.25)),
+          vel: v(0, 1.6, 0),
+          life: 0.4,
+          from: 0.55,
+          to: 0.1,
+          color: Math.random() < 0.6 ? 0xff4a10 : 0xff9a2a,
+          bright: 1.9,
+        });
+      }
+  }
+
+  private ripple(at: V3) {
+    for (const [id, mesh] of this.domes) {
+      const z = this.match.zones.find((q) => q.id === id);
+      if (!z) continue;
+      const d = new THREE.Vector3(at.x, at.y, at.z).sub(mesh.position);
+      if (Math.abs(d.length() - z.radius) > 0.4) continue;
+      d.normalize();
+      const hits = (mesh.material as THREE.ShaderMaterial).uniforms["hits"]!
+        .value as THREE.Vector4[];
+      const old = hits.reduce((a, b) => (b.w > a.w ? b : a));
+      old.set(d.x, d.y, d.z, 0);
+    }
+  }
+
+  /** A cone of fire from the flamethrower. */
+  private flame(from: V3, to: V3) {
+    const d = v(to.x - from.x, to.y - from.y, to.z - from.z);
+    const reach = Math.hypot(d.x, d.y, d.z);
+    for (let i = 0; i < 3; i++) {
+      const life = 0.32 + Math.random() * 0.12;
+      const k = (0.85 + Math.random() * 0.2) / life;
+      this.glow.add({
+        at: from,
+        vel: v(d.x * k + jitter(0.9), d.y * k + 0.5 + jitter(0.6), d.z * k + jitter(0.9)),
+        life,
+        from: 0.14,
+        to: 0.45 + reach * 0.08,
+        color: [0xff5a12, 0xff8a20, 0xffc050][i]!,
+        bright: 0.75,
+        alpha: 0.42,
+      });
+    }
+    if (Math.random() < 0.3)
+      this.smoke.add({
+        at: to,
+        vel: v(jitter(0.5), 1.3, jitter(0.5)),
+        life: 0.9,
+        from: 0.4,
+        to: 1.5,
+        color: 0x2c2426,
+        alpha: 0.24,
+      });
+  }
+
+  private puff(at: V3, count: number, color: number, wide: number) {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * 6.283;
+      this.glow.add({
+        at: v(at.x, at.y + 0.08, at.z),
+        vel: v(Math.cos(a) * wide, 0.5, Math.sin(a) * wide),
+        life: 0.34,
+        from: 0.2,
+        to: 0.03,
+        color,
+        bright: 2,
+        drag: 3,
+      });
+    }
   }
 
   private fillSmoke(at: V3, radius: number, life: number) {
@@ -1195,18 +911,6 @@ export class FpsView {
     this.shake = Math.min(1.4, this.shake + clamp(1.5 - d / 14, 0, 1.3));
   }
 
-  /** Where your muzzle is in the world. */
-  private myMuzzle() {
-    const m = this.mine;
-    if (!m) return this.camera.position.clone();
-    this.hand.updateMatrix();
-    return m.muzzle
-      .clone()
-      .applyMatrix4(this.hand.matrix)
-      .applyQuaternion(this.camera.quaternion)
-      .add(this.camera.position);
-  }
-
   private react(e: SimEvent) {
     const a = this.audio;
     const mine = "by" in e && e.by === this.meId;
@@ -1218,15 +922,9 @@ export class FpsView {
         let from: THREE.Vector3;
         if (mine) {
           const g = isMelee(e.gun) ? null : GUNS[e.gun];
-          this.kickV += 9 + (g?.climb ?? 0) * 3.4;
-          this.slideT = 0;
-          this.flashT = 0.045;
-          this.flashMesh.rotation.z = Math.random() * 6.3;
-          this.flashMesh.scale.setScalar(
-            (0.75 + Math.random() * 0.5) * (g && g.climb > 2 ? 1.5 : 1),
-          );
-          from = this.myMuzzle();
-          if (g && !g.perShell && g.id !== "sniper" && g.id !== "revolver") {
+          if (g) this.hands.fired(g);
+          from = this.hands.muzzle(this.camera);
+          if (g && EJECTS.includes(g.id)) {
             const side = new THREE.Vector3(1, 0.5, 0.1).applyQuaternion(this.camera.quaternion);
             const c = from.clone().lerp(this.camera.position, 0.25);
             this.debris.add(
@@ -1244,17 +942,25 @@ export class FpsView {
             b?.model && b.robot.group.visible
               ? b.model.group.localToWorld(b.model.muzzle.clone())
               : new THREE.Vector3(e.from.x, e.from.y - 0.15, e.from.z);
-          this.glow.add({
-            at: from,
-            life: 0.06,
-            from: 0.75,
-            to: 0.35,
-            color: 0xffa040,
-            bright: 2.2,
-          });
+          if (e.gun !== "bow" && e.gun !== "flamer")
+            this.glow.add({
+              at: from,
+              life: 0.06,
+              from: 0.75,
+              to: 0.35,
+              color: 0xffa040,
+              bright: 2.2,
+            });
         }
         this.flashLight.position.copy(from);
         this.flashLight.intensity = mine ? 16 : 22;
+        if (e.gun === "bow") this.flashLight.intensity = 0;
+        if (e.gun === "energy") this.flashLight.color.set(0x40c0ff);
+        else this.flashLight.color.set(0xffb060);
+        if (e.gun === "flamer") {
+          for (const end of e.ends) this.flame(from, end.at);
+          break;
+        }
         for (const end of e.ends) {
           if (e.ends.length < 3 || Math.random() < 0.6) this.tracers.add(from, end.at);
           if (end.body) this.sparks(end.at, v(0, 0.4, 0), 6, 0xffd080);
@@ -1296,6 +1002,56 @@ export class FpsView {
       case "step":
         a.step(mine ? null : e.at);
         break;
+      case "airJump":
+        a.whoosh(at, false);
+        this.puff(e.at, 16, 0xbfe6ff, 3.4);
+        break;
+      case "bounced":
+        a.boing(mine ? null : e.at);
+        this.puff(e.at, 20, 0x38c8ff, 4);
+        break;
+      case "heal":
+        a.heal(mine ? null : e.at);
+        for (let i = 0; i < 18; i++)
+          this.glow.add({
+            at: v(e.at.x + jitter(0.5), e.at.y + Math.random() * 1.2, e.at.z + jitter(0.5)),
+            vel: v(0, 1.4, 0),
+            life: 0.8,
+            from: 0.13,
+            to: 0.02,
+            color: 0x58ff9a,
+            bright: 2.2,
+          });
+        break;
+      case "impact":
+        a.impact(e.kind, e.at);
+        if (e.kind === "bolt") this.sparks(e.at, e.n, 9, 0x50ccff, 0.8);
+        else if (e.kind === "flare") this.sparks(e.at, e.n, 24, 0xff6030, 1.4);
+        else this.sparks(e.at, e.n, 6, 0xffd9a0, 0.7);
+        if (e.kind !== "rocket" && !e.body) this.holes.add(e.at, e.n);
+        break;
+      case "domeHit":
+        a.shield(e.at);
+        this.ripple(e.at);
+        this.sparks(e.at, v(0, 0.3, 0), 5, 0x80e0ff, 0.8);
+        break;
+      case "domeBreak":
+        a.shatter(e.at);
+        for (let i = 0; i < 60; i++) {
+          const q = new THREE.Vector3().randomDirection();
+          q.y = Math.abs(q.y);
+          this.glow.add({
+            at: v(e.at.x + q.x * e.radius, e.at.y + q.y * e.radius, e.at.z + q.z * e.radius),
+            vel: v(q.x * 2, q.y * 2, q.z * 2),
+            life: 0.4 + Math.random() * 0.5,
+            from: 0.24,
+            to: 0.02,
+            color: 0x60d4ff,
+            bright: 2.4,
+            fall: 5,
+          });
+        }
+        break;
       case "respawn":
         if (who && !mine)
           for (let i = 0; i < 14; i++)
@@ -1311,7 +1067,7 @@ export class FpsView {
         break;
       case "swing":
         a.whoosh(at, e.melee === "sledge");
-        if (mine) this.swingT = 0;
+        if (mine) this.hands.swung();
         else {
           const b = this.bodies.get(e.by);
           if (b) b.swing = 1;
@@ -1456,19 +1212,17 @@ export class FpsView {
       g.traverse((o) => {
         if (o instanceof THREE.Mesh) o.geometry.dispose();
       });
-    for (const m of this.models.values()) drop(m.group);
-    for (const m of this.equipModels.values()) drop(m);
-    drop(this.rightArm);
-    drop(this.leftArm);
-    drop(this.throwArm);
-    this.flashMesh.geometry.dispose();
+    for (const m of this.own) drop(m.group);
+    for (const m of [...this.shapes.values(), ...this.domes.values()]) drop(m);
+    this.store.dispose();
+    this.hands.dispose();
     for (const { mesh } of this.rings) {
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
     }
     for (const x of [this.smoke, this.glow, this.tracers, this.holes, this.debris]) x.dispose();
     for (const x of this.trash) x.dispose();
-    disposeModelMats();
+    this.finishes.dispose();
     this.sunLight.shadow.map?.dispose();
     this.env.dispose();
     this.sky.dispose();

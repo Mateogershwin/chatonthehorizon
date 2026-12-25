@@ -1,7 +1,7 @@
 /** Runs a match: reads the keyboard, mouse and touch, moves the rules on and draws. */
-import { HALF_X, HALF_Z } from "./arena";
 import { FpsAudio } from "./audio";
 import type { Difficulty } from "./bots";
+import type { MapId } from "./maps";
 import {
   MODES,
   Match,
@@ -18,6 +18,7 @@ import {
   type ModeId,
   type SimEvent,
 } from "./sim";
+import type { Skins } from "./skins";
 import { FpsView, type Quality } from "./view";
 import {
   EQUIPS,
@@ -75,8 +76,19 @@ export interface Hud {
   hurts: { key: number; angle: number }[];
   frag: { angle: number } | null;
   breath: number | null;
+  /** How far a bow is drawn or barrels have spun up, for weapons that do that. */
+  charge: number | null;
   spotted: boolean;
   locked: boolean;
+}
+/** What a match counts towards Glomes and tasks. */
+export interface Tally {
+  kills: number;
+  heads: number;
+  melee: number;
+  map: MapId;
+  done: boolean;
+  won: boolean;
 }
 export interface Result {
   outcome: "win" | "lose" | "draw";
@@ -90,7 +102,9 @@ export interface GameOptions {
   mode: ModeId;
   difficulty: Difficulty;
   name: string;
+  map: MapId;
   loadout: Loadout;
+  skins: Skins;
   sensitivity: number;
   volume: number;
   quality: Quality | "auto";
@@ -116,6 +130,15 @@ const HELD: Record<string, "f" | "b" | "l" | "r" | "sprint" | "crouch" | "jump">
   ShiftRight: "sprint",
   KeyC: "crouch",
   Space: "jump",
+};
+
+/** Guns with a red dot in their sights. */
+const DOTS: WeaponId[] = ["rifle", "burst", "smg", "lmg"];
+const ZONES = {
+  smoke: "rgba(230,230,240,0.55)",
+  molotov: "rgba(255,110,30,0.65)",
+  bubble: "rgba(70,200,255,0.4)",
+  jumppad: "rgba(60,220,255,0.95)",
 };
 
 /** Remembers what this device managed last time. */
@@ -157,6 +180,7 @@ export class FpsGame {
   private beeped = 9;
   private seenOver = false;
   private overIn = 1.4;
+  private counted = { kills: 0, heads: 0, melee: 0 };
   private resizer: ResizeObserver;
 
   constructor(
@@ -166,7 +190,13 @@ export class FpsGame {
     private opts: GameOptions,
     private on: GameEvents,
   ) {
-    this.match = new Match(opts.mode, opts.difficulty, { name: opts.name, loadout: opts.loadout });
+    this.match = new Match(
+      opts.mode,
+      opts.difficulty,
+      { name: opts.name, loadout: opts.loadout, skins: opts.skins },
+      Math.random,
+      opts.map,
+    );
     const first: Quality = opts.quality === "auto" ? autoQuality(opts.touch) : opts.quality;
     this.view = new FpsView(canvas, this.match, this.audio, first);
     this.audio.setVolume(opts.volume);
@@ -226,6 +256,21 @@ export class FpsGame {
     } else this.me.next = l;
   }
 
+  wear(skins: Skins) {
+    this.me.skins = skins;
+  }
+
+  /** What this match has earned so far, also when you leave early. */
+  tally(): Tally {
+    const { over, winner } = this.match;
+    return {
+      ...this.counted,
+      map: this.opts.map,
+      done: over,
+      won: over && winner === this.me.team,
+    };
+  }
+
   pause(p: boolean) {
     if (this.match.over || p === this.paused) return;
     this.paused = p;
@@ -246,7 +291,7 @@ export class FpsGame {
     if (what === "jump") this.once.jump = true;
     else if (what === "reload") this.once.reload = true;
     else if (what === "melee") this.once.quickMelee = true;
-    else if (what === "swap") this.once.slot = this.me.slot === 0 ? 1 : 0;
+    else if (what === "swap") this.once.slot = ((this.me.slot + 1) % 3) as 0 | 1 | 2;
     else this.once.equip = what === "equip0" ? 0 : 1;
   }
 
@@ -485,6 +530,9 @@ export class FpsGame {
         });
         if (who === me) this.killedBy = by === me ? null : by.name;
         if (by === me && who !== me) {
+          this.counted.kills++;
+          if (e.head) this.counted.heads++;
+          if (isMelee(e.with)) this.counted.melee++;
           this.medal = {
             key: this.keys++,
             text: e.head ? "Headshot" : "Takedown",
@@ -540,11 +588,11 @@ export class FpsGame {
     }
     st.setProperty("--gap", `${Math.max(3, Math.min(120, gap)).toFixed(1)}px`);
     const scoped = me.alive && id === "sniper" && me.ads > 0.86;
-    const aiming = !isMelee(id) && me.ads > 0.6;
+    const aiming = !isMelee(id) && !GUNS[id].noSights && id !== "bow" && me.ads > 0.6;
     const hidden = !me.alive || me.sprinting || aiming || this.match.countdown > 0;
     st.setProperty("--cross", hidden ? "0" : "1");
     // the red dot sits in the sights of guns that have one
-    const dot = aiming && !scoped && (id === "rifle" || id === "smg" || id === "lmg");
+    const dot = aiming && !scoped && DOTS.includes(id);
     st.setProperty("--dot", dot && me.alive ? "1" : "0");
     st.setProperty("--scope", scoped ? "1" : "0");
     st.setProperty("--flash", me.alive ? Math.min(1, me.blind / 1.4).toFixed(3) : "0");
@@ -579,7 +627,7 @@ export class FpsGame {
       killedBy: this.killedBy,
       weapon: id,
       slot: me.slot,
-      ammo: me.slot === 2 ? 0 : me.ammo[me.slot],
+      ammo: me.slot === 2 ? 0 : Math.floor(me.ammo[me.slot]),
       mag: isMelee(id) ? 0 : GUNS[id].mag,
       reloading: me.reloading > 0 && !isMelee(id) ? 1 - me.reloading / GUNS[id].reload : 0,
       equips: me.loadout.equips.map((e, i) => [e, me.equips[i]!] as [EquipId, number]),
@@ -593,6 +641,7 @@ export class FpsGame {
       hurts: this.hurts.map((x) => ({ key: x.key, angle: angleTo(m.fighters[x.by]!.pos) })),
       frag: frag && me.alive ? { angle: angleTo(frag.pos) } : null,
       breath: id === "sniper" && me.ads > 0.86 ? me.breath : null,
+      charge: !isMelee(id) && (GUNS[id].draw || GUNS[id].spin) ? me.charge : null,
       spotted: [...me.spotted.keys()].length > 0,
       locked: this.opts.touch || document.pointerLockElement === this.canvas,
     };
@@ -612,7 +661,8 @@ export class FpsGame {
     c.scale(s, s);
     c.translate(-me.pos.x, -me.pos.z);
     c.fillStyle = "rgba(255,190,140,0.12)";
-    c.fillRect(-HALF_X, -HALF_Z, HALF_X * 2, HALF_Z * 2);
+    const { halfX, halfZ } = m.map;
+    c.fillRect(-halfX, -halfZ, halfX * 2, halfZ * 2);
     for (const b of m.boxes) {
       if (b.kind === "roof" || b.y > 1 || b.kind === "post") continue;
       c.fillStyle =
@@ -623,7 +673,7 @@ export class FpsGame {
     }
     for (const z of m.zones) {
       if (z.kind === "recon") continue;
-      c.fillStyle = z.kind === "smoke" ? "rgba(230,230,240,0.55)" : "rgba(255,110,30,0.65)";
+      c.fillStyle = ZONES[z.kind];
       c.beginPath();
       c.arc(z.pos.x, z.pos.z, z.radius, 0, 7);
       c.fill();

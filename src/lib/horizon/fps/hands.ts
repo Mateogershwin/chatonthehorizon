@@ -1,0 +1,479 @@
+/** Your own hands and whatever they hold, seen from your eyes. */
+import * as THREE from "three";
+import type { Finishes } from "./finish";
+import { buildArm, buildEquip, buildWeapon, type Hold, type WeaponModel } from "./models";
+import type { Fighter } from "./sim";
+import { weaponOf } from "./sim";
+import { lookOf, type LookId } from "./skins";
+import { flashTex } from "./textures";
+import {
+  GUNS,
+  MELEES,
+  SECONDARIES,
+  isMelee,
+  type EquipId,
+  type Gun,
+  type WeaponId,
+} from "./weapons";
+
+const smooth = (t: number) => t * t * (3 - 2 * t);
+const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
+const small = (id: WeaponId) => (SECONDARIES as string[]).includes(id);
+
+export class Hands {
+  /** Turns with your view. Add this to the scene that's drawn over the world. */
+  readonly rig = new THREE.Group();
+  private hand = new THREE.Group();
+  /** The left-hand gun of a pair. */
+  private off = new THREE.Group();
+  private throwArm = new THREE.Group();
+  private throwKind: EquipId | null = null;
+  private model: WeaponModel | null = null;
+  private worn = "";
+  private arms = new Map<string, THREE.Group>();
+  private right: THREE.Group | null = null;
+  private left: THREE.Group | null = null;
+  private flash: THREE.Mesh;
+  private flashMat: THREE.MeshBasicMaterial;
+  private flashMap: THREE.Texture;
+  private kick = 0;
+  private kickV = 0;
+  private lag = new THREE.Vector2();
+  private bob = 0;
+  private clock = 0;
+  private slideT = 9;
+  private flashT = 0;
+  private swingT = 1;
+  /** Which gun of a pair fired last. */
+  private leftFired = false;
+  private spinAt = 0;
+
+  constructor(
+    private finishes: Finishes,
+    private models: (id: WeaponId, look: LookId) => WeaponModel,
+  ) {
+    this.rig.add(this.hand, this.off, this.throwArm);
+    this.flashMap = flashTex();
+    this.flashMat = new THREE.MeshBasicMaterial({
+      map: this.flashMap,
+      color: new THREE.Color(4, 2.4, 1.1),
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), this.flashMat);
+    this.flash.visible = false;
+    this.throwArm.visible = false;
+  }
+
+  /** Turning makes the weapon trail behind a little. */
+  turned(dx: number, dy: number) {
+    this.lag.x = clamp(this.lag.x + dx * 0.25, -0.06, 0.06);
+    this.lag.y = clamp(this.lag.y + dy * 0.25, -0.05, 0.05);
+  }
+  get lean() {
+    return this.lag.x;
+  }
+
+  fired(gun: Gun) {
+    this.kickV += gun.flame ? 1.2 : 9 + gun.climb * 3.4;
+    this.slideT = 0;
+    this.leftFired = !this.leftFired;
+    if (gun.flame || gun.draw) return;
+    this.flashT = 0.045;
+    this.flash.rotation.z = Math.random() * 6.3;
+    this.flash.scale.setScalar((0.75 + Math.random() * 0.5) * (gun.climb > 2 ? 1.5 : 1));
+    this.flashMat.color.set(gun.recharge ? 0x40c8ff : 0xffb070).multiplyScalar(3.6);
+  }
+  swung() {
+    this.swingT = 0;
+  }
+
+  private arm(right: boolean, hold: Hold, look: LookId = "standard") {
+    const key = `${right}:${hold}:${look}`;
+    let a = this.arms.get(key);
+    if (!a) this.arms.set(key, (a = buildArm(right, hold, this.finishes, look)));
+    return a;
+  }
+
+  private equip(id: WeaponId, look: LookId) {
+    const key = `${id}:${look}`;
+    if (this.worn === key) return;
+    this.worn = key;
+    this.hand.clear();
+    this.off.clear();
+    const m = this.models(id, look);
+    this.model = m;
+    for (const p of [m.slide, m.mag]) p?.position.set(0, 0, 0);
+    if (m.mag) m.mag.visible = true;
+    this.slideT = 9;
+    this.swingT = 1;
+    if (id === "fists") {
+      this.right = this.arm(true, "fist", look);
+      this.left = this.arm(false, "fist", look);
+      this.hand.add(this.right);
+      this.off.add(this.left);
+      return;
+    }
+    this.hand.add(m.group, this.flash);
+    if (id === "bow") {
+      this.left = this.arm(false, "grip");
+      this.right = this.arm(true, "grip");
+      this.hand.add(this.left, this.right);
+      return;
+    }
+    this.right = this.arm(true, isMelee(id) ? "under" : "grip");
+    this.hand.add(this.right);
+    this.left = null;
+    if (id === "energy") {
+      this.left = this.arm(false, "grip");
+      this.off.add(m.group.clone(), this.left);
+    } else if (m.left) {
+      this.left = this.arm(false, m.leftHold);
+      this.hand.add(this.left);
+    }
+  }
+
+  update(dt: number, me: Fighter, sprint: number, hidden: boolean) {
+    this.clock += dt;
+    const id = weaponOf(me);
+    this.equip(id, lookOf(me.skins, id));
+    const m = this.model!;
+    const gun = isMelee(id) ? null : GUNS[id];
+
+    // recoil is a small spring
+    this.kickV += (-this.kick * 260 - this.kickV * 22) * dt;
+    this.kick += this.kickV * dt;
+    this.lag.multiplyScalar(Math.exp(-dt * 10));
+    this.slideT += dt;
+    const speed = Math.hypot(me.vel.x, me.vel.z);
+    if (me.onGround) this.bob += speed * dt * 1.75;
+    const ads = smooth(me.ads);
+    const loose = (1 - ads * 0.88) * Math.min(1, speed / 4);
+    const bx = Math.cos(this.bob) * 0.012 * loose * (1 + sprint);
+    const by =
+      -Math.abs(Math.sin(this.bob)) * 0.014 * loose * (1 + sprint) +
+      Math.sin(this.clock * 1.6) * 0.0025 * (1 - ads);
+
+    const pos = this.hand.position;
+    const rot = this.hand.rotation;
+    this.off.visible = id === "fists" || id === "energy";
+    if (id === "bow") this.poseBow(me, m, bx, by, ads);
+    else if (gun) this.poseGun(dt, me, m, gun, bx, by, ads, sprint);
+    else this.poseMelee(dt, me, m, bx, by);
+
+    // bringing a weapon up
+    const swapTime = isMelee(id) ? MELEES[id].swap : GUNS[id].swap;
+    const up = smooth(clamp(me.swapping / swapTime));
+    pos.y -= up * 0.32;
+    rot.x -= up * 0.7;
+    if (this.off.visible) {
+      this.off.position.y -= up * 0.32;
+      this.off.rotation.x -= up * 0.7;
+    }
+
+    this.flashT -= dt;
+    this.flash.visible = this.flashT > 0 && !!gun;
+    if (gun) {
+      this.flash.position.copy(m.muzzle);
+      this.flash.position.z -= 0.03;
+      const from = id === "energy" && this.leftFired ? this.off : this.hand;
+      if (this.flash.visible && this.flash.parent !== from) from.add(this.flash);
+    }
+    this.poseThrow(me);
+    this.rig.visible = me.alive && !hidden;
+  }
+
+  private poseGun(
+    dt: number,
+    me: Fighter,
+    m: WeaponModel,
+    gun: Gun,
+    bx: number,
+    by: number,
+    ads: number,
+    sprint: number,
+  ) {
+    const id = gun.id;
+    const pos = this.hand.position;
+    const rot = this.hand.rotation;
+    const light = small(id);
+    const hip = light ? [0.13, -0.15, -0.44] : [0.15, -0.195, -0.4];
+    if (id === "minigun") hip[1] = -0.24;
+    if (id === "rocket") hip.splice(0, 3, 0.17, -0.2, -0.42);
+    // guns without sights just come up a little closer
+    const aim = gun.noSights
+      ? [hip[0]! * 0.55, hip[1]! + 0.03, hip[2]!]
+      : [-m.sightX, -m.sight, -m.eye];
+    const lx = this.lag.x;
+    const ly = this.lag.y;
+    pos.set(
+      hip[0]! + (aim[0]! - hip[0]!) * ads + bx + lx * (1 - ads * 0.8),
+      hip[1]! + (aim[1]! - hip[1]!) * ads + by - ly * (1 - ads * 0.8),
+      hip[2]! + (aim[2]! - hip[2]!) * ads + this.kick * 0.075,
+    );
+    rot.set(
+      this.kick * (0.1 + (1 - ads) * 0.09) - ly * 1.2 * (1 - ads * 0.8),
+      0.03 * (1 - ads) + lx * 1.4 * (1 - ads * 0.8),
+      -lx * 1.6 * (1 - ads * 0.7) + bx * 1.5,
+    );
+    // sprinting tucks the gun across you
+    const sp = sprint * (1 - ads);
+    if (id !== "energy") {
+      pos.x -= sp * 0.05;
+      pos.y -= sp * 0.035;
+      rot.y += sp * 0.75;
+      rot.x -= sp * 0.28;
+      rot.z += sp * 0.2;
+    } else rot.x += sp * 0.5;
+
+    // reloading tips it over, drops the magazine and brings it back
+    let r = 0;
+    let away = 0;
+    const t = me.reloading > 0 ? (gun.perShell ? 0.5 : 1 - me.reloading / gun.reload) : 0;
+    if (me.reloading > 0) {
+      r = gun.perShell ? 1 : smooth(clamp(t / 0.18)) * smooth(clamp((1 - t) / 0.18));
+      away = smooth(clamp((t - 0.18) / 0.17) * clamp((0.8 - t) / 0.2));
+      if (gun.perShell) pos.y += Math.sin((1 - me.reloading / gun.reload) * Math.PI) * 0.008;
+    }
+    rot.x += r * 0.28;
+    rot.z += r * (gun.perShell ? 0.5 : -0.42);
+    pos.y -= r * 0.035;
+    pos.z += r * 0.03;
+    if (m.mag) {
+      if (id === "rocket") {
+        // a new rocket slides in from the front
+        m.mag.position.set(0, 0, -0.5 * (1 - smooth(clamp((t - 0.45) / 0.35))) * (t > 0 ? 1 : 0));
+        m.mag.visible = me.ammo[0] > 0 || t > 0.45;
+      } else if (id === "shorty" || id === "flare") {
+        // the barrel tips down
+        m.mag.position.set(0, away * 0.0, away * 0.04);
+        m.mag.rotation.x = -away * 0.55;
+      } else if (id === "revolver") m.mag.position.set(-0.036 * away, -0.006 * away, 0);
+      else m.mag.position.set(0, -0.3 * away, 0.05 * away);
+    }
+
+    const left = this.left;
+    if (id === "energy") {
+      // the second pistol mirrors the first
+      this.off.position.set(-pos.x + bx * 2 + lx * 2 * (1 - ads * 0.8), pos.y, pos.z);
+      this.off.rotation.set(rot.x, -rot.y + lx * 2.8, rot.z);
+      left?.position.set(0, 0, 0);
+    } else if (left && m.left) {
+      const l = m.left;
+      const pump = id === "shotgun" ? this.pump() : 0;
+      left.position.set(l.x, l.y, l.z + pump * m.slideBy);
+      left.rotation.set(0, 0, id === "minigun" ? -0.6 : 0);
+      if (id === "minigun") left.position.x -= 0.012;
+      if (r > 0 && !gun.perShell) {
+        // the left hand fetches the magazine
+        const go = smooth(clamp(t / 0.16)) * smooth(clamp((1 - t) / 0.16));
+        const at: [number, number, number] = light
+          ? [-0.03, -0.13, 0.03]
+          : id === "rocket"
+            ? [0, 0.02, -0.5]
+            : [0, -0.08, -0.13];
+        left.position.lerp(new THREE.Vector3(at[0], at[1] - 0.3 * away, at[2] + 0.05 * away), go);
+      } else if (gun.perShell && me.reloading > 0) {
+        const c = 1 - me.reloading / gun.reload;
+        left.position.set(-0.01, -0.03 - Math.sin(c * Math.PI) * 0.09, -0.12 + 0.05 * c);
+      }
+    }
+
+    // moving parts
+    if (m.spin) {
+      this.spinAt += dt * me.charge * 34;
+      m.spin.position.set(0, m.muzzle.y, 0);
+      m.spin.rotation.z = this.spinAt;
+      const shiver = me.charge * 0.0016;
+      pos.x += (Math.random() - 0.5) * shiver;
+      pos.y += (Math.random() - 0.5) * shiver;
+    }
+    if (m.slide) {
+      if (id === "shotgun") m.slide.position.z = this.pump() * m.slideBy;
+      else if (id === "sniper") {
+        const q = this.slideT;
+        m.slide.position.z = clamp((q - 0.35) / 0.15) * clamp((1.1 - q) / 0.15) * m.slideBy;
+      } else
+        m.slide.position.z =
+          me.ammo[me.slot as 0 | 1] < 1 && id === "pistol"
+            ? m.slideBy
+            : Math.max(0, 1 - this.slideT * 14) * m.slideBy;
+    }
+    if (id === "sniper" && this.slideT > 0.3 && this.slideT < 1.15) {
+      const w = Math.sin(((this.slideT - 0.3) / 0.85) * Math.PI);
+      rot.z -= w * 0.2;
+      rot.x += w * 0.1;
+      pos.y -= w * 0.02;
+    }
+    if (id === "revolver") rot.x += Math.max(0, this.kick) * 0.22 * (1 - ads * 0.4);
+  }
+
+  /** The bow sits in your left hand and the right one pulls the string. */
+  private poseBow(me: Fighter, m: WeaponModel, bx: number, by: number, ads: number) {
+    const pull = smooth(me.charge);
+    const up = Math.max(pull * 0.75, ads);
+    this.hand.position.set(
+      -0.1 * (1 - up) + 0.03 * up + bx + this.lag.x * (1 - up * 0.7),
+      -0.17 + 0.045 * up + by - this.lag.y * (1 - up * 0.7),
+      -0.62 - pull * 0.03 + this.kick * 0.05,
+    );
+    this.hand.rotation.set(
+      -this.lag.y * (1 - up * 0.7),
+      -0.06 * (1 - up) + this.lag.x * 1.2 * (1 - up * 0.7),
+      -0.5 * (1 - up) - 0.12 * up,
+    );
+    const ready = me.reloading <= 0;
+    m.draw?.(pull * 0.62, ready);
+    this.left?.position.set(0, 0.02, 0);
+    // reaching back for the next arrow
+    const t = ready ? 1 : 1 - me.reloading / GUNS.bow.reload;
+    const reach = Math.sin(clamp(t) * Math.PI);
+    this.right?.position.set(
+      0.03 + reach * 0.16,
+      0.09 - reach * 0.2,
+      0.15 + pull * 0.2 + reach * 0.12,
+    );
+    this.right?.rotation.set(0, 0, -0.5);
+  }
+
+  /** The shotgun's pump: back and forward after each shot. */
+  private pump() {
+    const t = this.slideT;
+    if (t > 0.75) return 0;
+    return smooth(clamp((t - 0.26) / 0.13)) * smooth(clamp((0.66 - t) / 0.15));
+  }
+
+  private poseMelee(dt: number, me: Fighter, m: WeaponModel, bx: number, by: number) {
+    const id = me.loadout.melee;
+    const def = MELEES[id];
+    const pos = this.hand.position;
+    const rot = this.hand.rotation;
+    const total = def.windup + Math.min(0.3, def.recover);
+    this.swingT = Math.min(1, this.swingT + dt / total);
+    const hitAt = def.windup / total;
+    const t = this.swingT;
+    // 0..1 pulling back, then 0..1 through the swing, then easing home
+    const back = me.swing > 0 ? smooth(clamp(t / hitAt)) : 0;
+    const through = me.swing > 0 ? 0 : t < 1 ? 1 - clamp((t - hitAt) / (1 - hitAt)) : 0;
+    const flip = me.swingId % 2 ? 1 : -1;
+    const lx = this.lag.x;
+    if (id === "fists") {
+      // a guard, with each hand punching in turn
+      const jab = (side: 1 | -1) => (flip === side ? through - back * 0.35 : 0);
+      const fist = (g: THREE.Group, side: 1 | -1) => {
+        const p = jab(side);
+        const hop = me.onGround ? 0 : 0.03;
+        g.position.set(
+          side * (0.155 - Math.max(0, p) * 0.12) + bx + lx,
+          -0.155 + by * side + hop + Math.max(0, p) * 0.075 + (side < 0 ? 0.045 : 0.03),
+          -0.4 - p * 0.26 - (side < 0 ? 0.05 : 0),
+        );
+        g.rotation.set(0.25 - p * 0.25, side * (0.3 - p * 0.1), side * (0.45 - p * 0.55));
+      };
+      fist(this.hand, 1);
+      fist(this.off, -1);
+      return;
+    }
+    if (id === "knife") {
+      pos.set(0.15 + bx + lx, -0.13 + by, -0.36);
+      rot.set(0.35, 0.35, 0.3);
+      pos.x += back * 0.06 * flip - through * 0.2 * flip;
+      pos.z -= through * 0.2;
+      pos.y += through * 0.05;
+      rot.y += back * -0.6 * flip + through * 1.0 * flip;
+    } else if (id === "katana" || id === "scythe") {
+      pos.set(0.17 + bx + lx, -0.2 + by, -0.42);
+      rot.set(id === "scythe" ? 0.6 : 0.85, id === "scythe" ? 0.75 : 0.4, 0.15);
+      pos.x += back * 0.16 * flip - through * 0.34 * flip;
+      pos.y += back * 0.08 + through * 0.09;
+      pos.z -= through * 0.12;
+      rot.x -= through * 0.75;
+      rot.y += -back * 0.8 * flip + through * (id === "scythe" ? 0.5 : 1.35) * flip;
+      // the scythe always leads with its blade
+      rot.z += id === "scythe" ? through * 1.5 * -flip - 0.35 : -through * 1.35 * flip;
+    } else {
+      pos.set(0.2 + bx + lx, -0.24 + by, -0.4);
+      rot.set(0.65, 0.35, -0.15);
+      pos.y += back * 0.02 - through * 0.02;
+      pos.z -= back * 0.14 + through * 0.16;
+      pos.x += back * 0.08 - through * 0.12;
+      rot.x += back * 0.85 - through * 1.15;
+    }
+    this.right?.position.set(0, 0, 0);
+    this.right?.rotation.set(0, 0, 0);
+    if (m.left) {
+      this.left?.position.copy(m.left);
+      this.left?.rotation.set(0, 0, 0);
+    }
+  }
+
+  private poseThrow(me: Fighter) {
+    const th = me.throwing;
+    this.throwArm.visible = th !== null;
+    if (!th) return;
+    const kind = me.loadout.equips[th.slot];
+    if (this.throwKind !== kind) {
+      this.throwArm.clear();
+      const e = buildEquip(kind, this.finishes);
+      e.position.set(0, 0.03, -0.01);
+      this.throwArm.add(e, buildArm(false, "under", this.finishes));
+      this.throwKind = kind;
+    }
+    const t = 1 - th.t / 0.32;
+    const back = smooth(clamp(t / 0.55));
+    const fling = smooth(clamp((t - 0.55) / 0.45));
+    this.throwArm.position.set(
+      -0.16 + fling * 0.08,
+      -0.16 + back * 0.12,
+      -0.55 + back * 0.06 - fling * 0.2,
+    );
+    this.throwArm.rotation.set(0.2 + back * 0.55 - fling * 1.3, -0.1, 0);
+    this.hand.position.y -= 0.12;
+    this.hand.rotation.x -= 0.35;
+    this.off.visible = false;
+  }
+
+  /** Where the muzzle is in the world. */
+  muzzle(camera: THREE.Camera) {
+    const m = this.model;
+    if (!m) return camera.position.clone();
+    const from = weaponIsPair(this.worn) && this.leftFired ? this.off : this.hand;
+    from.updateMatrix();
+    return m.muzzle
+      .clone()
+      .applyMatrix4(from.matrix)
+      .applyQuaternion(camera.quaternion)
+      .add(camera.position);
+  }
+
+  dispose() {
+    for (const g of [...this.arms.values(), this.throwArm])
+      g.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.geometry.dispose();
+      });
+    this.flash.geometry.dispose();
+    this.flashMat.dispose();
+    this.flashMap.dispose();
+  }
+}
+const weaponIsPair = (worn: string) => worn.startsWith("energy:");
+
+/** Makes each weapon model once and hands it out. */
+export function modelStore(finishes: Finishes) {
+  const made = new Map<string, WeaponModel>();
+  const get = (id: WeaponId, look: LookId) => {
+    const key = `${id}:${look}`;
+    let m = made.get(key);
+    if (!m) made.set(key, (m = buildWeapon(id, finishes, look)));
+    return m;
+  };
+  const dispose = () => {
+    for (const m of made.values())
+      m.group.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.geometry.dispose();
+      });
+  };
+  return { get, dispose };
+}

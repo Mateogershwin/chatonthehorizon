@@ -1,0 +1,78 @@
+/** Duskfire's Glomes and tasks. docs/database/duskfire.sql decides and pays; this describes it. */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tally } from "./game";
+import type { LookId } from "./skins";
+
+// These rpcs come from docs/database/duskfire.sql, which isn't in the generated types yet.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as unknown as SupabaseClient<any>;
+
+export const KO_GLOMES = 1;
+export const KO_DAY_CAP = 100;
+export const TASK_GLOMES = 25;
+export const CHRISTMAS_ENDS = new Date("2027-01-07T00:00:00Z");
+
+export type TaskKind = "ko" | "head" | "melee" | "play" | "win" | "snow" | "maps";
+export interface Task {
+  task: TaskKind;
+  goal: number;
+  count: number;
+}
+export interface DuskfireState {
+  owned: string[];
+  earned_today: number;
+  daily: (Task & { done: boolean })[];
+  christmas: (Task & { item: `wrap:${LookId}` })[];
+}
+export interface Payout {
+  counted: boolean;
+  ko_glomes: number;
+  task_glomes: number;
+  tasks: TaskKind[];
+  items: string[];
+}
+
+export function taskText({ task, goal }: Pick<Task, "task" | "goal">) {
+  const s = goal === 1 ? "" : "s";
+  switch (task) {
+    case "ko":
+      return `Get ${goal} elimination${s}`;
+    case "head":
+      return `Get ${goal} headshot elimination${s}`;
+    case "melee":
+      return `Get ${goal} melee elimination${s}`;
+    case "play":
+      return `Finish ${goal} match${goal === 1 ? "" : "es"}`;
+    case "win":
+      return `Win ${goal === 1 ? "a match" : `${goal} matches`}`;
+    case "snow":
+      return `Finish ${goal} matches on Frostline Station`;
+    case "maps":
+      return `Finish matches on ${goal} different maps`;
+  }
+}
+
+/** True when duskfire.sql hasn't been run yet. */
+export function isMissingDuskfire(e: unknown) {
+  const err = e as { code?: string; message?: string } | null;
+  if (!err) return false;
+  if (err.code === "PGRST202" || err.code === "42883" || err.code === "42P01") return true;
+  return /duskfire.*(could not find|does not exist)/i.test(err.message ?? "");
+}
+
+export async function duskfireState(): Promise<DuskfireState> {
+  const { data, error } = await db.rpc("duskfire_state");
+  if (error) throw error;
+  return data as DuskfireState;
+}
+export async function startRun(): Promise<string> {
+  const { data, error } = await db.rpc("duskfire_start");
+  if (error) throw error;
+  return data as string;
+}
+export async function finishRun(run: string, tally: Tally): Promise<Payout> {
+  const { data, error } = await db.rpc("duskfire_finish", { _run: run, _stats: tally });
+  if (error) throw error;
+  return data as Payout;
+}
