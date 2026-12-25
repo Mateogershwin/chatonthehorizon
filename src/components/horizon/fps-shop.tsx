@@ -88,30 +88,47 @@ function useCountdown(ends: string | undefined) {
 export function ShopTab({
   uid,
   owned,
+  found,
   studio,
   primary,
   onWear,
 }: {
   uid: string | null | undefined;
+  /** What they can use. */
   owned: readonly string[];
+  /** What they've bought or found, which boxes never repeat. */
+  found: readonly string[];
   studio: Studio | null;
   primary: WeaponId;
   onWear: (item: Item, stay?: boolean) => void;
 }) {
   const box = "rounded-2xl bg-white/5 p-5 text-sm text-white/80";
   if (!uid) return <p className={box}>Sign in to use the shop.</p>;
-  return <Shelves uid={uid} owned={owned} studio={studio} primary={primary} onWear={onWear} />;
+  return (
+    <Shelves
+      uid={uid}
+      owned={owned}
+      found={found}
+      studio={studio}
+      primary={primary}
+      onWear={onWear}
+    />
+  );
 }
 
 function Shelves({
   uid,
   owned,
+  found,
   studio,
   primary,
   onWear,
 }: {
   uid: string;
+  /** What they can use. */
   owned: readonly string[];
+  /** What they've bought or found, which boxes never repeat. */
+  found: readonly string[];
   studio: Studio | null;
   primary: WeaponId;
   onWear: (item: Item, stay?: boolean) => void;
@@ -278,12 +295,14 @@ function Shelves({
         <p className="mb-2 mt-1 text-xs text-white/70">
           One surprise in each, and never something you already own. The chances are for the next
           box you open.
+          {owned.length > found.length &&
+            " As the owner you can already use everything, so opening these is just for fun."}
         </p>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {BOX_IDS.map((id) => {
             const b = BOXES[id];
-            const odds = oddsFor(b, owned);
-            const most = Math.max(1, mostBoxes(b, owned, glomes));
+            const odds = oddsFor(b, found);
+            const most = Math.max(1, mostBoxes(b, found, glomes));
             const count = Math.min(counts[id] ?? 1, most);
             const choose = (n: number) => {
               setAsking(null);
