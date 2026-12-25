@@ -5,6 +5,7 @@ import { HomeSidebar, MainPanel, TopBar } from "@/components/horizon/shell";
 import { CommunityPage } from "@/components/horizon/community";
 import { GlomeLeaderboard } from "@/components/horizon/glome-leaderboard";
 import { MinigamesPage } from "@/components/horizon/minigames";
+import { DuskfireCard } from "@/components/horizon/fps-event";
 import { AuctionHouse } from "@/components/horizon/auctions";
 import { cn } from "@/lib/utils";
 
@@ -69,7 +70,14 @@ function CommunityRoute() {
           </div>
         </TopBar>
         <div className="flex-1 overflow-y-auto">
-          {tab === "creations" && <CommunityPage />}
+          {tab === "creations" && (
+            <>
+              <div className="mx-auto max-w-4xl px-4 pt-4 empty:hidden md:px-6">
+                <DuskfireCard />
+              </div>
+              <CommunityPage />
+            </>
+          )}
           {tab === "leaderboard" && <GlomeLeaderboard />}
           {tab === "minigames" && <MinigamesPage />}
           {tab === "auctions" && <AuctionHouse />}

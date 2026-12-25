@@ -20,6 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { GlomeIcon } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
+import { DuskfireCard } from "@/components/horizon/fps-event";
 import { errMsg } from "@/lib/horizon/data";
 import { Skyglide } from "@/lib/horizon/minigames/skyglide";
 import { PrismDrop } from "@/lib/horizon/minigames/prism";
@@ -149,6 +150,7 @@ export function MinigamesPage() {
           been run.
         </p>
       )}
+      <DuskfireCard />
       <button
         onClick={() => setCity("world")}
         className="flex w-full flex-col gap-3 rounded-3xl border border-border bg-gradient-to-br from-emerald-400/25 via-sky-500/20 to-amber-400/30 p-5 text-left transition hover:scale-[1.01] hover:border-sun/60 md:flex-row md:items-center"
