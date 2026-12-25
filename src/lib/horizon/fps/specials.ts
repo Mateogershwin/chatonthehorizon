@@ -31,7 +31,7 @@ export const SHADES: Record<
     orange: { color: 0xb32e34, roughness: 0.3 },
     shell: { color: 0xffc3a8, roughness: 0.35 },
     white: { color: 0xfff6e6, roughness: 0.12 },
-    dark: { color: 0x0b0a12, roughness: 0.08 },
+    dark: { color: 0x050408, roughness: 0.55 },
     brass: { color: 0xd79a3a, roughness: 0.24, metalness: 1 },
     steel: { color: 0xa9793a, roughness: 0.34, metalness: 1 },
     bright: { color: 0xf2c878, roughness: 0.2, metalness: 1 },
@@ -209,8 +209,13 @@ function limb(k: Kit, pts: P3[], from: number, to: number, under: (t: number) =>
     }
   }
   k.add(g, "red");
-  const end = path.getPointAt(1);
-  k.ball("red", to, end.x, end.y, end.z);
+  for (const [t, r] of [
+    [0, from],
+    [1, to],
+  ] as const) {
+    const end = path.getPointAt(t);
+    k.ball("red", r, end.x, end.y, end.z);
+  }
   for (let i = 0; i < cups; i++) {
     const t = 0.04 + (i / cups) * 0.92;
     const r = radius(t);
@@ -386,7 +391,7 @@ function octo({ k, bolt, mag, out, part }: Bench) {
   }
   const eyes = part((q) => {
     for (const x of [-1, 1]) {
-      q.ball("dark", 0.006, x * 0.0163, 0.1965, -0.0342, 1.25, 0.62, 0.7);
+      q.ball("dark", 0.0064, x * 0.0163, 0.1965, -0.0336, 1.2, 0.85, 0.8);
       q.ball("white", 0.0017, x * 0.0163 + 0.0022, 0.199, -0.0302);
     }
   });
