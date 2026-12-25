@@ -7,7 +7,7 @@
 --
 -- Every number is counted from rows Horizon really keeps:
 --   * messages you sent that still exist (deleted ones and bot replies aren't counted)
---   * Glomes from rewards, daily rewards, games, codes, invites, Frostfall and Glome gifts. Check-ins from
+--   * Glomes from rewards, daily rewards, games, codes, invites, birthdays, Frostfall and Glome gifts. Check-ins from
 --     before more_glome_rewards.sql, admin gifts and GlomeBot payments were never written down, so they're left out.
 --   * voice time isn't here at all: Horizon has never recorded it.
 
@@ -85,6 +85,9 @@ BEGIN
     + coalesce(public.recap_optional('public.frostfall_claims',
         'SELECT to_jsonb(sum(split_part(t.reward, '':'', 2)::int)) FROM public.frostfall_claims c JOIN public.frostfall_track() t ON t.step = c.step
          WHERE c.user_id = $1 AND t.reward ~ ''^glomes:[0-9]+$'' AND c.claimed_at >= $2 AND c.claimed_at < $3', me, t0, t1)::bigint, 0)
+    -- open_birthday_gift() in birthdays.sql pays 250 each time.
+    + coalesce(public.recap_optional('public.birthday_gifts',
+        'SELECT to_jsonb(count(*) * 250) FROM public.birthday_gifts WHERE user_id = $1 AND opened_at >= $2 AND opened_at < $3', me, t0, t1)::bigint, 0)
   INTO glomes;
 
   RETURN chat || jsonb_build_object(

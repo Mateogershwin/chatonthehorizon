@@ -16,9 +16,10 @@ import { ItemTile, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/hori
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HUser } from "@/lib/horizon/data";
 import { frostPhase } from "@/lib/horizon/frostfall";
-import { anniversaryPhase, canSeeItem, canUseItem, catalog, groupByCollection, isAdminOnly, isAnniversary, isFestival, isRelic, isUnreleased, itemInfo, type ItemKind } from "@/lib/cosmetics";
+import { anniversaryPhase, canSeeItem, canUseItem, catalog, groupByCollection, isAdminOnly, isAnniversary, isBirthdayGift, isFestival, isRelic, isUnreleased, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
 import { PlusMembershipBadges } from "@/components/horizon/plus-membership-badges";
+import { BirthdaySettings } from "@/components/horizon/birthday";
 import { ThemePicker } from "@/components/horizon/theme-picker";
 import { AvatarCropDialog } from "@/components/horizon/avatar-crop-dialog";
 import { RecoveryCodeCard } from "@/components/horizon/recovery-code-card";
@@ -104,6 +105,10 @@ function SettingsPage() {
       if (isFestival(kind, id)) {
         if (frostPhase() === "over") toast("This one was only out during the Frostfall Festival");
         else toast("Earn this one on the Frostfall Festival reward track", { action: { label: "Festival", onClick: () => navigate({ to: "/app/frostfall" }) } });
+        return;
+      }
+      if (isBirthdayGift(kind, id)) {
+        toast("This one is a gift on your birthday. Add your date in Settings > Profile");
         return;
       }
       if (isAnniversary(kind, id) && anniversaryPhase() !== "open") {
@@ -377,6 +382,8 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
           ))}
         </div>
       </div>
+
+      <BirthdaySettings />
     </div>
   );
 }

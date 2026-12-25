@@ -16,6 +16,7 @@ import { BobbleHat, FrostfallFox, IcicleFrameArt, PenguinPal, SnowGlobe } from "
 import { NeonDolphins, SwirlingOcean, WaveFrameArt } from "@/components/horizon/aquatic";
 import { BobaTea, Dango, DumplingSteamer, Onigiri, PizzaParty, SushiBoard } from "@/components/horizon/food";
 import { RamenBowl } from "@/components/horizon/ramen";
+import { BirthdayCakeHat, BirthdayTag } from "@/components/horizon/birthday-art";
 import { badgeForUser, findBadge } from "@/lib/badges";
 import { adjustTransform, useCommunityCosmetic } from "@/lib/community-cosmetics";
 import { activeBadges, type HUser, type Presence, type TagServer } from "@/lib/horizon/data";
@@ -2023,6 +2024,7 @@ const EXTRAS: Record<string, (s: number) => ReactNode> = {
   ff_penguin: () => <PenguinPal key="ff" />,
   ff_globe: () => <SnowGlobe key="ff" />,
   ff_fox: () => <FrostfallFox key="ff" />,
+  bd_cake: () => <BirthdayCakeHat key="bd" />,
   aq_swirl: () => <SwirlingOcean key="aq" />,
   aq_dolphins: () => <NeonDolphins key="aq" />,
   food_dumplings: () => <DumplingSteamer key="fd" />,
@@ -2275,6 +2277,7 @@ export function NameTags({ user }: { user: HUser }) {
         );
       })}
       {badges.includes("plus") && <PlusTag />}
+      <BirthdayTag id={user.id} />
       <ServerTagChip server={user.tag_server} />
     </>
   );

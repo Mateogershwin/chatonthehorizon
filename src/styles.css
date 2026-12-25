@@ -987,6 +987,24 @@
     transform: scaleY(0.1);
   }
 }
+/* Birthday Cake candles */
+.hz-bd-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: hz-bd-flame 1.1s ease-in-out infinite;
+}
+@keyframes hz-bd-flame {
+  0%,
+  100% {
+    transform: scale(1) rotate(-4deg);
+  }
+  35% {
+    transform: scale(0.9, 1.12) rotate(4deg);
+  }
+  70% {
+    transform: scale(1.05, 0.9) rotate(0deg);
+  }
+}
 /* Ramen Bowl: the chopsticks dip into the bowl and lift noodles. Both parts use the same timing, so the
    noodles stay on the chopsticks: they meet at y = 59 when lifted and y = 75 when dipped. */
 .hz-ramen-lift,
@@ -1234,6 +1252,7 @@
   .hz-ny-sparks,
   .hz-ny-twinkle,
   .hz-ny-tick,
+  .hz-bd-flame,
   .hz-ramen-lift,
   .hz-ramen-pull,
   .hz-food-steam,
