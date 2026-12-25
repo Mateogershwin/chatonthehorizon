@@ -97,6 +97,9 @@ export class Hands {
     const key = `${right}:${hold}:${look}`;
     let a = this.arms.get(key);
     if (!a) this.arms.set(key, (a = buildArm(right, hold, this.finishes, look)));
+    // weapons share arms, and the bow turns them, so each weapon starts with a straight one
+    a.position.set(0, 0, 0);
+    a.rotation.set(0, 0, 0);
     return a;
   }
 
@@ -268,7 +271,9 @@ export class Hands {
       const l = m.left;
       const pump = id === "shotgun" ? this.pump() : 0;
       left.position.set(l.x, l.y, l.z + pump * m.slideBy);
-      left.rotation.set(0, 0, id === "minigun" ? -0.6 : 0);
+      // on the big handle the elbow hangs down, so the arm stays out of the view
+      if (id === "minigun") left.rotation.set(0.8, 0, -0.6);
+      else left.rotation.set(0, 0, 0);
       if (id === "minigun") left.position.x -= 0.012;
       if (r > 0 && !gun.perShell) {
         // the left hand fetches the magazine
@@ -320,7 +325,7 @@ export class Hands {
     const up = Math.max(pull * 0.75, ads);
     this.hand.position.set(
       -0.1 * (1 - up) + 0.03 * up + bx + this.lag.x * (1 - up * 0.7),
-      -0.17 + 0.045 * up + by - this.lag.y * (1 - up * 0.7),
+      -0.17 + 0.015 * up + by - this.lag.y * (1 - up * 0.7),
       -0.62 - pull * 0.03 + this.kick * 0.05,
     );
     this.hand.rotation.set(
@@ -398,7 +403,9 @@ export class Hands {
       // the scythe always leads with its blade
       rot.z += id === "scythe" ? through * 1.5 * -flip - 0.35 : -through * 1.35 * flip;
     } else {
-      pos.set(0.2 + bx + lx, -0.24 + by, -0.4);
+      // the hammer's head is so big that it rests further to the side, off the crosshair
+      const aside = id === "sledge" ? 0.13 * (1 - Math.max(back, through)) : 0;
+      pos.set(0.2 + aside + bx + lx, -0.24 + by, -0.4);
       rot.set(0.65, 0.35, -0.15);
       pos.y += back * 0.02 - through * 0.02;
       pos.z -= back * 0.14 + through * 0.16;
