@@ -1,5 +1,6 @@
 /** Every Duskfire sound, made on the spot with noise and tones (no audio files). */
 import type { V3 } from "./arena";
+import type { TwistId } from "./twists";
 import type { WeaponId } from "./weapons";
 
 interface ShotSound {
@@ -140,7 +141,11 @@ export class FpsAudio {
     o.stop(t + time);
   }
 
-  shot(id: WeaponId, at: V3 | null) {
+  shot(id: WeaponId, at: V3 | null, twist: TwistId | null = null) {
+    if (twist) {
+      this.twistShot(twist, at);
+      return;
+    }
     if (id === "bow" || id === "energy" || id === "flamer") {
       this.oddShot(id, at);
       return;
@@ -155,6 +160,50 @@ export class FpsAudio {
     if (!at) this.hiss(node, "highpass", 5000, 0.18, 0.02);
     if (id === "shotgun" && !at) this.clicks([0.32, 0.5], 1500);
     if (id === "sniper" && !at) this.clicks([0.42, 0.58, 0.95], 2100);
+  }
+
+  /** Shots of skins that have their own sound, and then the bolt. */
+  private twistShot(twist: TwistId, at: V3 | null) {
+    if (!this.ctx) return;
+    const { node, far } = this.spot(at, 0.85);
+    const dull = 1 / (1 + far * 0.05);
+    if (twist === "pixel") {
+      // an old arcade cabinet
+      this.tone(node, 1800, 110, 0.34, 0.26, 0, "square");
+      this.tone(node, 640, 55, 0.4, 0.34, 0.02, "square");
+      this.hiss(node, "lowpass", 5200 * dull, 0.55, 0.22, 0, 0.1);
+      if (!at)
+        [0.4, 0.47, 0.72, 0.79].forEach((t, i) =>
+          this.tone(
+            node,
+            [330, 494, 494, 740][i]!,
+            [330, 494, 494, 740][i]!,
+            0.07,
+            0.06,
+            t,
+            "square",
+          ),
+        );
+    } else if (twist === "octo") {
+      // a bubble bursting under water
+      this.tone(node, 95, 42, 1, 0.34);
+      this.tone(node, 190, 620, 0.6, 0.16, 0.02);
+      this.hiss(node, "lowpass", 1100 * dull, 0.9, 0.3, 0, 0.25);
+      this.hiss(node, "bandpass", 700, 0.45, 0.4, 0.08, 0.4);
+      if (!at)
+        for (const t of [0.36, 0.46, 0.66, 0.74]) {
+          this.tone(node, 260 + t * 200, 520 + t * 300, 0.2, 0.07, t);
+          this.hiss(node, "lowpass", 900, 0.14, 0.05, t, 0.4);
+        }
+    } else {
+      // everything sucked in, then let go
+      this.tone(node, 46, 24, 1.1, 0.75);
+      this.tone(node, 1300, 60, 0.3, 0.42, 0, "sawtooth");
+      this.hiss(node, "bandpass", 3200 * dull, 0.6, 0.3, 0, 0.06);
+      this.tone(node, 90, 520, 0.22, 0.5, 0.12, "triangle");
+      this.tone(node, 311, 307, 0.12, 0.9, 0.1);
+      if (!at) this.clicks([0.42, 0.58, 0.95], 3400);
+    }
   }
 
   private oddShot(id: "bow" | "energy" | "flamer", at: V3 | null) {

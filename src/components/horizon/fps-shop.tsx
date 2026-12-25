@@ -5,6 +5,7 @@ import { Check, Clock, Minus, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { GlomeIcon } from "@/components/horizon/cosmetics";
+import { Changes } from "@/components/horizon/fps-changes";
 import { Picture, duskfireKey, picked } from "@/components/horizon/fps-lobby";
 import { errMsg, useWallet } from "@/lib/horizon/data";
 import {
@@ -273,6 +274,7 @@ function Shelves({
                 </span>
                 <span className="mt-1 flex-1 text-xs leading-snug text-white/70">
                   {about(item)}. {item.blurb}
+                  {item.look && <Changes look={item.look} />}
                 </span>
                 {mine ? (
                   <button
@@ -600,6 +602,11 @@ function Opening({
           <p className="mt-1 text-sm text-white/80">
             {about(shown)}. {shown.blurb}
           </p>
+          {shown.look && (
+            <div className="mx-auto w-fit text-left">
+              <Changes look={shown.look} />
+            </div>
+          )}
           <div className="mt-5 flex justify-center gap-3">
             <button
               onClick={onClose}

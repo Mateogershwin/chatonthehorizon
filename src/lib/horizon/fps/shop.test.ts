@@ -48,9 +48,9 @@ describe("the shop list", () => {
       expect(RARITIES.reduce((n, r) => n + odds[r], 0)).toBe(100);
     }
   });
-  it("has one skin for every weapon", () => {
+  it("has a skin for every weapon", () => {
     const made = LOOK_IDS.flatMap((id) => LOOKS[id].weapon ?? []);
-    expect(made.sort()).toEqual([...weapons].sort());
+    expect([...new Set(made)].sort()).toEqual([...weapons].sort());
   });
 });
 

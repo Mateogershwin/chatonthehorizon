@@ -6,6 +6,7 @@ import type { Fighter } from "./sim";
 import { weaponOf } from "./sim";
 import { lookOf, type LookId } from "./skins";
 import { flashTex } from "./textures";
+import { gunOf, type TwistId } from "./twists";
 import {
   GUNS,
   MELEES,
@@ -76,7 +77,7 @@ export class Hands {
     return this.lag.x;
   }
 
-  fired(gun: Gun) {
+  fired(gun: Gun, twist: TwistId | null) {
     this.kickV += gun.flame ? 1.2 : 9 + gun.climb * 3.4;
     this.slideT = 0;
     this.leftFired = !this.leftFired;
@@ -84,7 +85,9 @@ export class Hands {
     this.flashT = 0.045;
     this.flash.rotation.z = Math.random() * 6.3;
     this.flash.scale.setScalar((0.75 + Math.random() * 0.5) * (gun.climb > 2 ? 1.5 : 1));
-    this.flashMat.color.set(gun.recharge ? 0x40c8ff : 0xffb070).multiplyScalar(3.6);
+    this.flashMat.color
+      .set(twist ? FLASH[twist] : gun.recharge ? 0x40c8ff : 0xffb070)
+      .multiplyScalar(3.6);
   }
   swung() {
     this.swingT = 0;
@@ -140,7 +143,7 @@ export class Hands {
     const id = weaponOf(me);
     this.equip(id, lookOf(me.skins, id));
     const m = this.model!;
-    const gun = isMelee(id) ? null : GUNS[id];
+    const gun = isMelee(id) ? null : gunOf(me.skins, id);
 
     // recoil is a small spring
     this.kickV += (-this.kick * 260 - this.kickV * 22) * dt;
@@ -164,7 +167,7 @@ export class Hands {
     else this.poseMelee(dt, me, m, bx, by);
 
     // bringing a weapon up
-    const swapTime = isMelee(id) ? MELEES[id].swap : GUNS[id].swap;
+    const swapTime = isMelee(id) ? MELEES[id].swap : gunOf(me.skins, id).swap;
     const up = smooth(clamp(me.swapping / swapTime));
     pos.y -= up * 0.32;
     rot.x -= up * 0.7;
@@ -181,6 +184,7 @@ export class Hands {
       const from = id === "energy" && this.leftFired ? this.off : this.hand;
       if (this.flash.visible && this.flash.parent !== from) from.add(this.flash);
     }
+    m.idle?.(this.clock, this.slideT);
     this.poseThrow(me);
     this.rig.visible = me.alive && !hidden;
   }
@@ -458,6 +462,9 @@ export class Hands {
     this.flashMap.dispose();
   }
 }
+/** The colour of a skin's own muzzle flash. */
+export const FLASH: Record<TwistId, number> = { pixel: 0x4df0ff, octo: 0x8a3cff, void: 0xb04cff };
+
 const weaponIsPair = (worn: string) => worn.startsWith("energy:");
 
 /** Makes each weapon model once and hands it out. */

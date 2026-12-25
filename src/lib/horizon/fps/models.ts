@@ -3,7 +3,9 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Finishes, MatId } from "./finish";
-import type { LookId } from "./skins";
+import { LOOKS, type LookId } from "./skins";
+import { SPECIALS } from "./specials";
+import { isTwist } from "./twists";
 import type { EquipId, ShotKind, WeaponId } from "./weapons";
 
 type Pt = [number, number];
@@ -237,6 +239,8 @@ export interface WeaponModel {
   dot: boolean;
   /** Pulls a bow's string back, 0..1, and hides its arrow. */
   draw: ((t: number, arrow: boolean) => void) | null;
+  /** Moves its living parts: the time, and seconds since it last fired. */
+  idle?: (t: number, since: number) => void;
 }
 
 // ------------------------------------------------------------------ parts guns share
@@ -440,6 +444,37 @@ export function buildWeapon(
     dot: false,
     draw: null,
   };
+  const finish = () => {
+    out.group.add(k.build(material));
+    const part = (kit: Kit) => {
+      const p = kit.build(material);
+      if (!p.children.length) return null;
+      out.group.add(p);
+      return p;
+    };
+    out.slide = part(s);
+    out.mag = part(g);
+    out.spin = part(r);
+    out.spin?.position.setY(out.muzzle.y);
+    return out;
+  };
+  if (isTwist(look) && LOOKS[look].weapon === id) {
+    SPECIALS[look]({
+      k,
+      bolt: s,
+      mag: g,
+      out,
+      part: (fill) => {
+        const own = new Kit();
+        fill(own);
+        const p = own.build(material);
+        out.group.add(p);
+        return p;
+      },
+    });
+    out.idle?.(1, 9);
+    return finish();
+  }
   switch (id) {
     case "rifle": {
       // lower and upper receiver
@@ -2165,18 +2200,7 @@ export function buildWeapon(
     }
   }
 
-  out.group.add(k.build(material));
-  const part = (kit: Kit) => {
-    const p = kit.build(material);
-    if (!p.children.length) return null;
-    out.group.add(p);
-    return p;
-  };
-  out.slide = part(s);
-  out.mag = part(g);
-  out.spin = part(r);
-  out.spin?.position.setY(out.muzzle.y);
-  return out;
+  return finish();
 }
 
 /** Things guns launch. They point along -z. */

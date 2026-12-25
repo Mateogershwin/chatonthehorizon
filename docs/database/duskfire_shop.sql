@@ -1,5 +1,6 @@
 -- Duskfire's daily shop and boxes: skins, wraps, elimination effects and emotes, bought with Glomes.
--- Run once in the Supabase SQL Editor, after duskfire.sql. Safe to run more than once.
+-- Run in the Supabase SQL Editor, after duskfire.sql. Safe to run again: do that whenever new items are added.
+-- Last items added: the Pixel, Octo and Void snipers.
 -- Until it has run, the game says the shop is almost ready.
 --
 -- Prices: common 150, rare 300, epic 600, legendary 1200 Glomes.
@@ -53,6 +54,9 @@ RETURNS TABLE (item text, kind text, rarity text) LANGUAGE sql IMMUTABLE SET sea
     ('skin:deepspace', 'skin', 'epic'),
     ('skin:midnight', 'skin', 'epic'),
     ('skin:runekeeper', 'skin', 'epic'),
+    ('skin:pixel', 'skin', 'epic'),
+    ('skin:octo', 'skin', 'epic'),
+    ('skin:void', 'skin', 'legendary'),
     ('skin:nightowl', 'skin', 'legendary'),
     ('skin:clockwork', 'skin', 'legendary'),
     ('skin:dragon', 'skin', 'legendary'),

@@ -15,7 +15,6 @@ import {
 } from "./sim";
 import {
   EQUIP_IDS,
-  GUNS,
   PLACED,
   MELEE_IDS,
   PRIMARIES,
@@ -25,6 +24,7 @@ import {
   type Loadout,
   type PrimaryId,
 } from "./weapons";
+import { gunOf } from "./twists";
 
 export type Difficulty = "easy" | "normal" | "hard";
 
@@ -213,7 +213,7 @@ export function botCommand(m: Match, f: Fighter, b: Brain, dt: number): Command 
   }
   const target = b.target === null ? null : m.fighters[b.target]!;
   const wid = weaponOf(f);
-  const gun = isMelee(wid) ? null : GUNS[wid];
+  const gun = isMelee(wid) ? null : gunOf(f.skins, wid);
   const fires = m.zones.filter((z) => z.kind === "molotov");
   const burning = fires.find((z) => Math.hypot(f.pos.x - z.pos.x, f.pos.z - z.pos.z) < z.radius);
 
