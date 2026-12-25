@@ -211,6 +211,34 @@ export class FpsAudio {
     this.hiss(node, "highpass", 3000, 0.7, 0.5);
   }
 
+  /** The special endings from the shop. */
+  effect(id: string, at: V3) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.6);
+    if (id === "confetti") {
+      this.tone(node, 300, 900, 0.7, 0.12);
+      this.hiss(node, "highpass", 3500, 0.5, 0.5);
+    } else if (id === "bubbles")
+      for (let i = 0; i < 9; i++)
+        this.tone(node, 500 + ((i * 137) % 600), 1100 + ((i * 211) % 700), 0.35, 0.09, i * 0.07);
+    else if (id === "petals")
+      [523, 659, 784, 988].forEach((f, i) => this.tone(node, f, f, 0.35, 0.7, i * 0.09));
+    else if (id === "frost") {
+      for (let i = 0; i < 7; i++)
+        this.tone(node, 3200 - i * 290, 1800, 0.3, 0.2, i * 0.03, "triangle");
+      this.hiss(node, "highpass", 5000, 0.6, 0.6);
+    } else if (id === "voltage")
+      for (let i = 0; i < 6; i++) {
+        this.tone(node, 140 + i * 60, 60, 0.5, 0.07, i * 0.055, "sawtooth");
+        this.hiss(node, "highpass", 4200, 0.4, 0.05, i * 0.055);
+      }
+    else {
+      this.tone(node, 60, 420, 0.8, 0.8);
+      this.tone(node, 220, 35, 1, 0.7, 0.8);
+      this.hiss(node, "lowpass", 600, 0.9, 0.7, 0.8);
+    }
+  }
+
   private clicks(times: number[], freq: number) {
     if (!this.ctx) return;
     const { node } = this.spot(null, 0.4);

@@ -1,6 +1,8 @@
-/** Duskfire's Glomes and tasks. docs/database/duskfire.sql decides and pays; this describes it. */
+/** Duskfire's Glomes and tasks. docs/database/duskfire.sql decides and pays; this describes it.
+ * The shop and boxes are in docs/database/duskfire_shop.sql. */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import type { BoxId } from "./catalog";
 import type { Tally } from "./game";
 import type { LookId } from "./skins";
 
@@ -75,4 +77,24 @@ export async function finishRun(run: string, tally: Tally): Promise<Payout> {
   const { data, error } = await db.rpc("duskfire_finish", { _run: run, _stats: tally });
   if (error) throw error;
   return data as Payout;
+}
+
+/** Today's shop: which items, and when they change. */
+export interface Shop {
+  items: string[];
+  ends: string;
+}
+export async function todaysShop(): Promise<Shop> {
+  const { data, error } = await db.rpc("duskfire_shop");
+  if (error) throw error;
+  return data as Shop;
+}
+export async function buyItem(item: string): Promise<void> {
+  const { error } = await db.rpc("duskfire_buy", { _item: item });
+  if (error) throw error;
+}
+export async function openBox(box: BoxId): Promise<{ item: string }> {
+  const { data, error } = await db.rpc("duskfire_open", { _box: box });
+  if (error) throw error;
+  return data as { item: string };
 }

@@ -22,8 +22,11 @@ import {
   EQUIPS,
   GUNS,
   MEDKIT_HEAL,
+  MELEE_IDS,
   MELEES,
   PLACED,
+  PRIMARIES,
+  SECONDARIES,
   damageAt,
   isMelee,
   spreadOf,
@@ -35,6 +38,8 @@ import {
   type ShotKind,
   type WeaponId,
 } from "./weapons";
+import type { EffectId } from "./catalog";
+import { EMOTES, type EmoteId } from "./emotes";
 import { randomLook, type Skins } from "./skins";
 import { botCommand, newBrain, type Brain, type Difficulty } from "./bots";
 
@@ -79,6 +84,7 @@ export interface Command {
   /** Throw equipment 0 or 1. */
   equip: 0 | 1 | null;
   quickMelee: boolean;
+  emote: EmoteId | null;
 }
 export const idle = (): Command => ({
   mx: 0,
@@ -93,6 +99,7 @@ export const idle = (): Command => ({
   slot: null,
   equip: null,
   quickMelee: false,
+  emote: null,
 });
 
 export interface Fighter {
@@ -105,6 +112,12 @@ export interface Fighter {
   next: Loadout | null;
   /** How their weapons are painted. */
   skins: Skins;
+  /** What happens where they eliminate someone. */
+  effect: EffectId | null;
+  /** The emote they do when they win. */
+  victory: EmoteId;
+  /** An emote under way: when it began, and which way they faced. */
+  emote: { id: EmoteId; t: number; yaw: number } | null;
   pos: V3;
   vel: V3;
   onGround: boolean;
@@ -301,7 +314,13 @@ export class Match {
   constructor(
     public mode: ModeId,
     public difficulty: Difficulty,
-    me: { name: string; loadout: Loadout; skins?: Skins } | null,
+    me: {
+      name: string;
+      loadout: Loadout;
+      skins?: Skins;
+      effect?: EffectId | null;
+      victory?: EmoteId;
+    } | null,
     public rand: () => number = Math.random,
     map: MapId = "depot",
   ) {
@@ -320,7 +339,15 @@ export class Match {
       if (isMe) {
         f.loadout = me.loadout;
         f.skins = me.skins ?? {};
-      } else f.bot = newBrain(this, i);
+        f.effect = me.effect ?? null;
+        f.victory = me.victory ?? "cheer";
+      } else {
+        f.bot = newBrain(this, i);
+        const look = randomLook(rand);
+        f.skins = Object.fromEntries(
+          [...PRIMARIES, ...SECONDARIES, ...MELEE_IDS].map((w) => [w, look]),
+        );
+      }
       this.fighters.push(f);
     }
     for (const f of this.fighters) this.spawn(f);
@@ -336,6 +363,9 @@ export class Match {
       loadout: { primary: "rifle", secondary: "pistol", melee: "knife", equips: ["frag", "smoke"] },
       next: null,
       skins: {},
+      effect: null,
+      victory: (["wave", "cheer", "bow"] as const)[id % 3]!,
+      emote: null,
       pos: v3(),
       vel: v3(),
       onGround: true,
@@ -432,12 +462,10 @@ export class Match {
     if (f.bot) {
       const l = f.bot.pickLoadout();
       f.loadout = l;
-      f.skins = Object.fromEntries(
-        [l.primary, l.secondary, l.melee].map((w) => [w, randomLook(this.rand)]),
-      );
     } else if (f.next) f.loadout = f.next;
     f.next = null;
     Object.assign(f, {
+      emote: null,
       pos: v3(best.x, 0, best.z),
       vel: v3(),
       yaw: Math.atan2(best.x, best.z),
@@ -476,7 +504,10 @@ export class Match {
 
   /** Moves the match on. `mine` drives fighter 0 when a person is playing. */
   step(dt: number, mine: Command | null) {
-    if (this.over) return;
+    if (this.over) {
+      for (const f of this.fighters) if (f.emote) f.emote.t += dt;
+      return;
+    }
     if (this.countdown > 0) {
       this.countdown -= dt;
       return;
@@ -506,6 +537,9 @@ export class Match {
     this.left = Math.max(0, this.left);
     const leaders = teams.filter((_, i) => scores[i] === top);
     this.winner = leaders.length === 1 ? leaders[0]! : -1;
+    if (this.winner >= 0)
+      for (const f of this.fighters)
+        if (f.alive && f.team === this.winner) f.emote = { id: f.victory, t: 0, yaw: f.yaw };
     this.events.push({ type: "over" });
   }
 
@@ -524,6 +558,25 @@ export class Match {
     for (const [k, t] of f.hurtBy) {
       if (t <= dt) f.hurtBy.delete(k);
       else f.hurtBy.set(k, t - dt);
+    }
+
+    if (cmd.emote && f.onGround && f.swing <= 0 && !f.throwing)
+      f.emote = { id: cmd.emote, t: 0, yaw: f.yaw };
+    if (f.emote) {
+      f.emote.t += dt;
+      const { id, t } = f.emote;
+      const busy =
+        Math.hypot(cmd.mx, cmd.mz) > 0.1 ||
+        cmd.jump ||
+        cmd.fire ||
+        cmd.ads ||
+        cmd.crouch ||
+        cmd.reload ||
+        cmd.quickMelee ||
+        cmd.slot !== null ||
+        cmd.equip !== null ||
+        !f.onGround;
+      if (busy || (!EMOTES[id].loop && t >= EMOTES[id].time)) f.emote = null;
     }
 
     // stance and walking

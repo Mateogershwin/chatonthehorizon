@@ -270,6 +270,7 @@ interface Bit {
   rot: THREE.Vector3;
   spin: THREE.Vector3;
   left: number;
+  fall: number;
 }
 
 /** Splinters, spent casings and robot parts. */
@@ -296,6 +297,8 @@ export class Debris {
     size: [number, number, number],
     color: THREE.ColorRepresentation,
     left = 2.5,
+    /** How fast it falls: paper takes its time. */
+    fall = 14,
   ) {
     const r = () => (Math.random() - 0.5) * 14;
     this.live[this.next] = {
@@ -305,6 +308,7 @@ export class Debris {
       rot: new THREE.Vector3(r(), r(), r()),
       spin: new THREE.Vector3(r(), r(), r()),
       left,
+      fall,
     };
     this.mesh.setColorAt(this.next, tint.set(color));
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
@@ -319,7 +323,8 @@ export class Debris {
         this.mesh.setMatrixAt(i, M.makeScale(0, 0, 0));
         return;
       }
-      b.v.y -= 14 * dt;
+      b.v.y -= b.fall * dt;
+      if (b.fall < 10) b.v.multiplyScalar(1 - Math.min(1, dt * 2.2));
       b.p.addScaledVector(b.v, dt);
       const rest = Math.min(b.size.x, b.size.y, b.size.z) / 2;
       if (b.p.y < rest) {

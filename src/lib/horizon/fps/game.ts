@@ -1,6 +1,8 @@
 /** Runs a match: reads the keyboard, mouse and touch, moves the rules on and draws. */
 import { FpsAudio } from "./audio";
 import type { Difficulty } from "./bots";
+import type { EffectId } from "./catalog";
+import type { EmoteId } from "./emotes";
 import type { MapId } from "./maps";
 import {
   MODES,
@@ -80,6 +82,10 @@ export interface Hud {
   charge: number | null;
   spotted: boolean;
   locked: boolean;
+  /** The emote wheel is open. */
+  wheel: boolean;
+  /** You are in the middle of an emote. */
+  emoting: boolean;
 }
 /** What a match counts towards Glomes and tasks. */
 export interface Tally {
@@ -105,6 +111,10 @@ export interface GameOptions {
   map: MapId;
   loadout: Loadout;
   skins: Skins;
+  effect: EffectId | null;
+  victory: EmoteId;
+  /** The emotes on the wheel. */
+  emotes: EmoteId[];
   sensitivity: number;
   volume: number;
   quality: Quality | "auto";
@@ -168,6 +178,7 @@ export class FpsGame {
   private last = 0;
   private hudT = 0;
   private stopped = false;
+  private picking = false;
   private events: SimEvent[] = [];
   private feed: FeedLine[] = [];
   private keys = 1;
@@ -179,7 +190,7 @@ export class FpsGame {
   private frames = 0;
   private beeped = 9;
   private seenOver = false;
-  private overIn = 1.4;
+  private overIn: number | null = null;
   private counted = { kills: 0, heads: 0, melee: 0 };
   private resizer: ResizeObserver;
 
@@ -193,7 +204,13 @@ export class FpsGame {
     this.match = new Match(
       opts.mode,
       opts.difficulty,
-      { name: opts.name, loadout: opts.loadout, skins: opts.skins },
+      {
+        name: opts.name,
+        loadout: opts.loadout,
+        skins: opts.skins,
+        effect: opts.effect,
+        victory: opts.victory,
+      },
       Math.random,
       opts.map,
     );
@@ -286,6 +303,16 @@ export class FpsGame {
     this.on.paused(p);
   }
 
+  /** Opens or closes the emote wheel. */
+  toggleWheel(open = !this.picking) {
+    this.picking = open && this.me.alive && !this.match.over;
+    this.hudT = 0;
+  }
+  emote(id: EmoteId) {
+    this.once.emote = id;
+    this.toggleWheel(false);
+  }
+
   /** One-off actions, from keys or the phone buttons. */
   act(what: "jump" | "reload" | "melee" | "swap" | "equip0" | "equip1") {
     if (what === "jump") this.once.jump = true;
@@ -350,8 +377,16 @@ export class FpsGame {
     if (this.paused || e.metaKey || e.ctrlKey || e.altKey) return;
     const h = HELD[e.code];
     if (h) this.held.add(h);
+    const n = /^Digit(\d)$/.exec(e.code)?.[1];
+    if (this.picking && n) {
+      const id = this.opts.emotes[(Number(n) + 9) % 10];
+      if (id && !e.repeat) this.emote(id);
+      e.preventDefault();
+      return;
+    }
     if (!e.repeat) {
-      if (e.code === "Space") this.act("jump");
+      if (e.code === "KeyB") this.toggleWheel();
+      else if (e.code === "Space") this.act("jump");
       else if (e.code === "KeyR") this.act("reload");
       else if (e.code === "KeyV" || e.code === "KeyF") this.act("melee");
       else if (e.code === "KeyQ") this.act("equip0");
@@ -470,6 +505,9 @@ export class FpsGame {
   }
 
   private finish(dt: number) {
+    if (this.overIn === null)
+      // stay a little longer when there's a win to celebrate
+      this.overIn = this.me.emote ? 3.4 : 1.4;
     this.overIn -= dt;
     if (this.seenOver || this.overIn > 0) return;
     this.seenOver = true;
@@ -589,7 +627,7 @@ export class FpsGame {
     st.setProperty("--gap", `${Math.max(3, Math.min(120, gap)).toFixed(1)}px`);
     const scoped = me.alive && id === "sniper" && me.ads > 0.86;
     const aiming = !isMelee(id) && !GUNS[id].noSights && id !== "bow" && me.ads > 0.6;
-    const hidden = !me.alive || me.sprinting || aiming || this.match.countdown > 0;
+    const hidden = !me.alive || !!me.emote || me.sprinting || aiming || this.match.countdown > 0;
     st.setProperty("--cross", hidden ? "0" : "1");
     // the red dot sits in the sights of guns that have one
     const dot = aiming && !scoped && DOTS.includes(id);
@@ -643,6 +681,8 @@ export class FpsGame {
       breath: id === "sniper" && me.ads > 0.86 ? me.breath : null,
       charge: !isMelee(id) && (GUNS[id].draw || GUNS[id].spin) ? me.charge : null,
       spotted: [...me.spotted.keys()].length > 0,
+      wheel: this.picking && me.alive && !m.over,
+      emoting: me.emote !== null,
       locked: this.opts.touch || document.pointerLockElement === this.canvas,
     };
   }

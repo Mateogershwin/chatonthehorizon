@@ -143,3 +143,8 @@ says birthdays are almost ready. Safe to run more than once.
 `duskfire.sql` switches on Glomes in Duskfire, the first-person game in Community: 1 Glome for each elimination (up to
 100 a day), three daily tasks worth 25 each, and four Christmas tasks (until 6 January 2027) that unlock weapon wraps.
 Until it is run, the game works and says that rewards are almost ready.
+
+`duskfire_shop.sql` opens Duskfire's daily shop and its boxes. Run it after `duskfire.sql`. Eight items change every day at
+midnight UTC, and the Skin Box and Loot Boxes 1, 2 and 3 give one random item you don't own yet. Everything is paid for
+with Glomes. The prices and chances are at the top of the file, and the app shows the same ones from
+`src/lib/horizon/fps/catalog.ts`, so change both together. Until it is run, the Shop tab says it is almost ready.

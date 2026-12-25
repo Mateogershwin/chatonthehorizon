@@ -20,11 +20,14 @@ import {
   LOOKS,
   LOOK_IDS,
   STANDARD,
+  fits,
+  itemOf,
   lookOf,
   type LookId,
   type Skins,
 } from "@/lib/horizon/fps/skins";
-import type { Studio } from "@/lib/horizon/fps/thumbs";
+import { RARITY } from "@/lib/horizon/fps/catalog";
+import type { Studio, Subject } from "@/lib/horizon/fps/thumbs";
 import {
   GUNS,
   MELEES,
@@ -32,7 +35,6 @@ import {
   PRIMARIES,
   SECONDARIES,
   isMelee,
-  type EquipId,
   type Loadout,
   type WeaponId,
 } from "@/lib/horizon/fps/weapons";
@@ -66,7 +68,7 @@ export function Picture({
   className,
 }: {
   studio: Studio | null;
-  id: WeaponId | EquipId;
+  id: Subject;
   look?: LookId;
   className?: string;
 }) {
@@ -83,7 +85,7 @@ export function Picture({
   );
 }
 
-const picked = (on: boolean) =>
+export const picked = (on: boolean) =>
   on ? "border-orange-400 bg-orange-500/15" : "border-white/10 bg-white/5 hover:border-white/30";
 
 export function MapPicker({
@@ -240,8 +242,8 @@ export function Tasks({ uid, studio }: { uid: string | null | undefined; studio:
   );
 }
 
-/** Wraps for the weapons you carry. */
-export function WrapPicker({
+/** Wraps and skins for the weapons you carry. */
+export function LookPicker({
   loadout,
   skins,
   owned,
@@ -256,15 +258,16 @@ export function WrapPicker({
 }) {
   const [slot, setSlot] = useState<"primary" | "secondary" | "melee">("primary");
   const id = loadout[slot];
-  const has = (l: LookId) => l === STANDARD || owned.includes(`wrap:${l}`);
+  const has = (l: LookId) => l === STANDARD || owned.includes(itemOf(l));
   const christmas = Date.now() < CHRISTMAS_ENDS.getTime();
-  const shown = LOOK_IDS.filter((l) => has(l) || (christmas && CHRISTMAS_LOOKS.includes(l)));
+  const shown = LOOK_IDS.filter(
+    (l) => fits(l, id) && (has(l) || (christmas && CHRISTMAS_LOOKS.includes(l))),
+  );
   const now = has(lookOf(skins, id)) ? lookOf(skins, id) : STANDARD;
-  if (shown.length < 2) return null;
   return (
     <section>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="font-display text-lg font-extrabold">Wraps</h2>
+        <h2 className="font-display text-lg font-extrabold">Skins and wraps</h2>
         <div className="flex rounded-full bg-white/10 p-1 text-sm" role="group" aria-label="Weapon">
           {(["primary", "secondary", "melee"] as const).map((s) => (
             <button
@@ -280,12 +283,14 @@ export function WrapPicker({
             </button>
           ))}
         </div>
-        <button
-          onClick={() => onChange(Object.fromEntries(ALL_WEAPONS.map((w) => [w, now])) as Skins)}
-          className="ml-auto rounded-full bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/20"
-        >
-          Use {LOOKS[now].name} on every weapon
-        </button>
+        {LOOKS[now].kind === "wrap" && (
+          <button
+            onClick={() => onChange(Object.fromEntries(ALL_WEAPONS.map((w) => [w, now])) as Skins)}
+            className="ml-auto rounded-full bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/20"
+          >
+            Use {LOOKS[now].name} on every weapon
+          </button>
+        )}
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
         {shown.map((l) => (
@@ -308,6 +313,11 @@ export function WrapPicker({
             <span className="mt-2 block font-display font-extrabold leading-tight">
               {LOOKS[l].name}
             </span>
+            {LOOKS[l].rarity && (
+              <span className="text-xs font-bold" style={{ color: RARITY[LOOKS[l].rarity].color }}>
+                {RARITY[LOOKS[l].rarity].name} {LOOKS[l].kind}
+              </span>
+            )}
             <span className="mt-1 block text-xs leading-snug text-white/70">
               {has(l) ? LOOKS[l].blurb : "Unlock it with a Christmas task."}
             </span>

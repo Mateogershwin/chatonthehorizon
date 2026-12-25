@@ -4,8 +4,10 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import type { Box, V3 } from "./arena";
+import { rayBoxes, type Box, type V3 } from "./arena";
 import type { FpsAudio } from "./audio";
+import type { EffectId } from "./catalog";
+import { poseAt } from "./emotes";
 import { Finishes } from "./finish";
 import { Hands, modelStore } from "./hands";
 import {
@@ -17,6 +19,7 @@ import {
   type WeaponModel,
 } from "./models";
 import { Debris, Holes, Sprites, Tracers } from "./particles";
+import { aimArm, relax, strike } from "./pose";
 import { buildScenery } from "./scenery";
 import {
   Match,
@@ -30,7 +33,7 @@ import {
   type Zone,
 } from "./sim";
 import { lookOf } from "./skins";
-import { bakeSky, glowTex, puffTex } from "./textures";
+import { bakeSky, bubbleTex, glowTex, puffTex } from "./textures";
 import {
   BUBBLE_HP,
   EQUIPS,
@@ -63,6 +66,8 @@ interface Body {
   marker: THREE.Mesh | null;
   recoil: number;
   swing: number;
+  /** Was doing an emote a moment ago. */
+  posed: boolean;
 }
 
 export class FpsView {
@@ -80,6 +85,7 @@ export class FpsView {
   private bodies = new Map<number, Body>();
   private robotMats: Record<"ally" | "enemy", THREE.Material[]>;
   private smoke: Sprites;
+  private bubbles: Sprites;
   private glow: Sprites;
   private tracers = new Tracers();
   private holes = new Holes();
@@ -106,6 +112,8 @@ export class FpsView {
   private wasAir = false;
   private shake = 0;
   private deadCam = 0;
+  private outside = 0;
+  private wells: { at: V3; t: number }[] = [];
   private clock = 0;
   private size = { w: 1, h: 1 };
   quality: Quality;
@@ -186,17 +194,24 @@ export class FpsView {
 
     const puff = puffTex();
     const dot = glowTex();
-    this.trash.push(puff, dot);
+    const soap = bubbleTex();
+    this.trash.push(puff, dot, soap);
+    this.bubbles = new Sprites(90, soap, false);
     this.smoke = new Sprites(520, puff, false);
     this.smoke.sun.set(...theme.sun).normalize();
     this.glow = new Sprites(620, dot, true);
     this.scene.add(
       this.smoke.mesh,
+      this.bubbles.mesh,
       this.glow.mesh,
       this.tracers.mesh,
       this.holes.mesh,
       this.debris.mesh,
     );
+
+    // paint every look now, so nothing stutters when it first shows up
+    for (const f of match.fighters)
+      for (const look of new Set(Object.values(f.skins))) this.finishes.warm(look);
 
     // weapon in your hands
     this.gunScene.add(this.hands.rig);
@@ -307,6 +322,8 @@ export class FpsView {
     this.moveThings(dt);
     this.camera.updateMatrixWorld();
     this.smoke.update(dt, this.camera);
+    this.bubbles.update(dt, this.camera);
+    this.implode(dt);
     this.glow.update(dt, this.camera);
     this.tracers.update(dt);
     this.debris.update(dt);
@@ -353,6 +370,23 @@ export class FpsView {
       cam.position.set(me.pos.x, me.pos.y + 1.2 + smooth(up) * 1.3, me.pos.z);
       cam.rotation.set(-0.25 - up * 0.5, me.yaw, 0, "YXZ");
     }
+    // emotes are seen from the outside: the camera swings round to the front
+    const show = me.alive && me.emote ? 1 : 0;
+    this.outside += (show - this.outside) * (1 - Math.exp(-dt * 7));
+    if (show) {
+      const pitch = clamp(me.pitch, -0.5, 0.5) * 0.7 - 0.14;
+      const yaw = me.yaw + Math.PI;
+      const from = v(me.pos.x, me.pos.y + 1.25, me.pos.z);
+      const back = v(
+        Math.sin(yaw) * Math.cos(pitch),
+        -Math.sin(pitch),
+        Math.cos(yaw) * Math.cos(pitch),
+      );
+      const far = 3.6 * (0.45 + 0.55 * this.outside);
+      const clear = (rayBoxes(this.match.boxes, from, back, far + 0.3)?.t ?? far + 0.3) - 0.3;
+      cam.position.set(from.x + back.x * clear, from.y + back.y * clear, from.z + back.z * clear);
+      cam.rotation.set(pitch, yaw, 0, "YXZ");
+    }
     const id = weaponOf(me);
     const zoom = isMelee(id) ? 1 : 1 + (GUNS[id].zoom - 1) * smooth(me.alive ? me.ads : 0);
     this.sprint += ((me.sprinting ? 1 : 0) - this.sprint) * (1 - Math.exp(-dt * 9));
@@ -376,7 +410,7 @@ export class FpsView {
     const robot = buildRobot(b, a, g, x, this.finishes);
     robot.group.scale.set(1.14, 1, 1.14);
     let marker: THREE.Mesh | null = null;
-    if (ally) {
+    if (ally && f.id !== this.meId) {
       marker = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.15, 4), g);
       marker.rotation.x = Math.PI;
       marker.position.y = 2.15;
@@ -392,25 +426,30 @@ export class FpsView {
       marker,
       recoil: 0,
       swing: 0,
+      posed: false,
     };
     this.bodies.set(f.id, body);
     return body;
   }
 
-  private aimArm(arm: THREE.Group, x: number, y: number, z: number) {
-    const d = new THREE.Vector3(x, y, z).sub(arm.position);
-    const len = d.length();
-    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), d.normalize());
-    arm.scale.set(1, 1, len / 0.45);
-  }
-
   private moveBodies(dt: number) {
     for (const f of this.match.fighters) {
-      if (f.id === this.meId) continue;
+      const self = f.id === this.meId;
+      if (self && !f.emote && !this.bodies.has(f.id)) continue;
       const b = this.body(f);
       const { robot } = b;
-      robot.group.visible = f.alive;
-      if (!f.alive) continue;
+      robot.group.visible = f.alive && (!self || !!f.emote);
+      if (!robot.group.visible) continue;
+      robot.hand.visible = !f.emote;
+      if (f.emote) {
+        robot.group.position.set(f.pos.x, 0, f.pos.z);
+        strike(robot, poseAt(f.emote.id, f.emote.t), f.emote.yaw, f.pos.y);
+        for (const g of robot.ghosts) g.visible = false;
+        b.posed = true;
+        continue;
+      }
+      if (b.posed) relax(robot);
+      b.posed = false;
       const id = weaponOf(f);
       const look = lookOf(f.skins, id);
       if (b.weapon !== `${id}:${look}`) {
@@ -471,21 +510,21 @@ export class FpsView {
       );
       robot.hand.rotation.set(melee ? 0.7 - sw * 1.9 : b.recoil * 0.1 - dip, sw * 0.9, 0);
       const h = robot.hand.position;
-      this.aimArm(robot.arms[0]!, h.x, h.y - 0.03, h.z + 0.02);
+      aimArm(robot.arms[0]!, h.x, h.y - 0.03, h.z + 0.02);
       const l = b.model?.left;
       if (id === "fists") {
         const jab = f.swingId % 2 ? sw : 0;
-        this.aimArm(robot.arms[0]!, 0.14, 0.3 + jab * 0.08, -0.3 - (sw - jab) * 0.32);
-        this.aimArm(robot.arms[1]!, -0.14, 0.32, -0.34 - jab * 0.3);
+        aimArm(robot.arms[0]!, 0.14, 0.3 + jab * 0.08, -0.3 - (sw - jab) * 0.32);
+        aimArm(robot.arms[1]!, -0.14, 0.32, -0.34 - jab * 0.3);
       } else if (id === "bow") {
         const pull = smooth(f.charge);
         b.model?.draw?.(pull, f.reloading <= 0);
         robot.hand.position.set(-0.04, 0.3, -0.46);
-        this.aimArm(robot.arms[1]!, -0.04, 0.3, -0.44);
-        this.aimArm(robot.arms[0]!, 0, 0.38, -0.3 + pull * 0.3);
-      } else if (id === "energy") this.aimArm(robot.arms[1]!, h.x - 0.32, h.y - 0.03, h.z);
-      else if (l) this.aimArm(robot.arms[1]!, h.x + l.x, h.y + l.y, h.z + clamp(l.z, -0.27, 0.1));
-      else this.aimArm(robot.arms[1]!, -0.3, 0.05, -0.12);
+        aimArm(robot.arms[1]!, -0.04, 0.3, -0.44);
+        aimArm(robot.arms[0]!, 0, 0.38, -0.3 + pull * 0.3);
+      } else if (id === "energy") aimArm(robot.arms[1]!, h.x - 0.32, h.y - 0.03, h.z);
+      else if (l) aimArm(robot.arms[1]!, h.x + l.x, h.y + l.y, h.z + clamp(l.z, -0.27, 0.1));
+      else aimArm(robot.arms[1]!, -0.3, 0.05, -0.12);
       const seen = f.team !== this.me.team && f.spotted.has(this.me.team);
       for (const g of robot.ghosts) g.visible = seen;
       if (b.marker) b.marker.rotation.y = this.clock * 2;
@@ -510,7 +549,7 @@ export class FpsView {
     this.hands.rig.quaternion.copy(this.camera.quaternion);
     this.gunCamera.position.set(0, 0, 0);
     const scoped = weaponOf(me) === "sniper" && me.ads > 0.86;
-    this.hands.update(dt, me, this.sprint, scoped || this.match.countdown > 2.9);
+    this.hands.update(dt, me, this.sprint, scoped || !!me.emote || this.match.countdown > 2.9);
   }
 
   private moveThings(dt: number) {
@@ -815,6 +854,152 @@ export class FpsView {
     }
   }
 
+  /** The special endings from the shop. */
+  private finisher(id: EffectId, at: V3) {
+    const out = (speed: number, up = 0) => {
+      const d = new THREE.Vector3().randomDirection().multiplyScalar(speed);
+      return v(d.x, d.y + up, d.z);
+    };
+    const near = (r: number) => v(at.x + jitter(r), at.y + jitter(r * 1.6), at.z + jitter(r));
+    if (id === "confetti")
+      for (let i = 0; i < 90; i++)
+        this.debris.add(
+          near(0.3),
+          out(3 + Math.random() * 6, 5),
+          [0.07, 0.008, 0.045],
+          [0xff4d6d, 0xffc531, 0x3fdc7a, 0x4aa8ff, 0xc06bff, 0xffffff][i % 6]!,
+          3.4,
+          3.2,
+        );
+    else if (id === "petals")
+      for (let i = 0; i < 80; i++)
+        this.debris.add(
+          v(at.x + jitter(1.6), at.y + jitter(1.4) + 0.5, at.z + jitter(1.6)),
+          out(1.6, 2),
+          [0.075, 0.006, 0.055],
+          [0xff9db6, 0xffc4d2, 0xf56e92][i % 3]!,
+          4,
+          1.7,
+        );
+    else if (id === "bubbles")
+      for (let i = 0; i < 34; i++) {
+        const size = 0.12 + Math.random() * 0.34;
+        this.bubbles.add({
+          at: near(0.7),
+          vel: v(jitter(1.3), 0.7 + Math.random() * 1.3, jitter(1.3)),
+          life: 1.3 + Math.random() * 1.7,
+          from: size * 0.5,
+          to: size,
+          color: [0xc8f2ff, 0xffd6f4, 0xe0dcff][i % 3]!,
+          bright: 1.25,
+          alpha: 0.9,
+          drag: 0.7,
+        });
+      }
+    else if (id === "frost") {
+      for (let i = 0; i < 46; i++)
+        this.debris.add(
+          near(0.5),
+          out(3.6, 2),
+          [0.04, 0.04, 0.12 + Math.random() * 0.24],
+          [0xc9f1ff, 0x7fd0f7, 0xffffff][i % 3]!,
+          2.8,
+        );
+      for (let i = 0; i < 12; i++)
+        this.smoke.add({
+          at: near(0.7),
+          vel: out(1.1),
+          life: 1.7,
+          from: 0.5,
+          to: 2,
+          color: 0xcdeeff,
+          alpha: 0.4,
+          drag: 2,
+        });
+      this.glow.add({ at, life: 0.35, from: 1, to: 4, color: 0x8fdcff, bright: 1.8 });
+    } else if (id === "voltage") {
+      for (let k = 0; k < 9; k++) {
+        // each bolt is a crooked line of little lights
+        const dir = new THREE.Vector3().randomDirection();
+        const p = new THREE.Vector3(at.x, at.y, at.z);
+        for (let i = 0; i < 16; i++) {
+          p.addScaledVector(dir, 0.13);
+          if (i % 3 === 2) dir.add(new THREE.Vector3(jitter(0.9), jitter(0.9), jitter(0.9)));
+          dir.normalize();
+          this.glow.add({
+            at: p,
+            life: 0.22 + i * 0.016 + (k % 3) * 0.12,
+            from: 0.22,
+            to: 0.05,
+            color: i % 4 ? 0x58c8ff : 0xffffff,
+            bright: 3,
+          });
+        }
+      }
+      this.sparks(at, v(0, 1, 0), 40, 0x7fe0ff, 2.4);
+      this.flashLight.position.set(at.x, at.y, at.z);
+      this.flashLight.color.set(0x60c8ff);
+      this.flashLight.intensity = 60;
+    } else this.wells.push({ at, t: 0 });
+  }
+
+  /** Collapse: everything spirals into a dark star, which then blows out. */
+  private implode(dt: number) {
+    for (const w of this.wells) {
+      const before = w.t;
+      w.t += dt;
+      const { at } = w;
+      if (w.t < 0.8)
+        for (let i = 0; i < 7; i++) {
+          const a = Math.random() * 6.283;
+          const r = 1.9 * (1 - w.t * 0.6);
+          const y = jitter(0.7);
+          const p = v(at.x + Math.cos(a) * r, at.y + y, at.z + Math.sin(a) * r);
+          const k = 3.4;
+          this.glow.add({
+            at: p,
+            vel: v(
+              (at.x - p.x) * k - Math.sin(a) * 2.4,
+              (at.y - p.y) * k,
+              (at.z - p.z) * k + Math.cos(a) * 2.4,
+            ),
+            life: 0.3,
+            from: 0.22,
+            to: 0.05,
+            color: i % 2 ? 0xb04dff : 0xff7ad9,
+            bright: 2.6,
+          });
+        }
+      if (before === 0)
+        for (let i = 0; i < 5; i++)
+          this.smoke.add({
+            at,
+            life: 0.95,
+            from: 1.1,
+            to: 0.35,
+            color: 0x05010a,
+            alpha: 0.95,
+          });
+      if (before < 0.8 && w.t >= 0.8) {
+        this.glow.add({ at, life: 0.4, from: 0.6, to: 6, color: 0xc070ff, bright: 2.8 });
+        for (let i = 0; i < 48; i++) {
+          const a = (i / 48) * 6.283;
+          this.glow.add({
+            at,
+            vel: v(Math.cos(a) * 8, jitter(0.4), Math.sin(a) * 8),
+            life: 0.55,
+            from: 0.34,
+            to: 0.04,
+            color: i % 2 ? 0xb04dff : 0xffffff,
+            bright: 2.6,
+            drag: 2,
+          });
+        }
+      }
+    }
+    this.wells = this.wells.filter((w) => w.t < 1);
+  }
+
   private fillSmoke(at: V3, radius: number, life: number) {
     for (let i = 0; i < 84; i++) {
       const a = Math.random() * 6.3;
@@ -1089,6 +1274,12 @@ export class FpsView {
         if (e.who === this.meId) break;
         const ally = this.match.fighters[e.who]!.team === this.me.team;
         const c = v(e.at.x, e.at.y + 1, e.at.z);
+        const { effect } = this.match.fighters[e.by]!;
+        if (effect) {
+          a.effect(effect, c);
+          this.finisher(effect, c);
+          if (effect === "collapse") break;
+        }
         this.glow.add({
           at: c,
           life: 0.2,
