@@ -1,0 +1,1192 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ChevronsDown,
+  ChevronsUp,
+  Crosshair,
+  Flame,
+  Pause,
+  Play,
+  RefreshCw,
+  Repeat2,
+  Skull,
+  Swords,
+  Target,
+  Trophy,
+  Volume2,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useHorizon } from "@/components/horizon/app-context";
+import { duskfireLeft, duskfirePhase } from "@/lib/horizon/fps/event";
+import { FpsGame, nameOf, type BoardRow, type Hud, type Result } from "@/lib/horizon/fps/game";
+import { MODES, type ModeId } from "@/lib/horizon/fps/sim";
+import type { Difficulty } from "@/lib/horizon/fps/bots";
+import type { Quality } from "@/lib/horizon/fps/view";
+import { weaponThumbs, type Thumbs } from "@/lib/horizon/fps/thumbs";
+import {
+  DEFAULT_LOADOUT,
+  EQUIPS,
+  EQUIP_IDS,
+  GUNS,
+  MELEES,
+  MELEE_IDS,
+  PRIMARIES,
+  SECONDARIES,
+  cleanLoadout,
+  gunBars,
+  type EquipId,
+  type Loadout,
+  type WeaponId,
+} from "@/lib/horizon/fps/weapons";
+
+interface Save {
+  loadout: Loadout;
+  mode: ModeId;
+  difficulty: Difficulty;
+  sensitivity: number;
+  volume: number;
+  quality: Quality | "auto";
+  matches: number;
+  wins: number;
+  bestKills: number;
+  bestScore: number;
+}
+const FRESH: Save = {
+  loadout: DEFAULT_LOADOUT,
+  mode: "teams",
+  difficulty: "normal",
+  sensitivity: 1,
+  volume: 0.6,
+  quality: "auto",
+  matches: 0,
+  wins: 0,
+  bestKills: 0,
+  bestScore: 0,
+};
+const saveKey = (uid: string | null | undefined) => `duskfire:v1:${uid ?? "guest"}`;
+
+function loadSave(uid: string | null | undefined): Save {
+  try {
+    const raw = JSON.parse(localStorage.getItem(saveKey(uid)) ?? "{}") as Partial<Save>;
+    const num = (x: unknown, or: number, lo: number, hi: number) =>
+      typeof x === "number" && Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : or;
+    return {
+      loadout: cleanLoadout(raw.loadout),
+      mode: raw.mode === "solo" ? "solo" : "teams",
+      difficulty:
+        raw.difficulty === "easy" || raw.difficulty === "hard" ? raw.difficulty : "normal",
+      sensitivity: num(raw.sensitivity, 1, 0.2, 3),
+      volume: num(raw.volume, 0.6, 0, 1),
+      quality: raw.quality === 0 || raw.quality === 1 || raw.quality === 2 ? raw.quality : "auto",
+      matches: num(raw.matches, 0, 0, 1e6),
+      wins: num(raw.wins, 0, 0, 1e6),
+      bestKills: num(raw.bestKills, 0, 0, 1e6),
+      bestScore: num(raw.bestScore, 0, 0, 1e9),
+    };
+  } catch {
+    return FRESH;
+  }
+}
+
+const DIFFS: { id: Difficulty; name: string }[] = [
+  { id: "easy", name: "Easy" },
+  { id: "normal", name: "Normal" },
+  { id: "hard", name: "Hard" },
+];
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** Duskfire: Horizon's limited-time first-person game. Matches are against bots. */
+export default function DuskfireGame({ onBack }: { onBack: () => void }) {
+  const { uid, me } = useHorizon();
+  const name = me?.display_name || me?.username || "You";
+  const [save, setSave] = useState<Save>(() => loadSave(uid));
+  const [playing, setPlaying] = useState(false);
+  const [round, setRound] = useState(0);
+  const [thumbs, setThumbs] = useState<Thumbs | null>(null);
+  const update = useCallback(
+    (patch: Partial<Save> | ((s: Save) => Partial<Save>)) =>
+      setSave((s) => {
+        const next = { ...s, ...(typeof patch === "function" ? patch(s) : patch) };
+        try {
+          localStorage.setItem(saveKey(uid), JSON.stringify(next));
+        } catch {
+          // private browsing: it still works for this visit
+        }
+        return next;
+      }),
+    [uid],
+  );
+  useEffect(() => {
+    // let the screen appear first, then take the weapon pictures
+    const t = setTimeout(() => setThumbs(weaponThumbs()), 30);
+    return () => clearTimeout(t);
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-50 select-none overflow-hidden bg-[#120b1c] text-white">
+      {playing ? (
+        <Arena
+          key={round}
+          name={name}
+          save={save}
+          update={update}
+          thumbs={thumbs}
+          onAgain={() => setRound((n) => n + 1)}
+          onLeave={() => setPlaying(false)}
+        />
+      ) : (
+        <Lobby
+          save={save}
+          update={update}
+          thumbs={thumbs}
+          onBack={onBack}
+          onPlay={() => {
+            setRound((n) => n + 1);
+            setPlaying(true);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+type Update = (patch: Partial<Save> | ((s: Save) => Partial<Save>)) => void;
+
+function Lobby({
+  save,
+  update,
+  thumbs,
+  onBack,
+  onPlay,
+}: {
+  save: Save;
+  update: Update;
+  thumbs: Thumbs | null;
+  onBack: () => void;
+  onPlay: () => void;
+}) {
+  const open = duskfirePhase() === "open";
+  return (
+    <div className="h-full overflow-y-auto bg-[radial-gradient(120%_70%_at_50%_0%,#ff8a3c55,#7a2f6a55_45%,transparent_75%)]">
+      <div className="mx-auto max-w-6xl space-y-5 p-4 pb-28 md:p-8 md:pb-28">
+        <button
+          onClick={onBack}
+          className="inline-flex items-center gap-1 rounded-full bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/20"
+        >
+          <ArrowLeft className="h-4 w-4" /> Community
+        </button>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="inline-flex items-center gap-1 rounded-full bg-orange-500/25 px-3 py-1 text-xs font-bold text-orange-200">
+              <Flame className="h-3.5 w-3.5" /> Limited time · {duskfireLeft()}
+            </p>
+            <h1 className="mt-2 font-display text-5xl font-black tracking-tight md:text-7xl">
+              DUSKFIRE
+            </h1>
+            <p className="mt-1 text-white/70">
+              First-person matches against training robots at the Horizon Depot.
+            </p>
+          </div>
+          <dl className="flex gap-6 text-sm">
+            {(
+              [
+                ["Matches", save.matches],
+                ["Wins", save.wins],
+                ["Most takedowns", save.bestKills],
+                ["Best score", save.bestScore],
+              ] as const
+            ).map(([k, v]) => (
+              <div key={k}>
+                <dt className="text-white/60">{k}</dt>
+                <dd className="font-display text-2xl font-extrabold tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2">
+          {(Object.keys(MODES) as ModeId[]).map((id) => (
+            <button
+              key={id}
+              onClick={() => update({ mode: id })}
+              aria-pressed={save.mode === id}
+              className={cn(
+                "rounded-2xl border-2 p-4 text-left transition",
+                save.mode === id
+                  ? "border-orange-400 bg-orange-500/20"
+                  : "border-white/10 bg-white/5 hover:border-white/30",
+              )}
+            >
+              <span className="font-display text-lg font-extrabold">{MODES[id].name}</span>
+              <span className="mt-0.5 block text-sm text-white/70">{MODES[id].blurb}</span>
+            </button>
+          ))}
+        </div>
+
+        <LoadoutPicker
+          value={save.loadout}
+          onChange={(loadout) => update({ loadout })}
+          thumbs={thumbs}
+        />
+        <Settings save={save} update={update} />
+        <Controls />
+      </div>
+      <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 border-t border-white/10 bg-[#120b1c]/90 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+        <Choice
+          label="Bots"
+          options={DIFFS.map((d) => [d.id, d.name] as const)}
+          value={save.difficulty}
+          onChange={(difficulty) => update({ difficulty })}
+        />
+        <button
+          onClick={onPlay}
+          disabled={!open}
+          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-10 py-3 font-display text-lg font-extrabold shadow-lg shadow-orange-600/30 transition hover:brightness-110 disabled:opacity-50"
+        >
+          <Play className="h-5 w-5" /> {open ? "Play" : "Event over"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Choice<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2 text-sm" role="group" aria-label={label}>
+      <span className="text-white/60">{label}</span>
+      <div className="flex rounded-full bg-white/10 p-1">
+        {options.map(([id, text]) => (
+          <button
+            key={String(id)}
+            onClick={() => onChange(id)}
+            aria-pressed={value === id}
+            className={cn(
+              "rounded-full px-3 py-1.5 font-bold transition",
+              value === id ? "bg-white text-[#1a1026]" : "text-white/80 hover:text-white",
+            )}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LoadoutPicker({
+  value,
+  onChange,
+  thumbs,
+}: {
+  value: Loadout;
+  onChange: (l: Loadout) => void;
+  thumbs: Thumbs | null;
+}) {
+  const info = (id: WeaponId): { name: string; kind: string; blurb: string } =>
+    id in GUNS ? GUNS[id as keyof typeof GUNS] : MELEES[id as keyof typeof MELEES];
+  const card = (id: WeaponId | EquipId, on: boolean, pick: () => void) => {
+    const e = id in EQUIPS ? EQUIPS[id as EquipId] : null;
+    const w = e ? null : info(id as WeaponId);
+    return (
+      <button
+        key={id}
+        onClick={pick}
+        aria-pressed={on}
+        className={cn(
+          "flex flex-col rounded-2xl border-2 p-3 text-left transition",
+          on
+            ? "border-orange-400 bg-orange-500/15"
+            : "border-white/10 bg-white/5 hover:border-white/30",
+        )}
+      >
+        <span className="flex h-16 items-center justify-center md:h-20">
+          {thumbs ? (
+            <img src={thumbs[id]} alt="" draggable={false} className="max-h-full max-w-full" />
+          ) : (
+            <Crosshair className="h-6 w-6 text-white/20" />
+          )}
+        </span>
+        <span className="mt-2 font-display font-extrabold leading-tight">
+          {e ? e.name : w!.name}
+        </span>
+        <span className="text-xs font-bold text-orange-200/90">
+          {e ? `Carry ${e.count}` : w!.kind}
+        </span>
+        <span className="mt-1 text-xs leading-snug text-white/65">{e ? e.blurb : w!.blurb}</span>
+      </button>
+    );
+  };
+  const pickEquip = (id: EquipId) => {
+    if (value.equips.includes(id)) return;
+    onChange({ ...value, equips: [value.equips[1], id] });
+  };
+  const bars = gunBars(GUNS[value.primary]);
+  return (
+    <div className="space-y-5">
+      <Group title="Primary weapon">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+          {PRIMARIES.map((id) =>
+            card(id, value.primary === id, () => onChange({ ...value, primary: id })),
+          )}
+        </div>
+        <div className="mt-3 grid gap-x-6 gap-y-2 rounded-2xl bg-white/5 p-4 sm:grid-cols-5">
+          {Object.entries(bars).map(([k, v]) => (
+            <div key={k} className="text-xs">
+              <span className="text-white/70">{k}</span>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-orange-400 transition-all"
+                  style={{ width: `${v * 100}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </Group>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Group title="Secondary weapon">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+            {SECONDARIES.map((id) =>
+              card(id, value.secondary === id, () => onChange({ ...value, secondary: id })),
+            )}
+          </div>
+        </Group>
+        <Group title="Melee weapon">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+            {MELEE_IDS.map((id) =>
+              card(id, value.melee === id, () => onChange({ ...value, melee: id })),
+            )}
+          </div>
+        </Group>
+      </div>
+      <Group title="Equipment" note="Pick two. Choosing a third swaps out the older one.">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+          {EQUIP_IDS.map((id) => card(id, value.equips.includes(id), () => pickEquip(id)))}
+        </div>
+      </Group>
+    </div>
+  );
+}
+
+function Group({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section>
+      <h2 className="mb-2 font-display text-lg font-extrabold">
+        {title}
+        {note && <span className="ml-2 text-xs font-normal text-white/60">{note}</span>}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Settings({ save, update }: { save: Save; update: Update }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-2xl bg-white/5 p-4 text-sm">
+      <label className="flex items-center gap-2">
+        <Crosshair className="h-4 w-4 text-white/60" /> Aim speed
+        <input
+          type="range"
+          min={0.2}
+          max={3}
+          step={0.05}
+          value={save.sensitivity}
+          onChange={(e) => update({ sensitivity: Number(e.target.value) })}
+          className="w-32 accent-orange-400"
+        />
+        <span className="w-8 tabular-nums">{save.sensitivity.toFixed(1)}</span>
+      </label>
+      <label className="flex items-center gap-2">
+        <Volume2 className="h-4 w-4 text-white/60" /> Sound
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={save.volume}
+          onChange={(e) => update({ volume: Number(e.target.value) })}
+          className="w-32 accent-orange-400"
+        />
+      </label>
+      <Choice
+        label="Graphics"
+        options={
+          [
+            ["auto", "Auto"],
+            [0, "Low"],
+            [1, "Medium"],
+            [2, "High"],
+          ] as const
+        }
+        value={save.quality}
+        onChange={(quality) => update({ quality })}
+      />
+    </div>
+  );
+}
+
+function Controls() {
+  const keys = [
+    ["WASD", "Move"],
+    ["Shift", "Sprint, or steady the scope"],
+    ["Space", "Jump"],
+    ["C", "Crouch"],
+    ["Left click", "Shoot or swing"],
+    ["Right click", "Aim"],
+    ["R", "Reload"],
+    ["1 2 3", "Switch weapon"],
+    ["V", "Quick melee"],
+    ["Q / G", "Throw equipment"],
+    ["Esc", "Pause"],
+  ];
+  return (
+    <>
+      <ul className="hidden flex-wrap gap-x-5 gap-y-2 text-xs text-white/70 md:flex">
+        {keys.map(([k, v]) => (
+          <li key={k}>
+            <kbd className="mr-1.5 rounded bg-white/15 px-1.5 py-0.5 font-sans font-bold text-white">
+              {k}
+            </kbd>
+            {v}
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-white/70 md:hidden">
+        Left thumb moves (push all the way up to run). Drag the right side to look. Turn your phone
+        sideways for the best view.
+      </p>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ in a match
+
+function Arena({
+  name,
+  save,
+  update,
+  thumbs,
+  onAgain,
+  onLeave,
+}: {
+  name: string;
+  save: Save;
+  update: Update;
+  thumbs: Thumbs | null;
+  onAgain: () => void;
+  onLeave: () => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const map = useRef<HTMLCanvasElement>(null);
+  const game = useRef<FpsGame | null>(null);
+  const [touch] = useState(
+    () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
+  );
+  const [hud, setHud] = useState<Hud | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [board, setBoard] = useState<BoardRow[] | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [failed, setFailed] = useState(false);
+  const first = useRef(save);
+
+  useEffect(() => {
+    const s = first.current;
+    try {
+      const g = new FpsGame(
+        canvas.current!,
+        root.current!,
+        map.current,
+        {
+          mode: s.mode,
+          difficulty: s.difficulty,
+          name,
+          loadout: s.loadout,
+          sensitivity: s.sensitivity,
+          volume: s.volume,
+          quality: s.quality,
+          touch,
+        },
+        {
+          hud: setHud,
+          paused: setPaused,
+          over: (r) => {
+            setResult(r);
+            const mine = r.rows.find((x) => x.me);
+            update((old) => ({
+              matches: old.matches + 1,
+              wins: old.wins + (r.outcome === "win" ? 1 : 0),
+              bestKills: Math.max(old.bestKills, mine?.kills ?? 0),
+              bestScore: Math.max(old.bestScore, mine?.score ?? 0),
+            }));
+          },
+        },
+      );
+      game.current = g;
+      return () => {
+        game.current = null;
+        g.dispose();
+      };
+    } catch (e) {
+      console.error(e);
+      setFailed(true);
+      return undefined;
+    }
+  }, [name, touch, update]);
+
+  useEffect(() => {
+    game.current?.tune(save);
+  }, [save]);
+
+  // hold Tab for the scores
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== "Tab") return;
+      e.preventDefault();
+      setBoard(game.current?.board() ?? null);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "Tab") setBoard(null);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []);
+
+  if (failed)
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="max-w-sm">
+          This device couldn't start 3D graphics. Close other tabs and try again, or try another
+          browser.
+        </p>
+        <button onClick={onLeave} className="rounded-full bg-white/15 px-6 py-2 font-bold">
+          Back
+        </button>
+      </div>
+    );
+
+  return (
+    <div ref={root} className="relative h-full w-full touch-none overflow-hidden">
+      <canvas ref={canvas} className="block h-full w-full" aria-label="Duskfire match" />
+      <Overlays />
+      {touch && !paused && !result && <TouchPad game={game} hud={hud} />}
+      <canvas
+        ref={map}
+        width={280}
+        height={280}
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute left-3 top-3 rounded-full border-2 border-white/25 bg-[#1a1026]/55",
+          touch ? "h-20 w-20" : "h-36 w-36",
+          result && "hidden",
+        )}
+      />
+      {hud && !result && <HudLayer hud={hud} touch={touch} mode={save.mode} />}
+      {touch && !paused && !result && (
+        <button
+          aria-label="Pause"
+          onClick={() => game.current?.pause(true)}
+          className="absolute right-3 top-3 rounded-full bg-black/45 p-3"
+        >
+          <Pause className="h-5 w-5" />
+        </button>
+      )}
+      {board && !result && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 p-4">
+          <Board rows={board} mode={save.mode} />
+        </div>
+      )}
+      {paused && !result && (
+        <PauseMenu
+          save={save}
+          update={update}
+          thumbs={thumbs}
+          onLoadout={(l) => {
+            update({ loadout: l });
+            game.current?.nextLoadout(l);
+          }}
+          onResume={() => game.current?.pause(false)}
+          onLeave={onLeave}
+        />
+      )}
+      {result && <EndScreen result={result} mode={save.mode} onAgain={onAgain} onLeave={onLeave} />}
+    </div>
+  );
+}
+
+/** Crosshair, scope, flash and smoke. The game moves these with CSS variables. */
+function Overlays() {
+  const line = "absolute bg-white shadow-[0_0_2px_#000]";
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden>
+      <div
+        className="absolute inset-0"
+        style={{
+          opacity: "var(--pain, 0)",
+          background: "radial-gradient(ellipse at center, transparent 45%, #a80f2acc 115%)",
+        }}
+      />
+      <div
+        className="absolute inset-0"
+        style={{ opacity: "var(--rattle, 0)", boxShadow: "inset 0 0 140px 30px #000000b0" }}
+      />
+      <div className="absolute inset-0 bg-[#a79fa8]" style={{ opacity: "var(--smoke, 0)" }} />
+      <div
+        className="absolute inset-0"
+        style={{
+          opacity: "var(--scope, 0)",
+          background:
+            "radial-gradient(circle at center, transparent 0 41vmin, #05030a 41.6vmin 100%)",
+        }}
+      >
+        <div className="absolute left-1/2 top-1/2 h-[82vmin] w-[82vmin] -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[inset_0_0_9vmin_#000]">
+          <div className="absolute inset-y-0 left-1/2 w-px bg-black" />
+          <div className="absolute inset-x-0 top-1/2 h-px bg-black" />
+          {[12, 24, 36].map((n) => (
+            <div
+              key={n}
+              className="absolute left-1/2 h-px w-[3vmin] -translate-x-1/2 bg-black"
+              style={{ top: `${50 + n}%` }}
+            />
+          ))}
+          <div className="absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500" />
+        </div>
+      </div>
+      <div className="absolute left-1/2 top-1/2" style={{ opacity: "var(--cross, 1)" }}>
+        <div className={cn(line, "-left-px -top-px h-0.5 w-0.5")} />
+        <div className={cn(line, "-left-px h-2 w-0.5")} style={{ bottom: "var(--gap, 8px)" }} />
+        <div className={cn(line, "-left-px h-2 w-0.5")} style={{ top: "var(--gap, 8px)" }} />
+        <div className={cn(line, "-top-px h-0.5 w-2")} style={{ right: "var(--gap, 8px)" }} />
+        <div className={cn(line, "-top-px h-0.5 w-2")} style={{ left: "var(--gap, 8px)" }} />
+      </div>
+      <div
+        className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-500 shadow-[0_0_8px_2px_#ff3030]"
+        style={{ opacity: "var(--dot, 0)" }}
+      />
+      <svg
+        data-hitmarker
+        viewBox="0 0 40 40"
+        className="absolute left-1/2 top-1/2 h-9 w-9 -translate-x-1/2 -translate-y-1/2 opacity-0"
+        style={{ stroke: "var(--hit, #fff)", strokeWidth: 3, strokeLinecap: "round" }}
+      >
+        <path d="M6 6l8 8M34 6l-8 8M6 34l8-8M34 34l-8-8" />
+      </svg>
+      <div className="absolute inset-0 bg-white" style={{ opacity: "var(--flash, 0)" }} />
+    </div>
+  );
+}
+
+function HudLayer({ hud, touch, mode }: { hud: Hud; touch: boolean; mode: ModeId }) {
+  const gun = hud.slot !== 2;
+  const panel = "rounded-xl bg-[#1a1026]/60 backdrop-blur-sm";
+  return (
+    <div className="pointer-events-none absolute inset-0 font-bold">
+      {/* score and time */}
+      <div className="absolute left-1/2 top-3 -translate-x-1/2 text-center">
+        <div className={cn(panel, "flex items-center gap-4 px-4 py-1.5")}>
+          <span className="w-8 text-right font-display text-2xl font-black tabular-nums text-sky-300">
+            {hud.mine}
+          </span>
+          <span className="w-12 text-center text-sm tabular-nums">{clock(hud.left)}</span>
+          <span className="w-8 font-display text-2xl font-black tabular-nums text-rose-400">
+            {hud.theirs}
+          </span>
+        </div>
+        <p className="mt-1 text-[11px] text-white/80 [text-shadow:0_1px_3px_#000]">
+          {mode === "teams" ? "Your team" : "You"} vs {mode === "teams" ? "them" : "the leader"} ·
+          first to {hud.goal}
+        </p>
+      </div>
+
+      {/* who got who */}
+      <ul
+        className={cn(
+          "absolute right-3 flex flex-col items-end gap-1 text-xs",
+          touch ? "top-16" : "top-3",
+        )}
+      >
+        {hud.feed.map((f) => (
+          <li
+            key={f.key}
+            className={cn(
+              "flex items-center gap-1.5 rounded-lg px-2.5 py-1",
+              f.mine ? "bg-orange-500/45" : "bg-[#1a1026]/60",
+            )}
+          >
+            {!f.self && <span className={f.byAlly ? "text-sky-300" : "text-rose-300"}>{f.by}</span>}
+            <span className="font-normal text-white/85">{nameOf(f.how)}</span>
+            {f.head && <Target className="h-3.5 w-3.5 text-amber-300" aria-label="Headshot" />}
+            <span className={f.whoAlly ? "text-sky-300" : "text-rose-300"}>{f.who}</span>
+          </li>
+        ))}
+      </ul>
+
+      {/* health */}
+      <div
+        className={cn(
+          "absolute",
+          touch ? "left-1/2 top-[4.6rem] w-40 -translate-x-1/2" : "bottom-5 left-5 w-64",
+        )}
+      >
+        <div className={cn(panel, "flex items-center gap-3 px-3 py-2")}>
+          <span className="w-9 font-display text-xl font-black tabular-nums">{hud.hp}</span>
+          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/15">
+            <div
+              className={cn(
+                "h-full rounded-full transition-[width]",
+                hud.hp > 35 ? "bg-emerald-400" : "bg-rose-500",
+              )}
+              style={{ width: `${hud.hp}%` }}
+            />
+          </div>
+        </div>
+        {hud.spotted && (
+          <p className="mt-1 text-center text-xs text-amber-300 [text-shadow:0_1px_3px_#000]">
+            A recon dart can see you
+          </p>
+        )}
+      </div>
+
+      {/* weapon */}
+      <div
+        className={cn(
+          "absolute text-right",
+          touch ? "left-1/2 top-[7.2rem] -translate-x-1/2" : "bottom-5 right-5",
+        )}
+      >
+        <div className={cn("[text-shadow:0_1px_4px_#000]", touch ? "px-3 py-1" : "px-1 py-2")}>
+          {!touch && <p className="text-xs text-white/75">{nameOf(hud.weapon)}</p>}
+          {gun ? (
+            <p className="font-display font-black tabular-nums leading-none">
+              <span className={cn("text-3xl", hud.ammo <= hud.mag * 0.25 && "text-rose-400")}>
+                {hud.ammo}
+              </span>
+              <span className="ml-1 text-base text-white/60">/ {hud.mag}</span>
+            </p>
+          ) : (
+            <Swords className="ml-auto h-7 w-7" />
+          )}
+          {hud.reloading > 0 && (
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/20">
+              <div className="h-full bg-orange-400" style={{ width: `${hud.reloading * 100}%` }} />
+            </div>
+          )}
+        </div>
+        {!touch && (
+          <div className="mt-2 flex justify-end gap-2">
+            {hud.equips.map(([id, n], i) => (
+              <span
+                key={id}
+                className={cn(panel, "px-2.5 py-1 text-xs", n === 0 && "text-white/40")}
+              >
+                <kbd className="mr-1 rounded bg-white/20 px-1 font-sans">{i ? "G" : "Q"}</kbd>
+                {EQUIPS[id].name} ×{n}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* where the damage came from */}
+      {hud.alive &&
+        hud.hurts.map((h) => (
+          <div
+            key={h.key}
+            className="absolute left-1/2 top-1/2 h-0 w-0"
+            style={{ transform: `rotate(${h.angle}deg)` }}
+          >
+            <div className="absolute -left-10 -top-36 h-3 w-20 rounded-[50%] border-t-4 border-rose-500 opacity-80" />
+          </div>
+        ))}
+      {hud.frag && (
+        <div
+          className="absolute left-1/2 top-1/2 h-0 w-0"
+          style={{ transform: `rotate(${hud.frag.angle}deg)` }}
+        >
+          <div className="absolute -left-4 -top-28 flex h-8 w-8 animate-pulse items-center justify-center rounded-full bg-rose-600 text-lg font-black">
+            !
+          </div>
+        </div>
+      )}
+
+      {hud.breath !== null && !touch && (
+        <div className="absolute left-1/2 top-[72%] w-40 -translate-x-1/2 text-center text-xs">
+          <p className="[text-shadow:0_1px_3px_#000]">Hold Shift to steady</p>
+          <div className="mt-1 h-1 rounded-full bg-black/50">
+            <div
+              className="h-full rounded-full bg-white"
+              style={{ width: `${hud.breath * 100}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {hud.medal && hud.alive && (
+        <div
+          key={hud.medal.key}
+          className="absolute left-1/2 top-[63%] -translate-x-1/2 text-center animate-in fade-in zoom-in-75"
+        >
+          <p className="whitespace-nowrap font-display text-xl font-black text-amber-300 [text-shadow:0_2px_6px_#000]">
+            {hud.medal.text}
+          </p>
+        </div>
+      )}
+
+      {!hud.alive && (
+        <div className="absolute inset-x-0 top-1/3 text-center">
+          <Skull className="mx-auto h-10 w-10 text-rose-300" />
+          <p className="mt-2 font-display text-2xl font-black">
+            {hud.killedBy ? `${hud.killedBy} got you` : "That one's on you"}
+          </p>
+          <p className="text-white/80">Back in {Math.ceil(hud.respawn)}</p>
+        </div>
+      )}
+      {hud.countdown > 0 && (
+        <div className="absolute inset-x-0 top-1/4 text-center [text-shadow:0_3px_12px_#000]">
+          <p className="text-lg">{MODES[mode].name}</p>
+          <p className="font-display text-8xl font-black">{Math.ceil(hud.countdown)}</p>
+        </div>
+      )}
+      {!hud.locked && hud.alive && (
+        <p className="absolute inset-x-0 bottom-24 text-center text-sm [text-shadow:0_1px_4px_#000]">
+          Click the game to take control of the mouse
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TouchPad({ game, hud }: { game: React.RefObject<FpsGame | null>; hud: Hud | null }) {
+  const [knob, setKnob] = useState<{ x: number; y: number } | null>(null);
+  const base = useRef({ x: 0, y: 0 });
+  const looks = useRef(new Map<number, { x: number; y: number }>());
+  const [aim, setAim] = useState(false);
+  const [low, setLow] = useState(false);
+
+  const lookStart = (e: React.PointerEvent) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const lookMove = (e: React.PointerEvent) => {
+    const p = looks.current.get(e.pointerId);
+    if (!p) return;
+    game.current?.look(e.clientX - p.x, e.clientY - p.y, true);
+    looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const lookEnd = (e: React.PointerEvent) => looks.current.delete(e.pointerId);
+
+  const stick = (e: React.PointerEvent) => {
+    const dx = e.clientX - base.current.x;
+    const dy = e.clientY - base.current.y;
+    const l = Math.max(1, Math.hypot(dx, dy) / 52);
+    const k = { x: dx / 52 / l, y: dy / 52 / l };
+    setKnob(k);
+    if (game.current) game.current.stick = k;
+  };
+  const stickEnd = () => {
+    setKnob(null);
+    if (game.current) game.current.stick = { x: 0, y: 0 };
+  };
+  const fire = (on: boolean) => {
+    if (game.current) game.current.touchHeld.fire = on;
+  };
+  const tap = (what: Parameters<FpsGame["act"]>[0]) => (e: React.PointerEvent) => {
+    e.stopPropagation();
+    game.current?.act(what);
+  };
+  const btn =
+    "absolute flex touch-none items-center justify-center rounded-full border border-white/25 bg-black/40 active:bg-white/30";
+
+  return (
+    <div className="absolute inset-0 touch-none">
+      {/* right side: look around */}
+      <div
+        className="absolute inset-y-0 right-0 w-[58%] touch-none"
+        onPointerDown={lookStart}
+        onPointerMove={lookMove}
+        onPointerUp={lookEnd}
+        onPointerCancel={lookEnd}
+      />
+      {/* left side: walk */}
+      <div
+        className="absolute inset-y-0 left-0 w-[42%] touch-none"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          const r = e.currentTarget.getBoundingClientRect();
+          base.current = { x: e.clientX, y: e.clientY };
+          e.currentTarget.style.setProperty("--sx", `${e.clientX - r.left}px`);
+          e.currentTarget.style.setProperty("--sy", `${e.clientY - r.top}px`);
+          setKnob({ x: 0, y: 0 });
+        }}
+        onPointerMove={(e) => knob && stick(e)}
+        onPointerUp={stickEnd}
+        onPointerCancel={stickEnd}
+      >
+        <div
+          className="absolute h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/25 bg-black/25"
+          style={
+            knob
+              ? { left: "var(--sx)", top: "var(--sy)" }
+              : { left: "6.5rem", top: "calc(100% - 6.5rem)" }
+          }
+        >
+          <div
+            className="absolute left-1/2 top-1/2 h-12 w-12 rounded-full bg-white/50"
+            style={{
+              transform: `translate(calc(-50% + ${(knob?.x ?? 0) * 52}px), calc(-50% + ${(knob?.y ?? 0) * 52}px))`,
+            }}
+          />
+        </div>
+      </div>
+      {/* you can keep turning while you hold fire */}
+      <button
+        aria-label="Fire"
+        className={cn(btn, "bottom-16 right-5 h-20 w-20 bg-orange-500/60")}
+        onPointerDown={(e) => {
+          lookStart(e);
+          fire(true);
+        }}
+        onPointerMove={lookMove}
+        onPointerUp={(e) => {
+          lookEnd(e);
+          fire(false);
+        }}
+        onPointerCancel={(e) => {
+          lookEnd(e);
+          fire(false);
+        }}
+      >
+        <Crosshair className="h-9 w-9" />
+      </button>
+      <button
+        aria-label="Aim"
+        aria-pressed={aim}
+        className={cn(btn, "bottom-40 right-5 h-14 w-14", aim && "bg-white/40")}
+        onPointerDown={() => {
+          if (game.current) game.current.touchHeld.ads = !aim;
+          setAim(!aim);
+        }}
+      >
+        <Target className="h-6 w-6" />
+      </button>
+      <button
+        aria-label="Jump"
+        className={cn(btn, "bottom-6 right-28 h-14 w-14")}
+        onPointerDown={tap("jump")}
+      >
+        <ChevronsUp className="h-6 w-6" />
+      </button>
+      <button
+        aria-label="Crouch"
+        aria-pressed={low}
+        className={cn(btn, "bottom-2 right-5 h-11 w-11", low && "bg-white/40")}
+        onPointerDown={() => {
+          if (game.current) game.current.touchHeld.crouch = !low;
+          setLow(!low);
+        }}
+      >
+        <ChevronsDown className="h-5 w-5" />
+      </button>
+      <button
+        aria-label="Reload"
+        className={cn(btn, "bottom-[5.5rem] right-28 h-12 w-12")}
+        onPointerDown={tap("reload")}
+      >
+        <RefreshCw className="h-5 w-5" />
+      </button>
+      <button
+        aria-label="Swap weapon"
+        className={cn(btn, "bottom-40 right-[5.5rem] h-12 w-12")}
+        onPointerDown={tap("swap")}
+      >
+        <Repeat2 className="h-5 w-5" />
+      </button>
+      <button
+        aria-label="Melee"
+        className={cn(btn, "bottom-6 right-[11.5rem] h-12 w-12")}
+        onPointerDown={tap("melee")}
+      >
+        <Swords className="h-5 w-5" />
+      </button>
+      {hud?.equips.map(([id, n], i) => (
+        <button
+          key={id}
+          aria-label={`Throw ${EQUIPS[id].name}`}
+          className={cn(
+            btn,
+            "right-[11.5rem] h-12 w-12 flex-col text-[10px] font-bold leading-tight",
+            i ? "bottom-[8.75rem]" : "bottom-[5.5rem]",
+            n === 0 && "opacity-40",
+          )}
+          onPointerDown={tap(i ? "equip1" : "equip0")}
+        >
+          {SHORT[id]}
+          <span>×{n}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+const SHORT: Record<EquipId, string> = {
+  frag: "Frag",
+  smoke: "Smoke",
+  flash: "Flash",
+  molotov: "Fire",
+  recon: "Recon",
+};
+
+function PauseMenu({
+  save,
+  update,
+  thumbs,
+  onLoadout,
+  onResume,
+  onLeave,
+}: {
+  save: Save;
+  update: Update;
+  thumbs: Thumbs | null;
+  onLoadout: (l: Loadout) => void;
+  onResume: () => void;
+  onLeave: () => void;
+}) {
+  return (
+    <div className="absolute inset-0 touch-auto overflow-y-auto bg-[#120b1c]/90 p-4 backdrop-blur md:p-8">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="mr-auto font-display text-3xl font-black">Paused</h2>
+          <button
+            onClick={onLeave}
+            className="rounded-full bg-white/10 px-5 py-2.5 font-bold hover:bg-white/20"
+          >
+            Leave match
+          </button>
+          <button
+            onClick={onResume}
+            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-8 py-2.5 font-bold"
+          >
+            <Play className="h-4 w-4" /> Resume
+          </button>
+        </div>
+        <Settings save={save} update={update} />
+        <p className="text-sm text-white/70">New weapons are ready the next time you respawn.</p>
+        <LoadoutPicker value={save.loadout} onChange={onLoadout} thumbs={thumbs} />
+        <Controls />
+      </div>
+    </div>
+  );
+}
+
+function Board({ rows, mode }: { rows: BoardRow[]; mode: ModeId }) {
+  const mine = rows.find((r) => r.me)?.team;
+  const groups =
+    mode === "solo"
+      ? [{ title: "Everyone", rows }]
+      : [
+          { title: "Your team", rows: rows.filter((r) => r.team === mine) },
+          { title: "Other team", rows: rows.filter((r) => r.team !== mine) },
+        ];
+  return (
+    <div className="w-full max-w-xl space-y-3 rounded-2xl bg-[#1a1026]/90 p-4 text-sm">
+      {groups.map((g) => (
+        <table key={g.title} className="w-full table-fixed text-left tabular-nums">
+          <thead className="text-xs text-white/60">
+            <tr>
+              <th className="w-[40%] py-1">{g.title}</th>
+              <th className="text-right">KOs</th>
+              <th className="text-right">Assists</th>
+              <th className="text-right">Out</th>
+              <th className="text-right">Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            {g.rows.map((r) => (
+              <tr key={r.id} className={cn("border-t border-white/10", r.me && "text-amber-300")}>
+                <td className="truncate py-1.5 font-bold">
+                  {r.name}
+                  {!r.me && <span className="ml-1.5 text-[10px] text-white/50">BOT</span>}
+                </td>
+                <td className="text-right">{r.kills}</td>
+                <td className="text-right">{r.assists}</td>
+                <td className="text-right">{r.deaths}</td>
+                <td className="text-right">{r.score}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+    </div>
+  );
+}
+
+function EndScreen({
+  result,
+  mode,
+  onAgain,
+  onLeave,
+}: {
+  result: Result;
+  mode: ModeId;
+  onAgain: () => void;
+  onLeave: () => void;
+}) {
+  const title = useMemo(
+    () => ({ win: "Victory", lose: "Defeat", draw: "Draw" })[result.outcome],
+    [result.outcome],
+  );
+  const open = duskfirePhase() === "open";
+  return (
+    <div className="absolute inset-0 flex touch-auto flex-col items-center gap-4 overflow-y-auto bg-[#120b1c]/85 p-4 py-8 backdrop-blur-sm">
+      <div className="my-auto flex w-full flex-col items-center gap-4">
+        {result.outcome === "win" && <Trophy className="h-12 w-12 text-amber-300" />}
+        <div className="text-center">
+          <h2 className="font-display text-6xl font-black">{title}</h2>
+          <p className="mt-1 text-white/75">
+            {mode === "teams"
+              ? `${result.mine} to ${result.theirs}`
+              : `You finished in place ${result.place} of ${result.rows.length}`}
+          </p>
+        </div>
+        <Board rows={result.rows} mode={mode} />
+        <div className="flex gap-3">
+          <button
+            onClick={onLeave}
+            className="rounded-full bg-white/10 px-6 py-3 font-bold hover:bg-white/20"
+          >
+            Change loadout
+          </button>
+          {open && (
+            <button
+              onClick={onAgain}
+              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-8 py-3 font-bold"
+            >
+              <Play className="h-4 w-4" /> Play again
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
