@@ -3,7 +3,7 @@
  * list and does all the paying and rolling; a test checks that the two agree.
  */
 import { EMOTES, EMOTE_IDS, type EmoteId } from "./emotes";
-import { LOOKS, LOOK_IDS, itemOf, type LookId, type Rarity } from "./skins";
+import { CHRISTMAS_LOOKS, LOOKS, LOOK_IDS, itemOf, type LookId, type Rarity } from "./skins";
 
 export type EffectId = "confetti" | "bubbles" | "petals" | "frost" | "voltage" | "collapse";
 export interface Effect {
@@ -135,6 +135,16 @@ export const BOXES: Record<BoxId, Box> = {
   },
 };
 export const BOX_IDS = Object.keys(BOXES) as BoxId[];
+
+/** Every item there is, with the Christmas wraps that the shop never sells. */
+export const ALL_ITEMS: readonly string[] = [
+  ...CATALOG.map((x) => x.item),
+  ...CHRISTMAS_LOOKS.map(itemOf),
+];
+
+/** What someone can use: what they've found, or everything for Horizon's owner. */
+export const usable = (found: readonly string[], isTrueOwner: boolean) =>
+  isTrueOwner ? ALL_ITEMS : found;
 
 /** The most boxes you can open in one go. */
 export const MOST_BOXES = 10;

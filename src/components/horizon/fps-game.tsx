@@ -30,7 +30,7 @@ import {
   useDuskfire,
 } from "@/components/horizon/fps-lobby";
 import { ExtrasPicker, ShopTab } from "@/components/horizon/fps-shop";
-import { EFFECT_IDS, type EffectId, type Item } from "@/lib/horizon/fps/catalog";
+import { EFFECT_IDS, type EffectId, type Item, usable } from "@/lib/horizon/fps/catalog";
 import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
 import { finishRun, startRun, type Payout } from "@/lib/horizon/fps/rewards";
@@ -128,14 +128,15 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2,
 
 /** Duskfire: Horizon's first-person game. Matches are against bots. */
 export default function DuskfireGame({ onBack }: { onBack: () => void }) {
-  const { uid, me } = useHorizon();
+  const { uid, me, roles } = useHorizon();
   const name = me?.display_name || me?.username || "You";
   const [save, setSave] = useState<Save>(() => loadSave(uid));
   const [playing, setPlaying] = useState(false);
   const [round, setRound] = useState(0);
   const [studio, setStudio] = useState<Studio | null>(null);
   const { state } = useDuskfire(uid);
-  const owned = useMemo(() => state?.owned ?? [], [state]);
+  const found = useMemo(() => state?.owned ?? [], [state]);
+  const owned = usable(found, roles.isTrueOwner);
   const update = useCallback(
     (patch: Partial<Save> | ((s: Save) => Partial<Save>)) =>
       setSave((s) => {
@@ -185,6 +186,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
           update={update}
           studio={studio}
           owned={owned}
+          found={found}
           onBack={onBack}
           onPlay={() => {
             setRound((n) => n + 1);
@@ -213,6 +215,7 @@ function Lobby({
   update,
   studio,
   owned,
+  found,
   onBack,
   onPlay,
 }: {
@@ -220,6 +223,7 @@ function Lobby({
   update: Update;
   studio: Studio | null;
   owned: readonly string[];
+  found: readonly string[];
   onBack: () => void;
   onPlay: () => void;
 }) {
@@ -307,6 +311,7 @@ function Lobby({
           <ShopTab
             uid={uid}
             owned={owned}
+            found={found}
             studio={studio}
             primary={save.loadout.primary}
             onWear={wear}
