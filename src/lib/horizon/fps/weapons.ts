@@ -731,6 +731,16 @@ export interface Loadout {
   equips: [EquipId, EquipId];
 }
 
+/** The same loadout, with this weapon in the slot it belongs in. */
+export function carry(loadout: Loadout, id: WeaponId): Loadout {
+  if (isMelee(id)) return { ...loadout, melee: id };
+  const primary = PRIMARIES.find((x) => x === id);
+  if (primary) return { ...loadout, primary };
+  return { ...loadout, secondary: SECONDARIES.find((x) => x === id) ?? loadout.secondary };
+}
+export const carries = (loadout: Loadout, id: WeaponId) =>
+  loadout.primary === id || loadout.secondary === id || loadout.melee === id;
+
 export const DEFAULT_LOADOUT: Loadout = {
   primary: "rifle",
   secondary: "pistol",

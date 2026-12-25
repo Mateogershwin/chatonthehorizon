@@ -49,6 +49,7 @@ import {
   MELEE_IDS,
   PRIMARIES,
   SECONDARIES,
+  carry,
   cleanLoadout,
   gunBars,
   type EquipId,
@@ -229,24 +230,18 @@ function Lobby({
 }) {
   const { uid } = useHorizon();
   const [tab, setTab] = useState<"play" | "shop" | "locker">("play");
+  const [fresh, setFresh] = useState<WeaponId>();
   const wear = (item: Item, stay = false) => {
     if (item.effect) update({ effect: item.effect });
     if (item.emote) update({ victory: item.emote });
     const look = item.look;
     if (look) {
       const weapon = LOOKS[look].weapon;
+      setFresh(weapon);
       update((s) => {
         if (!weapon) return { skins: { ...s.skins, [s.loadout.primary]: look } };
         // a skin comes with its weapon in hand
-        const slot = (["primary", "secondary", "melee"] as const).find((k) =>
-          (k === "primary" ? PRIMARIES : k === "secondary" ? SECONDARIES : MELEE_IDS).some(
-            (w) => w === weapon,
-          ),
-        )!;
-        return {
-          skins: { ...s.skins, [weapon]: look },
-          loadout: { ...s.loadout, [slot]: weapon } as Loadout,
-        };
+        return { skins: { ...s.skins, [weapon]: look }, loadout: carry(s.loadout, weapon) };
       });
     }
     if (!stay) setTab("locker");
@@ -324,7 +319,9 @@ function Lobby({
               skins={save.skins}
               owned={owned}
               studio={studio}
+              {...(fresh ? { start: fresh } : {})}
               onChange={(skins) => update({ skins })}
+              onLoadout={(loadout) => update({ loadout })}
             />
             <ExtrasPicker
               owned={owned}
@@ -1378,6 +1375,7 @@ function PauseMenu({
           owned={owned}
           studio={studio}
           onChange={onSkins}
+          onLoadout={onLoadout}
         />
         <Controls />
       </div>
