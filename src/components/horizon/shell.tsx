@@ -17,6 +17,8 @@ import { useHorizon } from "./app-context";
 import { HomeUnreadBadge, ServerMentionBadge, UnreadBadge } from "./mention-badge";
 import { conversationTitle, errMsg, useConversations, useFriends, useMyServers, useWallet } from "@/lib/horizon/data";
 import { inviteCodeFromInput } from "@/lib/horizon/invites";
+import { applyServerTemplate, SERVER_TEMPLATES, type ServerTemplate } from "@/lib/horizon/server-templates";
+import { ServerTemplatePicker } from "./server-template-picker";
 import { VoiceStatusBar } from "./voice-channels";
 import { StatusPicker } from "./status-picker";
 import { BotTutorialButton } from "./bot-tutorial";
@@ -93,12 +95,15 @@ export function ServerRail({ className }: { className?: string }) {
 
 const EMOJIS = ["🎮", "🎨", "🎵", "📚", "⚽", "🍕", "🚀", "🌙", "🔥", "🐱", "💻", "🌸"];
 
-function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+export function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const { uid, me } = useHorizon();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState("");
-  const [emoji, setEmoji] = useState("🚀");
+  const [template, setTemplate] = useState<ServerTemplate>(SERVER_TEMPLATES[0]!);
+  // Until someone picks an icon, it follows the template.
+  const [pickedEmoji, setEmoji] = useState<string | null>(null);
+  const emoji = pickedEmoji ?? template.emoji;
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -106,11 +111,16 @@ function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
     if (!name.trim()) { toast.error("Give your server a name"); return; }
     setBusy(true);
     const { data, error } = await supabase.rpc("create_server", { _name: name.trim(), _emoji: emoji });
+    if (error) { setBusy(false); toast.error(errMsg(error)); return; }
+    // The server exists from here on, so a template problem never blocks opening it.
+    const ready = await applyServerTemplate(data, template).catch(() => false);
     setBusy(false);
-    if (error) { toast.error(errMsg(error)); return; }
+    if (!ready) toast.error("Your server is ready, but some template channels couldn't be added. You can add them with +.");
     await qc.invalidateQueries({ queryKey: ["servers", uid] });
     onOpenChange(false);
     setName("");
+    setTemplate(SERVER_TEMPLATES[0]!);
+    setEmoji(null);
     navigate({ to: "/app/server/$serverId", params: { serverId: data } });
   }
   async function join() {
@@ -127,7 +137,7 @@ function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-3xl border-border bg-panel">
+      <DialogContent className="max-h-[100dvh] overflow-y-auto rounded-3xl border-border bg-panel">
         <DialogHeader>
           <DialogTitle>Your place to hang out</DialogTitle>
         </DialogHeader>
@@ -140,6 +150,10 @@ function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
             <div className="space-y-1.5">
               <Label>Server name</Label>
               <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} placeholder="The Sunrise Club" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Start with</Label>
+              <ServerTemplatePicker value={template} onChange={setTemplate} />
             </div>
             <div className="space-y-1.5">
               <Label>Icon</Label>
@@ -156,7 +170,7 @@ function ServerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
               </div>
             </div>
             <Button onClick={create} disabled={busy} className="w-full">
-              Create server
+              {busy ? "Setting up…" : "Create server"}
             </Button>
           </TabsContent>
           <TabsContent value="join" className="space-y-4 pt-3">
