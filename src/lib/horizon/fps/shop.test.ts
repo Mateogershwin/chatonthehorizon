@@ -16,7 +16,15 @@ import { EMOTES, EMOTE_IDS, FREE_EMOTES, poseAt } from "./emotes";
 import { openBoxes } from "./rewards";
 import { Match, idle } from "./sim";
 import { LOOKS, LOOK_IDS, ownedSkins } from "./skins";
-import { DEFAULT_LOADOUT, MELEE_IDS, PRIMARIES, SECONDARIES } from "./weapons";
+import {
+  DEFAULT_LOADOUT,
+  MELEE_IDS,
+  PRIMARIES,
+  SECONDARIES,
+  carries,
+  carry,
+  cleanLoadout,
+} from "./weapons";
 
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
@@ -58,6 +66,20 @@ describe("box odds", () => {
     const looks = CATALOG.filter((x) => x.look).map((x) => x.item);
     expect(oddsFor(BOXES.skin, looks)).toBeNull();
     expect(oddsFor(BOXES.box3, looks)).not.toBeNull();
+  });
+});
+
+describe("carrying a weapon", () => {
+  it("puts each of them in its own slot and leaves the rest", () => {
+    for (const id of weapons) {
+      const next = carry(DEFAULT_LOADOUT, id);
+      expect(carries(next, id)).toBe(true);
+      expect(cleanLoadout(next)).toEqual(next);
+      const kept = [next.primary, next.secondary, next.melee].filter((x) =>
+        carries(DEFAULT_LOADOUT, x),
+      );
+      expect(kept.length).toBeGreaterThanOrEqual(2);
+    }
   });
 });
 

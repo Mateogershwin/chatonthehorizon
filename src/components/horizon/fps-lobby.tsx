@@ -20,7 +20,6 @@ import {
   LOOKS,
   LOOK_IDS,
   STANDARD,
-  fits,
   itemOf,
   lookOf,
   type LookId,
@@ -34,6 +33,8 @@ import {
   MELEE_IDS,
   PRIMARIES,
   SECONDARIES,
+  carries,
+  carry,
   isMelee,
   type Loadout,
   type WeaponId,
@@ -242,47 +243,80 @@ export function Tasks({ uid, studio }: { uid: string | null | undefined; studio:
   );
 }
 
-/** Wraps and skins for the weapons you carry. */
+/** Every weapon, with the skin made for it and the wraps it can wear. */
 export function LookPicker({
   loadout,
   skins,
   owned,
   studio,
+  start = loadout.primary,
   onChange,
+  onLoadout,
 }: {
   loadout: Loadout;
   skins: Skins;
   owned: readonly string[];
   studio: Studio | null;
+  /** The weapon to show first. */
+  start?: WeaponId;
   onChange: (s: Skins) => void;
+  onLoadout: (l: Loadout) => void;
 }) {
-  const [slot, setSlot] = useState<"primary" | "secondary" | "melee">("primary");
-  const id = loadout[slot];
+  const [id, setId] = useState<WeaponId>(start);
   const has = (l: LookId) => l === STANDARD || owned.includes(itemOf(l));
+  const wearing = (w: WeaponId) => (has(lookOf(skins, w)) ? lookOf(skins, w) : STANDARD);
   const christmas = Date.now() < CHRISTMAS_ENDS.getTime();
-  const shown = LOOK_IDS.filter(
-    (l) => fits(l, id) && (has(l) || (christmas && CHRISTMAS_LOOKS.includes(l))),
-  );
-  const now = has(lookOf(skins, id)) ? lookOf(skins, id) : STANDARD;
+  const made = LOOK_IDS.filter((l) => LOOKS[l].weapon === id);
+  const shown = [
+    STANDARD,
+    ...made,
+    ...LOOK_IDS.filter(
+      (l) =>
+        l !== STANDARD &&
+        !LOOKS[l].weapon &&
+        (has(l) || (christmas && CHRISTMAS_LOOKS.includes(l))),
+    ),
+  ];
+  const now = wearing(id);
   return (
     <section>
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="font-display text-lg font-extrabold">Skins and wraps</h2>
-        <div className="flex rounded-full bg-white/10 p-1 text-sm" role="group" aria-label="Weapon">
-          {(["primary", "secondary", "melee"] as const).map((s) => (
-            <button
-              key={s}
-              onClick={() => setSlot(s)}
-              aria-pressed={s === slot}
-              className={cn(
-                "rounded-full px-3 py-1.5 font-bold transition",
-                s === slot ? "bg-white text-[#1a1026]" : "text-white/80 hover:text-white",
-              )}
-            >
-              {nameOfWeapon(loadout[s])}
-            </button>
-          ))}
-        </div>
+      <h2 className="font-display text-lg font-extrabold">Skins and wraps</h2>
+      <p className="mb-2 mt-1 text-xs text-white/70">
+        Pick any weapon, then its look. That also puts the weapon in your loadout.
+      </p>
+      <div
+        role="group"
+        aria-label="Weapon"
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-8 md:overflow-visible md:px-0 lg:grid-cols-11"
+      >
+        {ALL_WEAPONS.map((w) => (
+          <button
+            key={w}
+            onClick={() => setId(w)}
+            aria-pressed={w === id}
+            className={cn(
+              "relative w-24 shrink-0 rounded-xl border-2 px-1.5 py-2 text-center transition md:w-auto",
+              picked(w === id),
+            )}
+          >
+            <Picture studio={studio} id={w} look={wearing(w)} className="h-10" />
+            <span className="mt-1 block truncate text-[11px] font-bold">{nameOfWeapon(w)}</span>
+            {carries(loadout, w) && (
+              <Check
+                className="absolute right-1 top-1 h-3.5 w-3.5 text-emerald-300"
+                aria-label="In your loadout"
+              />
+            )}
+          </button>
+        ))}
+      </div>
+      <div className="mb-2 mt-3 flex min-h-9 flex-wrap items-center gap-2">
+        <h3 className="font-display font-extrabold">{nameOfWeapon(id)}</h3>
+        {carries(loadout, id) && (
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-300">
+            <Check className="h-3.5 w-3.5" /> In your loadout
+          </span>
+        )}
         {LOOKS[now].kind === "wrap" && (
           <button
             onClick={() => onChange(Object.fromEntries(ALL_WEAPONS.map((w) => [w, now])) as Skins)}
@@ -298,7 +332,10 @@ export function LookPicker({
             key={l}
             disabled={!has(l)}
             aria-pressed={now === l}
-            onClick={() => onChange({ ...skins, [id]: l })}
+            onClick={() => {
+              onChange({ ...skins, [id]: l });
+              if (!carries(loadout, id)) onLoadout(carry(loadout, id));
+            }}
             className={cn(
               "relative rounded-2xl border-2 p-3 text-left transition disabled:cursor-default",
               has(l) ? picked(now === l) : "border-white/10 bg-white/5",
@@ -316,10 +353,15 @@ export function LookPicker({
             {LOOKS[l].rarity && (
               <span className="text-xs font-bold" style={{ color: RARITY[LOOKS[l].rarity].color }}>
                 {RARITY[LOOKS[l].rarity].name} {LOOKS[l].kind}
+                {LOOKS[l].weapon && ` for ${nameOfWeapon(LOOKS[l].weapon)}`}
               </span>
             )}
             <span className="mt-1 block text-xs leading-snug text-white/70">
-              {has(l) ? LOOKS[l].blurb : "Unlock it with a Christmas task."}
+              {has(l)
+                ? LOOKS[l].blurb
+                : LOOKS[l].kind === "skin"
+                  ? "Find it in the shop or in a box."
+                  : "Unlock it with a Christmas task."}
             </span>
             {!has(l) && (
               <Lock className="absolute right-3 top-3 h-4 w-4 text-white/70" aria-label="Locked" />
