@@ -1,0 +1,231 @@
+/** What the skins with a model of their own are made of. */
+import type * as THREE from "three";
+import type { MatId } from "./finish";
+import type { TwistId } from "./twists";
+
+type Shades = Partial<Record<MatId, THREE.MeshStandardMaterialParameters>>;
+/** Seen from both sides, for thin wings. */
+const DOUBLE = 2 satisfies typeof THREE.DoubleSide;
+const GOLD = { color: 0xf7b440, roughness: 0.2, metalness: 1 };
+/** Lit from inside, like the Glome icon. */
+const GLOME = { color: 0xffb52e, emissive: 0xff8400, emissiveIntensity: 0.75, roughness: 0.2 };
+const CRYSTAL = {
+  color: 0xe07608,
+  emissive: 0xb84e00,
+  emissiveIntensity: 0.4,
+  roughness: 0.08,
+  metalness: 0.2,
+};
+const AK_SHADES: Shades = {
+  poly2: { color: 0x2b2624, roughness: 0.45, metalness: 0.6 },
+};
+
+/** The colours of each one, by the name of the part they replace. */
+export const SHADES: Record<TwistId, Shades> = {
+  ak47: AK_SHADES,
+  xmasak: {
+    ...AK_SHADES,
+    wood: { color: 0xb3202c, roughness: 0.3 },
+    poly2: { color: 0x1d6b3a, roughness: 0.4 },
+    red: { color: 0xd11f2d, roughness: 0.25 },
+    white: { color: 0xfaf7f2, roughness: 0.35 },
+    shell: { color: 0xf6fbff, roughness: 0.9 },
+    olive: { color: 0x174a2a, roughness: 0.6 },
+    bright: GOLD,
+    glow: { color: 0xffd35a, emissive: 0xffb01a, emissiveIntensity: 2 },
+    ion: { color: 0x5ad1ff, emissive: 0x1a9dff, emissiveIntensity: 2 },
+    orange: { color: 0xff5a7a, emissive: 0xff1f4a, emissiveIntensity: 1.8 },
+  },
+  akglome: {
+    poly: { color: 0x15120e, roughness: 0.3, metalness: 0.4 },
+    poly2: { color: 0x241d12, roughness: 0.3, metalness: 0.4 },
+    wood: { color: 0x1c1710, roughness: 0.22, metalness: 0.5 },
+    gun: { color: 0x2a251e, roughness: 0.3, metalness: 0.8 },
+    steel: { color: 0x3a3226, roughness: 0.3, metalness: 0.9 },
+    bright: GOLD,
+    glass: { color: 0xffc860, roughness: 0.05, transparent: true, opacity: 0.3 },
+    glow: GLOME,
+  },
+  aug: {
+    poly: { color: 0x4f5a3c, roughness: 0.62 },
+    poly2: { color: 0x3a432d, roughness: 0.66 },
+    glass: { color: 0xc6d2c0, roughness: 0.06, transparent: true, opacity: 0.2 },
+    glow: { color: 0x101010, roughness: 0.6 },
+    dark: { color: 0x101010, roughness: 0.6 },
+  },
+  seaking: {
+    poly: { color: 0x0f5f72, roughness: 0.25, metalness: 0.35 },
+    poly2: { color: 0x1b93a0, roughness: 0.2, metalness: 0.45 },
+    steel: { color: 0x59cdbd, roughness: 0.18, metalness: 0.5 },
+    shell: { color: 0xf7ead9, roughness: 0.22, metalness: 0.1 },
+    orange: { color: 0xf0805f, roughness: 0.4 },
+    brass: { color: 0xd9a441, roughness: 0.25, metalness: 1 },
+    bright: { color: 0xf5d489, roughness: 0.18, metalness: 1 },
+    ion: { color: 0x7dfff0, emissive: 0x1fe0d0, emissiveIntensity: 1.8 },
+  },
+  p90: {
+    poly: { color: 0x25282c, roughness: 0.6 },
+    poly2: { color: 0x34393f, roughness: 0.62 },
+    glass: { color: 0xbfd0d8, roughness: 0.06, transparent: true, opacity: 0.24 },
+    ion: { color: 0x7cff6a, emissive: 0x3ce02a, emissiveIntensity: 1.8 },
+  },
+  toyblaster: {
+    poly: { color: 0x1f6fe0, roughness: 0.32 },
+    poly2: { color: 0x1a56b0, roughness: 0.35 },
+    tan: { color: 0xffc21f, roughness: 0.34 },
+    orange: { color: 0xff6a13, roughness: 0.32 },
+    white: { color: 0xf7f7f4, roughness: 0.4 },
+    red: { color: 0xe5282f, roughness: 0.45 },
+    dark: { color: 0x2b2f38, roughness: 0.5 },
+    steel: { color: 0x8f97a3, roughness: 0.4, metalness: 0.6 },
+  },
+  m60: {
+    poly: { color: 0x202225, roughness: 0.7 },
+    poly2: { color: 0x2d3033, roughness: 0.7 },
+    red: { color: 0xc9602a, roughness: 0.4, metalness: 0.6 },
+  },
+  snowmachine: {
+    poly: { color: 0x2f86c9, roughness: 0.35 },
+    white: { color: 0xf4f9ff, roughness: 0.45 },
+    orange: { color: 0xff8a1f, roughness: 0.4 },
+    shell: { color: 0xf6fbff, roughness: 0.85 },
+    olive: { color: 0x1d6b3a, roughness: 0.6 },
+    ion: { color: 0x9fe4ff, roughness: 0.3 },
+    glass: { color: 0xd4f0ff, roughness: 0.03, transparent: true, opacity: 0.25 },
+  },
+  compound: {
+    poly: { color: 0x2a2e35, roughness: 0.4, metalness: 0.4 },
+    dark: { color: 0x15171a, roughness: 0.4 },
+    orange: { color: 0xff6a1f, roughness: 0.35, metalness: 0.3 },
+    red: { color: 0xff3a3a, emissive: 0xff1a1a, emissiveIntensity: 1.6 },
+    glow: { color: 0x8aff5a, emissive: 0x4fe01a, emissiveIntensity: 2 },
+  },
+  rpg: {
+    olive: { color: 0x4d5a35, roughness: 0.6 },
+  },
+  babydragon: {
+    shell: { color: 0xf3dfa0, roughness: 0.5 },
+    leather: { color: 0xd4261c, roughness: 0.25 },
+    red: { color: 0x3fae5a, roughness: 0.45 },
+    tan: { color: 0xf3dfa0, roughness: 0.5 },
+    orange: { color: 0xff8a2f, roughness: 0.45, side: DOUBLE },
+    white: { color: 0xfffaf0, roughness: 0.25 },
+    dark: { color: 0x0c0a08, roughness: 0.2 },
+    glow: { color: 0xffc62f, emissive: 0xff9a10, emissiveIntensity: 1.1 },
+    olive: { color: 0x2f7a35, roughness: 0.4 },
+  },
+  glomeagle: {
+    poly: { color: 0x17130e, roughness: 0.45 },
+    dark: { color: 0x1c1710, roughness: 0.3, metalness: 0.6 },
+    bright: GOLD,
+    glow: GLOME,
+  },
+  outlaw: {
+    shell: { color: 0xefe4cb, roughness: 0.3 },
+    steel: { color: 0x3a4352, roughness: 0.28, metalness: 1 },
+    bright: GOLD,
+    dark: { color: 0x14161a, roughness: 0.5 },
+  },
+  uzi: { steel: { color: 0x2b2d31, roughness: 0.5, metalness: 0.9 } },
+  raygun: {
+    red: { color: 0xe0403a, roughness: 0.18, metalness: 0.35 },
+    orange: { color: 0xf4ead2, roughness: 0.3 },
+    poly: { color: 0x2fb8a8, roughness: 0.2, metalness: 0.3 },
+    bright: { color: 0xe6ebf0, roughness: 0.12, metalness: 1 },
+    ion: { color: 0x9dff5a, emissive: 0x3cc800, emissiveIntensity: 0.9 },
+    glow: { color: 0xffe14a, emissive: 0xffb81a, emissiveIntensity: 1.6 },
+    glass: { color: 0xd8f6ff, roughness: 0.03, transparent: true, opacity: 0.35 },
+  },
+  blunderbuss: {
+    brass: { color: 0xd8a040, roughness: 0.22, metalness: 1 },
+  },
+  popper: {
+    poly: { color: 0x7a3fd0, roughness: 0.35 },
+    red: { color: 0xff3d7a, roughness: 0.4 },
+    white: { color: 0xfffdf6, roughness: 0.5 },
+    orange: { color: 0xffc02f, roughness: 0.4 },
+    ion: { color: 0x2fc4e8, roughness: 0.4 },
+    bright: GOLD,
+  },
+  karambit: {
+    poly: { color: 0x17181c, roughness: 0.45 },
+    blade: { color: 0x7b4fe0, roughness: 0.2, metalness: 1 },
+    ion: { color: 0x2fa8f0, roughness: 0.18, metalness: 1 },
+    glow: { color: 0xff5fae, roughness: 0.18, metalness: 1 },
+    red: { color: 0xffb03a, roughness: 0.18, metalness: 1 },
+  },
+  boxing: {
+    red: { color: 0xc8202a, roughness: 0.28 },
+    white: { color: 0xf6f2ea, roughness: 0.5 },
+    bright: GOLD,
+  },
+  laserblade: {
+    steel: { color: 0xaab2bd, roughness: 0.25, metalness: 1 },
+    dark: { color: 0x17191d, roughness: 0.6 },
+    shell: { color: 0xbfffdc, emissive: 0x7dffb8, emissiveIntensity: 0.9 },
+    glass: {
+      color: 0x00d060,
+      emissive: 0x00e060,
+      emissiveIntensity: 1.2,
+      transparent: true,
+      opacity: 0.6,
+    },
+    ion: { color: 0x5affb0, emissive: 0x1aff8a, emissiveIntensity: 2 },
+  },
+  guitar: {
+    red: { color: 0xc4182a, roughness: 0.12, metalness: 0.3 },
+    poly: { color: 0x121216, roughness: 0.15 },
+    white: { color: 0xf4f0e6, roughness: 0.25 },
+    dark: { color: 0x121216, roughness: 0.5 },
+    shell: { color: 0xf0e8d8, roughness: 0.25 },
+  },
+  glomereaper: {
+    poly: { color: 0x15120e, roughness: 0.3, metalness: 0.4 },
+    bright: GOLD,
+    orange: CRYSTAL,
+    glow: GLOME,
+  },
+  glomehammer: {
+    poly: { color: 0x15120e, roughness: 0.3, metalness: 0.4 },
+    leather: { color: 0x3a2416, roughness: 0.7 },
+    bright: GOLD,
+    orange: CRYSTAL,
+    glow: GLOME,
+  },
+  pixel: {
+    poly: { color: 0x1fa6b8, roughness: 0.75 },
+    poly2: { color: 0x14707f, roughness: 0.8 },
+    tan: { color: 0x7ff0e6, roughness: 0.7 },
+    dark: { color: 0x151225, roughness: 0.85 },
+    steel: { color: 0x5b5a78, roughness: 0.7 },
+    gun: { color: 0x3b3956, roughness: 0.75 },
+    bright: { color: 0xc9cbe6, roughness: 0.6 },
+    red: { color: 0xff3d6e, emissive: 0xff1f55, emissiveIntensity: 0.35, roughness: 0.6 },
+    orange: { color: 0xffa12e, roughness: 0.7 },
+    glow: { color: 0xffe14a, emissive: 0xffc21a, emissiveIntensity: 1.5 },
+    ion: { color: 0x59f7ff, emissive: 0x18d8ff, emissiveIntensity: 1.6 },
+  },
+  octo: {
+    poly: { color: 0x12263f, roughness: 0.35, metalness: 0.35 },
+    poly2: { color: 0x1c3b5c, roughness: 0.4, metalness: 0.3 },
+    red: { color: 0xf0563f, roughness: 0.28 },
+    orange: { color: 0xb32e34, roughness: 0.3 },
+    shell: { color: 0xffc3a8, roughness: 0.35 },
+    white: { color: 0xfff6e6, roughness: 0.12 },
+    dark: { color: 0x050408, roughness: 0.55 },
+    brass: { color: 0xd79a3a, roughness: 0.24, metalness: 1 },
+    steel: { color: 0xa9793a, roughness: 0.34, metalness: 1 },
+    bright: { color: 0xf2c878, roughness: 0.2, metalness: 1 },
+    ion: { color: 0x3a1470, emissive: 0x4a12a0, emissiveIntensity: 0.55, roughness: 0.1 },
+    glass: { color: 0xbfeaff, roughness: 0.03, transparent: true, opacity: 0.28 },
+  },
+  void: {
+    poly: { color: 0x1c1530, roughness: 0.24, metalness: 0.5 },
+    poly2: { color: 0x46327e, roughness: 0.28, metalness: 0.45 },
+    steel: { color: 0x5a4a94, roughness: 0.25, metalness: 0.6 },
+    bright: { color: 0x8f7cc8, roughness: 0.2, metalness: 1 },
+    hole: { color: 0x000000, roughness: 1 },
+    ion: { color: 0xa24dff, emissive: 0x8420ff, emissiveIntensity: 2.6 },
+    glow: { color: 0xff6ad5, emissive: 0xff2fb8, emissiveIntensity: 2.2 },
+  },
+};

@@ -11,20 +11,30 @@ import { errMsg, useWallet } from "@/lib/horizon/data";
 import {
   BOXES,
   BOX_IDS,
+  BUNDLES,
+  BUNDLE_IDS,
   CATALOG,
   EFFECTS,
   EFFECT_IDS,
   RARITIES,
   RARITY,
+  bundleDeal,
   itemInfo,
   mostBoxes,
   oddsFor,
   type BoxId,
+  type Bundle,
   type EffectId,
   type Item,
 } from "@/lib/horizon/fps/catalog";
 import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
-import { buyItem, isMissingDuskfire, openBoxes, todaysShop } from "@/lib/horizon/fps/rewards";
+import {
+  buyBundle,
+  buyItem,
+  isMissingDuskfire,
+  openBoxes,
+  todaysShop,
+} from "@/lib/horizon/fps/rewards";
 import { LOOKS } from "@/lib/horizon/fps/skins";
 import type { Studio, Subject } from "@/lib/horizon/fps/thumbs";
 import { GUNS, MELEES, isMelee, type WeaponId } from "@/lib/horizon/fps/weapons";
@@ -175,6 +185,22 @@ function Shelves({
       setAsking(null);
     }
   };
+  const buyAll = async (b: Bundle, back: number) => {
+    setBusy(true);
+    try {
+      await buyBundle(b.id);
+      const first = itemInfo(b.items[0]!)!;
+      toast.success(`${b.name} is yours, with ${back} Glomes back`, {
+        action: { label: `Use ${first.name}`, onClick: () => onWear(first) },
+      });
+      await refresh();
+    } catch (e) {
+      toast.error(isMissingDuskfire(e) ? "Bundles are almost ready. Try again soon." : errMsg(e));
+    } finally {
+      setBusy(false);
+      setAsking(null);
+    }
+  };
   const open = async (id: BoxId, count: number) => {
     setBusy(true);
     setAsking(null);
@@ -285,6 +311,87 @@ function Shelves({
                   </button>
                 ) : (
                   spend(item.item, price, "Buy", () => void buy(item))
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="font-display text-lg font-extrabold">Glome bundles</h2>
+        <p className="mb-2 mt-1 text-xs text-white/70">
+          Legendary Glome skins for less than one by one, with Glomes back. You only pay for the
+          ones you don't have yet.
+        </p>
+        <ul className="grid gap-3 lg:grid-cols-3">
+          {BUNDLE_IDS.map((id) => {
+            const b = BUNDLES[id];
+            const deal = bundleDeal(b, found);
+            const mine = b.items.every((x) => owned.includes(x));
+            const { color } = RARITY.legendary;
+            return (
+              <li
+                key={id}
+                className="flex flex-col rounded-2xl border-2 p-4"
+                style={{
+                  borderColor: `${color}88`,
+                  backgroundImage: `radial-gradient(circle at 50% 0, ${color}40, ${color}0d 70%)`,
+                }}
+              >
+                <span className="font-display text-lg font-extrabold leading-tight">{b.name}</span>
+                <span className="text-xs text-white/75">{b.blurb}</span>
+                <ul className="my-3 grid flex-1 grid-cols-2 content-center gap-2">
+                  {b.items.flatMap((x) => {
+                    const item = itemInfo(x);
+                    if (!item) return [];
+                    const inside = (
+                      <>
+                        <ItemPicture
+                          item={item}
+                          studio={studio}
+                          primary={primary}
+                          className={b.items.length > 2 ? "h-14" : "h-24"}
+                        />
+                        <span className="mt-1 flex items-center justify-center gap-1 text-xs font-bold">
+                          {owned.includes(x) && <Check className="h-3.5 w-3.5 text-emerald-300" />}
+                          {item.name}
+                        </span>
+                      </>
+                    );
+                    const cell = "block w-full rounded-xl bg-black/25 p-2 text-center";
+                    return (
+                      <li key={x} className="flex">
+                        {owned.includes(x) ? (
+                          <button
+                            aria-label={`Use ${item.name}`}
+                            onClick={() => onWear(item)}
+                            className={cn(cell, "hover:bg-black/45")}
+                          >
+                            {inside}
+                          </button>
+                        ) : (
+                          <div className={cell}>{inside}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {mine ? (
+                  <p className="rounded-full bg-emerald-500/25 px-4 py-2 text-center text-sm font-bold">
+                    All yours. Pick one to use it.
+                  </p>
+                ) : (
+                  <>
+                    <p className="flex flex-wrap items-center justify-center gap-x-3 text-xs font-bold">
+                      <span>
+                        {deal.price} Glomes{" "}
+                        <s className="font-normal text-white/60">{deal.apart}</s>
+                      </span>
+                      <span style={{ color }}>and {deal.back} back</span>
+                    </p>
+                    {spend(`bundle:${id}`, deal.price, "Buy", () => void buyAll(b, deal.back))}
+                  </>
                 )}
               </li>
             );

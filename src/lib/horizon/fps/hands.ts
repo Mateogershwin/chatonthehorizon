@@ -1,11 +1,13 @@
 /** Your own hands and whatever they hold, seen from your eyes. */
 import * as THREE from "three";
 import type { Finishes } from "./finish";
-import { buildArm, buildEquip, buildWeapon, type Hold, type WeaponModel } from "./models";
+import { type Hold, type WeaponModel } from "./kit";
+import { buildArm, buildEquip, buildWeapon } from "./models";
 import type { Fighter } from "./sim";
 import { weaponOf } from "./sim";
 import { lookOf, type LookId } from "./skins";
 import { flashTex } from "./textures";
+import { flashOf } from "./shot-art";
 import { gunOf, type TwistId } from "./twists";
 import {
   GUNS,
@@ -48,6 +50,8 @@ export class Hands {
   /** Which gun of a pair fired last. */
   private leftFired = false;
   private spinAt = 0;
+  /** How much of its spin a weapon still has to make, 1..0. */
+  private twirlT = 0;
 
   constructor(
     private finishes: Finishes,
@@ -86,7 +90,7 @@ export class Hands {
     this.flash.rotation.z = Math.random() * 6.3;
     this.flash.scale.setScalar((0.75 + Math.random() * 0.5) * (gun.climb > 2 ? 1.5 : 1));
     this.flashMat.color
-      .set(twist ? FLASH[twist] : gun.recharge ? 0x40c8ff : 0xffb070)
+      .set(flashOf(twist) ?? (gun.recharge ? 0x40c8ff : 0xffb070))
       .multiplyScalar(3.6);
   }
   swung() {
@@ -107,6 +111,7 @@ export class Hands {
     const key = `${id}:${look}`;
     if (this.worn === key) return;
     this.worn = key;
+    this.twirlT = 1;
     this.hand.clear();
     this.off.clear();
     const m = this.models(id, look);
@@ -171,7 +176,9 @@ export class Hands {
 
     // bringing a weapon up
     const swapTime = isMelee(id) ? MELEES[id].swap : gunOf(me.skins, id).swap;
-    const up = smooth(clamp(me.swapping / swapTime));
+    const down = clamp(me.swapping / swapTime);
+    // one that spins comes up sooner, so you see it
+    const up = smooth(m.twirl ? clamp((down - 0.5) / 0.5) : down);
     pos.y -= up * 0.32;
     rot.x -= up * 0.7;
     if (this.off.visible) {
@@ -187,9 +194,40 @@ export class Hands {
       const from = id === "energy" && this.leftFired ? this.off : this.hand;
       if (this.flash.visible && this.flash.parent !== from) from.add(this.flash);
     }
-    m.idle?.(this.clock, this.slideT);
+    const act = {
+      ads,
+      reload: gun && me.reloading > 0 ? clamp(1 - me.reloading / gun.reload) : 0,
+      charge: me.charge,
+      up,
+      swing: gun || this.swingT >= 1 ? 0 : Math.sin(this.swingT * Math.PI),
+    };
+    m.idle?.(this.clock, this.slideT, act);
+    if (m.twirl) {
+      // shooting, aiming or swinging cuts it short, so it never gets in your way
+      const busy = me.ads > 0 || this.slideT < 1 || me.reloading > 0 || this.swingT < 1;
+      this.twirlT = busy ? 0 : Math.max(0, this.twirlT - dt / 0.7);
+      this.twirl(m, id, this.twirlT);
+    }
     this.poseThrow(me);
     this.rig.visible = me.alive && !hidden;
+  }
+
+  /** Spins a weapon around your finger while you take it out. */
+  private twirl(m: WeaponModel, id: WeaponId, left: number) {
+    const a = -smooth(left) * Math.PI * 2 * m.twirl!;
+    // around the ring of a knife, or a gun's trigger
+    const [y, z] = isMelee(id) ? [-0.004, 0.094] : [0.012, -0.03];
+    m.group.rotation.x = a;
+    m.group.position.set(
+      0,
+      y - (y * Math.cos(a) - z * Math.sin(a)),
+      z - (y * Math.sin(a) + z * Math.cos(a)),
+    );
+    if (id === "energy") {
+      const pair = this.off.children[0]!;
+      pair.rotation.x = a;
+      pair.position.copy(m.group.position);
+    }
   }
 
   private poseGun(
@@ -258,6 +296,7 @@ export class Hands {
         m.mag.position.set(0, away * 0.0, away * 0.04);
         m.mag.rotation.x = -away * 0.55;
       } else if (id === "revolver") m.mag.position.set(-0.036 * away, -0.006 * away, 0);
+      else if (m.magOut) m.mag.position.copy(m.magOut).multiplyScalar(away);
       else m.mag.position.set(0, -0.3 * away, 0.05 * away);
     }
 
@@ -283,7 +322,9 @@ export class Hands {
           : id === "rocket"
             ? [0, 0.02, -0.5]
             : [0, -0.08, -0.13];
-        left.position.lerp(new THREE.Vector3(at[0], at[1] - 0.3 * away, at[2] + 0.05 * away), go);
+        const to = m.magAt?.clone() ?? new THREE.Vector3(...at);
+        const drop = m.magOut?.clone().multiplyScalar(away);
+        left.position.lerp(to.add(drop ?? new THREE.Vector3(0, -0.3 * away, 0.05 * away)), go);
       } else if (gun.perShell && me.reloading > 0) {
         const c = 1 - me.reloading / gun.reload;
         left.position.set(-0.01, -0.03 - Math.sin(c * Math.PI) * 0.09, -0.12 + 0.05 * c);
@@ -309,6 +350,10 @@ export class Hands {
           me.ammo[me.slot as 0 | 1] < 1 && id === "pistol"
             ? m.slideBy
             : Math.max(0, 1 - this.slideT * 14) * m.slideBy;
+      // and the bolt is pulled once the new magazine is in
+      if (m.racks && t > 0.78)
+        m.slide.position.z +=
+          smooth(clamp((t - 0.78) / 0.08) * clamp((0.97 - t) / 0.05)) * m.slideBy;
     }
     if (id === "sniper" && this.slideT > 0.3 && this.slideT < 1.15) {
       const w = Math.sin(((this.slideT - 0.3) / 0.85) * Math.PI);
@@ -469,9 +514,6 @@ export class Hands {
     this.flashMap.dispose();
   }
 }
-/** The colour of a skin's own muzzle flash. */
-export const FLASH: Record<TwistId, number> = { pixel: 0x4df0ff, octo: 0x8a3cff, void: 0xb04cff };
-
 const weaponIsPair = (worn: string) => worn.startsWith("energy:");
 
 /** Makes each weapon model once and hands it out. */

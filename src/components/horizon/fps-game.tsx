@@ -35,7 +35,8 @@ import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
 import { finishRun, startRun, type Payout } from "@/lib/horizon/fps/rewards";
 import { LOOKS, ownedSkins, type LookId, type Skins } from "@/lib/horizon/fps/skins";
-import { gunOf, type TwistId } from "@/lib/horizon/fps/twists";
+import { gunOf, type ScopeId, type TwistId } from "@/lib/horizon/fps/twists";
+import { isScope } from "@/lib/horizon/fps/shot-art";
 import { FpsGame, nameOf, type BoardRow, type Hud, type Result } from "@/lib/horizon/fps/game";
 import { MODES, type ModeId } from "@/lib/horizon/fps/sim";
 import type { Difficulty } from "@/lib/horizon/fps/bots";
@@ -851,7 +852,7 @@ function PlainScope() {
 }
 
 /** Around 0,0 with a view 100 across: about as wide as the short side of the screen. */
-function TwistScope({ scope }: { scope: TwistId }) {
+function TwistScope({ scope }: { scope: ScopeId }) {
   const box = "absolute left-1/2 top-1/2 h-[100vmin] w-[100vmin] -translate-x-1/2 -translate-y-1/2";
   if (scope === "pixel") {
     // a circle drawn with big square blocks
@@ -984,7 +985,7 @@ function Overlays({ scope }: { scope: TwistId | null }) {
               : "radial-gradient(circle at center, transparent 0 41vmin, #05030a 41.6vmin 100%)",
         }}
       >
-        {scope ? <TwistScope scope={scope} /> : <PlainScope />}
+        {scope && isScope(scope) ? <TwistScope scope={scope} /> : <PlainScope />}
       </div>
       <div className="absolute left-1/2 top-1/2" style={{ opacity: "var(--cross, 1)" }}>
         <div className={cn(line, "-left-px -top-px h-0.5 w-0.5")} />
@@ -1103,8 +1104,9 @@ function HudLayer({
         <div className={cn("[text-shadow:0_1px_4px_#000]", touch ? "px-3 py-1" : "px-1 py-2")}>
           {!touch && (
             <p className="text-xs text-white/75">
-              {hud.twist && `${LOOKS[hud.twist].name} `}
-              {nameOf(hud.weapon)}
+              {hud.twist
+                ? `${LOOKS[hud.twist].name}${isScope(hud.twist) ? ` ${nameOf(hud.weapon)}` : ""}`
+                : nameOf(hud.weapon)}
             </p>
           )}
           {gun ? (

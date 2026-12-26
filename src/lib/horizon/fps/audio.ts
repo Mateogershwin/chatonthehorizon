@@ -1,16 +1,10 @@
 /** Every Duskfire sound, made on the spot with noise and tones (no audio files). */
 import type { V3 } from "./arena";
-import type { TwistId } from "./twists";
+import { SHOT_ART, isScope, type Bang } from "./shot-art";
+import type { ScopeId, TwistId } from "./twists";
 import type { WeaponId } from "./weapons";
 
-interface ShotSound {
-  /** Low thump, crack brightness, length and loudness. */
-  thump: number;
-  crack: number;
-  tail: number;
-  gain: number;
-}
-const SHOTS: Partial<Record<WeaponId, ShotSound>> = {
+const SHOTS: Partial<Record<WeaponId, Bang>> = {
   rifle: { thump: 130, crack: 2600, tail: 0.16, gain: 0.5 },
   smg: { thump: 190, crack: 3600, tail: 0.1, gain: 0.36 },
   shotgun: { thump: 75, crack: 1300, tail: 0.38, gain: 0.85 },
@@ -142,15 +136,18 @@ export class FpsAudio {
   }
 
   shot(id: WeaponId, at: V3 | null, twist: TwistId | null = null) {
-    if (twist) {
+    if (twist && isScope(twist)) {
       this.twistShot(twist, at);
       return;
     }
+    this.notes(twist, at);
+    // a ray gun is only its notes
+    if (twist === "raygun") return;
     if (id === "bow" || id === "energy" || id === "flamer") {
       this.oddShot(id, at);
       return;
     }
-    const s = SHOTS[id];
+    const s: Bang | undefined = (twist && SHOT_ART[twist].bang) || SHOTS[id];
     if (!this.ctx || !s) return;
     const { node, far } = this.spot(at, s.gain);
     const dull = 1 / (1 + far * 0.05);
@@ -162,8 +159,18 @@ export class FpsAudio {
     if (id === "sniper" && !at) this.clicks([0.42, 0.58, 0.95], 2100);
   }
 
+  /** What a rebuilt weapon adds to the sound of a shot or a swing. */
+  notes(twist: TwistId | null, at: V3 | null) {
+    if (!this.ctx || !twist || isScope(twist)) return;
+    const { notes } = SHOT_ART[twist];
+    if (!notes) return;
+    const { node } = this.spot(at, 0.3);
+    for (const [from, to, gain, time, delay, wave] of notes)
+      this.tone(node, from, to, gain, time, delay, wave);
+  }
+
   /** Shots of skins that have their own sound, and then the bolt. */
-  private twistShot(twist: TwistId, at: V3 | null) {
+  private twistShot(twist: ScopeId, at: V3 | null) {
     if (!this.ctx) return;
     const { node, far } = this.spot(at, 0.85);
     const dull = 1 / (1 + far * 0.05);

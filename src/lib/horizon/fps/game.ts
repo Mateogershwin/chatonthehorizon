@@ -21,6 +21,7 @@ import {
   type SimEvent,
 } from "./sim";
 import type { Skins } from "./skins";
+import { DOTTED } from "./shot-art";
 import { gunOf, twistOf, type TwistId } from "./twists";
 import { FpsView, type Quality } from "./view";
 import {
@@ -635,7 +636,8 @@ export class FpsGame {
     const hidden = !me.alive || !!me.emote || me.sprinting || aiming || this.match.countdown > 0;
     st.setProperty("--cross", hidden ? "0" : "1");
     // the red dot sits in the sights of guns that have one
-    const dot = aiming && !scoped && DOTS.includes(id);
+    const twist = twistOf(me.skins, id);
+    const dot = aiming && !scoped && (twist ? DOTTED.includes(twist) : DOTS.includes(id));
     st.setProperty("--dot", dot && me.alive ? "1" : "0");
     st.setProperty("--scope", scoped ? "1" : "0");
     st.setProperty("--flash", me.alive ? Math.min(1, me.blind / 1.4).toFixed(3) : "0");

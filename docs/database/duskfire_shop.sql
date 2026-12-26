@@ -1,15 +1,20 @@
 -- Duskfire's daily shop and boxes: skins, wraps, elimination effects and emotes, bought with Glomes.
 -- Run in the Supabase SQL Editor, after duskfire.sql. Safe to run again: do that whenever new items are added.
--- Last items added: the Pixel, Octo and Void snipers.
+-- Last items added: 24 skins that turn a weapon into another one (AK-47, AUG, AKGlome7 and more), and the Glome bundles.
 -- Until it has run, the game says the shop is almost ready.
 --
 -- Prices: common 150, rare 300, epic 600, legendary 1200 Glomes.
--- Daily shop: 3 skins, 3 wraps, 1 effect and 1 emote. It changes at midnight UTC and is the same for everyone.
+-- Daily shop: 6 skins, 4 wraps, 1 effect and 1 emote. It changes at midnight UTC and is the same for everyone.
 -- Boxes (chances for common / rare / epic / legendary):
 --   Loot Box 1, 100 Glomes: 70 / 24 / 5 / 1
 --   Loot Box 2, 250 Glomes: 35 / 42 / 18 / 5
 --   Loot Box 3, 500 Glomes:  0 / 45 / 38 / 17
 --   Skin Box,   300 Glomes: 40 / 35 / 18 / 7, only skins and wraps
+-- Glome bundles: legendary Glome skins together for less, with some Glomes back. Always for sale, paid with Glomes.
+--   Glome Rush,    2000 Glomes, 250 back: AKGlome7 and Glome Eagle
+--   Glome Breaker, 2000 Glomes, 250 back: Glome Reaper and Glome Hammer
+--   Glome Vault,   3800 Glomes, 600 back: all four
+--   You only pay for (and get Glomes back for) the skins you don't have yet, so nobody can buy one twice.
 -- A box never gives something you own. When you have everything of one rarity, the others share its chance.
 -- Boxes never give Glomes, and Glomes can't be bought with real money.
 -- To change a price or a chance here, change it in src/lib/horizon/fps/catalog.ts too, so the app shows the same.
@@ -61,6 +66,30 @@ RETURNS TABLE (item text, kind text, rarity text) LANGUAGE sql IMMUTABLE SET sea
     ('skin:clockwork', 'skin', 'legendary'),
     ('skin:dragon', 'skin', 'legendary'),
     ('skin:marble', 'skin', 'legendary'),
+    ('skin:ak47', 'skin', 'epic'),
+    ('skin:aug', 'skin', 'epic'),
+    ('skin:xmasak', 'skin', 'epic'),
+    ('skin:akglome', 'skin', 'legendary'),
+    ('skin:seaking', 'skin', 'epic'),
+    ('skin:p90', 'skin', 'epic'),
+    ('skin:toyblaster', 'skin', 'rare'),
+    ('skin:m60', 'skin', 'epic'),
+    ('skin:snowmachine', 'skin', 'epic'),
+    ('skin:compound', 'skin', 'rare'),
+    ('skin:rpg', 'skin', 'epic'),
+    ('skin:babydragon', 'skin', 'legendary'),
+    ('skin:glomeagle', 'skin', 'legendary'),
+    ('skin:outlaw', 'skin', 'rare'),
+    ('skin:uzi', 'skin', 'rare'),
+    ('skin:raygun', 'skin', 'epic'),
+    ('skin:blunderbuss', 'skin', 'rare'),
+    ('skin:popper', 'skin', 'common'),
+    ('skin:karambit', 'skin', 'epic'),
+    ('skin:boxing', 'skin', 'rare'),
+    ('skin:laserblade', 'skin', 'legendary'),
+    ('skin:guitar', 'skin', 'epic'),
+    ('skin:glomereaper', 'skin', 'legendary'),
+    ('skin:glomehammer', 'skin', 'legendary'),
     ('effect:confetti', 'effect', 'common'),
     ('effect:bubbles', 'effect', 'common'),
     ('effect:petals', 'effect', 'rare'),
@@ -103,7 +132,7 @@ RETURNS TABLE (item text, kind text) LANGUAGE sql IMMUTABLE SET search_path = pu
     SELECT c.item, c.kind,
            (row_number() OVER (PARTITION BY c.kind ORDER BY md5('duskfire' || c.item)) - 1)::int AS n,
            (count(*) OVER (PARTITION BY c.kind))::int AS total,
-           CASE WHEN c.kind IN ('skin', 'wrap') THEN 3 ELSE 1 END AS size
+           CASE c.kind WHEN 'skin' THEN 6 WHEN 'wrap' THEN 4 ELSE 1 END AS size
     FROM public.duskfire_catalog() c
   )
   SELECT s.item, s.kind FROM shelf s
@@ -147,6 +176,45 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.duskfire_buy(text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.duskfire_buy(text) TO authenticated;
+
+-- The bundles: what's inside, and the price and Glomes back for each skin.
+CREATE OR REPLACE FUNCTION public.duskfire_bundles()
+RETURNS TABLE (bundle text, items text[], each int, back int) LANGUAGE sql IMMUTABLE SET search_path = public AS $$
+  SELECT * FROM (VALUES
+    ('rush', ARRAY['skin:akglome', 'skin:glomeagle'], 1000, 125),
+    ('breaker', ARRAY['skin:glomereaper', 'skin:glomehammer'], 1000, 125),
+    ('vault', ARRAY['skin:akglome', 'skin:glomeagle', 'skin:glomereaper', 'skin:glomehammer'], 950, 150)
+  ) t(bundle, items, each, back)
+$$;
+REVOKE ALL ON FUNCTION public.duskfire_bundles() FROM PUBLIC, anon, authenticated;
+
+-- Buys the skins of a bundle that someone doesn't have yet.
+CREATE OR REPLACE FUNCTION public.duskfire_buy_bundle(_bundle text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  me uuid := auth.uid();
+  b record;
+  missing text[];
+  n int;
+BEGIN
+  IF me IS NULL THEN RAISE EXCEPTION 'Not signed in'; END IF;
+  -- one purchase at a time for each person
+  PERFORM 1 FROM public.wallets WHERE user_id = me FOR UPDATE;
+  SELECT * INTO b FROM public.duskfire_bundles() x WHERE x.bundle = _bundle;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Unknown bundle'; END IF;
+  SELECT array_agg(i) INTO missing FROM unnest(b.items) i
+    WHERE NOT EXISTS (SELECT 1 FROM public.duskfire_items d WHERE d.user_id = me AND d.item = i);
+  n := coalesce(cardinality(missing), 0);
+  IF n = 0 THEN RAISE EXCEPTION 'You already own this'; END IF;
+  -- the whole price has to be there, then the Glomes inside come straight back
+  UPDATE public.wallets SET glomes = glomes - n * (b.each - b.back) WHERE user_id = me AND glomes >= n * b.each;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Not enough Glomes'; END IF;
+  INSERT INTO public.duskfire_items (user_id, item, source, paid)
+    SELECT me, i, 'bundle:' || _bundle, b.each - b.back FROM unnest(missing) i;
+  RETURN jsonb_build_object('items', to_jsonb(missing), 'paid', n * b.each, 'back', n * b.back);
+END $$;
+REVOKE ALL ON FUNCTION public.duskfire_buy_bundle(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.duskfire_buy_bundle(text) TO authenticated;
 
 -- Opens a box. The server picks what's inside.
 CREATE OR REPLACE FUNCTION public.duskfire_open(_box text)

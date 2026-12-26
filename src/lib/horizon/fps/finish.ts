@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { around, canvasTex } from "./canvas";
 import { PAINTS, SKIN_METAL, type Metal } from "./paints";
 import { LOOKS, type LookId } from "./skins";
-import { SHADES } from "./specials";
+import { SHADES } from "./shades";
 import { isTwist, type TwistId } from "./twists";
 
 export type MatId =

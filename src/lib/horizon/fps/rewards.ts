@@ -2,7 +2,7 @@
  * The shop and boxes are in docs/database/duskfire_shop.sql. */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import type { BoxId } from "./catalog";
+import type { BoxId, BundleId } from "./catalog";
 import type { Tally } from "./game";
 import type { LookId } from "./skins";
 
@@ -91,6 +91,11 @@ export async function todaysShop(): Promise<Shop> {
 }
 export async function buyItem(item: string): Promise<void> {
   const { error } = await db.rpc("duskfire_buy", { _item: item });
+  if (error) throw error;
+}
+/** Buys the skins of a bundle that you don't have yet. */
+export async function buyBundle(bundle: BundleId): Promise<void> {
+  const { error } = await db.rpc("duskfire_buy_bundle", { _bundle: bundle });
   if (error) throw error;
 }
 export async function openBox(box: BoxId): Promise<{ item: string }> {
