@@ -28,7 +28,7 @@ export interface Theme {
 type Rgb = [number, number, number];
 
 export interface MapDef {
-  id: MapId | "range";
+  id: MapId | "range" | "hub";
   name: string;
   blurb: string;
   halfX: number;
@@ -41,7 +41,15 @@ export interface MapDef {
   spawns: [number, number][];
   pads: [number, number][];
   /** Lit boards, turned to face the west side unless `turn` says otherwise. */
-  signs?: { text: string; x: number; y: number; z: number; w: number; turn?: number }[];
+  signs?: {
+    text: string;
+    x: number;
+    y: number;
+    z: number;
+    w: number;
+    turn?: number;
+    color?: number;
+  }[];
   /** A circle on the floor to stand in. */
   bay?: { x: number; z: number; r: number };
   theme: Theme;

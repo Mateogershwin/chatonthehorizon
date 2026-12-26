@@ -29,6 +29,7 @@ import {
   duskfireKey,
   useDuskfire,
 } from "@/components/horizon/fps-lobby";
+import { EmoteMenu, HubScreen } from "@/components/horizon/fps-hub";
 import { LoadoutPanel } from "@/components/horizon/fps-loadout";
 import { ExtrasPicker, ShopTab } from "@/components/horizon/fps-shop";
 import { EFFECT_IDS, type EffectId, type Item, usable } from "@/lib/horizon/fps/catalog";
@@ -48,6 +49,8 @@ import {
   progressKey,
   useProgress,
 } from "@/components/horizon/fps-ranks";
+import type { PageId, QueueId } from "@/lib/horizon/fps/hub";
+import type { Card } from "@/lib/horizon/fps/hub-net";
 import { duskfireProgress, rankOf, startRanked, type Progress } from "@/lib/horizon/fps/progress";
 import { MATCH_MODES, MODES, type ModeId } from "@/lib/horizon/fps/sim";
 import type { Difficulty } from "@/lib/horizon/fps/bots";
@@ -151,6 +154,11 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
   const [playing, setPlaying] = useState<"match" | "ranked" | "range" | null>(null);
   const [round, setRound] = useState(0);
   const [studio, setStudio] = useState<Studio | null>(null);
+  /** The page open over the lobby you walk around in. */
+  const [page, setPage] = useState<PageId | null>(null);
+  /** Without 3D there's no walking around, so the pages are the lobby. */
+  const [flat, setFlat] = useState(false);
+  const { progress } = useProgress(uid);
   const { state } = useDuskfire(uid);
   const found = useMemo(() => state?.owned ?? [], [state]);
   const owned = usable(found, roles.isTrueOwner);
@@ -184,8 +192,52 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
     };
   }, []);
 
+  const start = (what: "match" | "ranked" | "range") => {
+    setPage(null);
+    setRound((n) => n + 1);
+    setPlaying(what);
+  };
+  const queue = (id: QueueId) => {
+    if (id === "range") return start("range");
+    if (id === "ranked") {
+      if (progress) return start("ranked");
+      toast(uid ? "Ranked is almost ready. Try Team Clash!" : "Sign in to play ranked.");
+      return;
+    }
+    update({ mode: id, ranked: false });
+    start("match");
+  };
+  const { loadout, skins } = save;
+  const card = useMemo<Card>(
+    () => ({
+      name,
+      xp: progress?.xp ?? 0,
+      rp: progress?.rp ?? 0,
+      streak: progress?.streak ?? 0,
+      loadout,
+      skins: ownedSkins(skins, owned, ALL_WEAPONS),
+    }),
+    [name, progress, loadout, skins, owned],
+  );
+  const shown = page ?? (flat ? "play" : null);
+
   return (
     <div className="fixed inset-0 z-50 select-none overflow-hidden bg-[#120b1c] text-white">
+      {!playing && !flat && (
+        <HubScreen
+          uid={uid}
+          card={card}
+          progress={progress}
+          emotes={ownedExtras(save, owned).emotes}
+          studio={studio}
+          settings={save}
+          paused={!!page}
+          onBack={onBack}
+          onQueue={queue}
+          onOpen={setPage}
+          onBroken={() => setFlat(true)}
+        />
+      )}
       {playing ? (
         <Arena
           key={round}
@@ -199,24 +251,21 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
           onAgain={() => setRound((n) => n + 1)}
           onLeave={() => setPlaying(null)}
         />
-      ) : (
+      ) : shown ? (
         <Lobby
+          tab={shown}
+          setTab={setPage}
           save={save}
           update={update}
           studio={studio}
           owned={owned}
           found={found}
-          onBack={onBack}
-          onPlay={(ranked) => {
-            setRound((n) => n + 1);
-            setPlaying(ranked ? "ranked" : "match");
-          }}
-          onRange={() => {
-            setRound((n) => n + 1);
-            setPlaying("range");
-          }}
+          back={flat ? "Community" : "Lobby"}
+          onBack={flat ? onBack : () => setPage(null)}
+          onPlay={(ranked) => start(ranked ? "ranked" : "match")}
+          onRange={() => start("range")}
         />
-      )}
+      ) : null}
     </div>
   );
 }
@@ -234,6 +283,9 @@ function ownedExtras(save: Save, owned: readonly string[]) {
 type Update = (patch: Partial<Save> | ((s: Save) => Partial<Save>)) => void;
 
 function Lobby({
+  tab,
+  setTab,
+  back,
   save,
   update,
   studio,
@@ -243,6 +295,10 @@ function Lobby({
   onPlay,
   onRange,
 }: {
+  tab: PageId;
+  setTab: (tab: PageId) => void;
+  /** Where the button at the top goes. */
+  back: string;
   save: Save;
   update: Update;
   studio: Studio | null;
@@ -253,7 +309,6 @@ function Lobby({
   onRange: () => void;
 }) {
   const { uid } = useHorizon();
-  const [tab, setTab] = useState<"play" | "shop" | "locker" | "leaders">("play");
   const { progress, missing: unready } = useProgress(uid);
   // ranked needs somewhere to keep your points
   const ranked = save.ranked && !!progress;
@@ -272,16 +327,16 @@ function Lobby({
         return { skins: on(weapon), loadout: carry(s.loadout, weapon) };
       });
     }
-    if (!stay) setTab("locker");
+    if (!stay) setTab("backpack");
   };
   return (
-    <div className="h-full overflow-y-auto bg-[radial-gradient(120%_70%_at_50%_0%,#ff8a3c55,#7a2f6a55_45%,transparent_75%)]">
+    <div className="absolute inset-0 overflow-y-auto bg-[#120b1c] bg-[radial-gradient(120%_70%_at_50%_0%,#ff8a3c55,#7a2f6a55_45%,transparent_75%)]">
       <div className="mx-auto max-w-6xl space-y-5 p-4 pb-28 md:p-8 md:pb-28">
         <button
           onClick={onBack}
           className="inline-flex items-center gap-1 rounded-full bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/20"
         >
-          <ArrowLeft className="h-4 w-4" /> Community
+          <ArrowLeft className="h-4 w-4" /> {back}
         </button>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -309,12 +364,16 @@ function Lobby({
           </dl>
         </div>
 
-        <nav className="flex w-fit rounded-full bg-white/10 p-1" aria-label="Duskfire">
+        <nav
+          className="flex w-fit max-w-full overflow-x-auto rounded-full bg-white/10 p-1"
+          aria-label="Duskfire"
+        >
           {(
             [
               ["play", "Play"],
+              ["weapons", "Weapons"],
               ["shop", "Shop"],
-              ["locker", "Locker"],
+              ["backpack", "Backpack"],
               ["leaders", "Leaderboard"],
             ] as const
           ).map(([id, text]) => (
@@ -323,7 +382,7 @@ function Lobby({
               onClick={() => setTab(id)}
               aria-current={tab === id ? "page" : undefined}
               className={cn(
-                "rounded-full px-3.5 py-2 font-display text-sm font-extrabold transition sm:px-6 sm:text-base",
+                "rounded-full px-2.5 py-2 font-display text-xs font-extrabold transition sm:px-6 sm:text-base",
                 tab === id ? "bg-white text-[#1a1026]" : "text-white/80 hover:text-white",
               )}
             >
@@ -342,7 +401,7 @@ function Lobby({
             onWear={wear}
           />
         )}
-        {tab === "locker" && (
+        {tab === "backpack" && (
           <>
             <LookPicker
               loadout={save.loadout}
@@ -362,6 +421,14 @@ function Lobby({
               onVictory={(victory) => update({ victory })}
             />
           </>
+        )}
+        {tab === "weapons" && (
+          <LoadoutPicker
+            skins={ownedSkins(save.skins, owned, ALL_WEAPONS)}
+            value={save.loadout}
+            onChange={(loadout) => update({ loadout })}
+            studio={studio}
+          />
         )}
         {tab === "play" && (
           <>
@@ -424,12 +491,6 @@ function Lobby({
             <Tasks uid={uid} studio={studio} />
             <EarnedTrack progress={progress} owned={owned} studio={studio} />
             {!ranked && <MapPicker value={save.map} onChange={(map) => update({ map })} />}
-            <LoadoutPicker
-              skins={ownedSkins(save.skins, owned, ALL_WEAPONS)}
-              value={save.loadout}
-              onChange={(loadout) => update({ loadout })}
-              studio={studio}
-            />
             <Settings save={save} update={update} />
             <Controls />
           </>
@@ -1638,51 +1699,6 @@ const SHORT: Record<EquipId, string> = {
 };
 
 /** Your emotes. Keys on a computer, taps on a phone. */
-function EmoteMenu({
-  emotes,
-  studio,
-  touch,
-  onPick,
-  onClose,
-}: {
-  emotes: EmoteId[];
-  studio: Studio | null;
-  touch: boolean;
-  onPick: (id: EmoteId) => void;
-  onClose: () => void;
-}) {
-  return (
-    <div
-      className={cn(
-        "absolute inset-0 flex items-center justify-center p-4",
-        touch ? "touch-auto bg-black/45" : "pointer-events-none",
-      )}
-      onPointerDown={onClose}
-    >
-      <div className="grid max-w-2xl grid-cols-5 gap-2 rounded-3xl bg-[#1a1026]/85 p-3">
-        {emotes.map((id, i) => (
-          <button
-            key={id}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              onPick(id);
-            }}
-            className="flex w-full min-w-0 flex-col items-center rounded-2xl bg-white/5 p-2 text-center text-xs font-bold leading-tight"
-          >
-            <Picture studio={studio} id={`emote:${id}`} className="h-16 w-full md:h-20" />
-            <span className="mt-1">
-              {!touch && (
-                <kbd className="mr-1 rounded bg-white/20 px-1.5 font-sans">{(i + 1) % 10}</kbd>
-              )}
-              {EMOTES[id].name}
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /** Choosing weapons in the match, which waits until you're done. */
 function LoadoutScreen({
   practice,

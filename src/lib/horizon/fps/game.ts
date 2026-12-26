@@ -145,7 +145,7 @@ export interface GameEvents {
   over: (r: Result) => void;
 }
 
-const HELD: Record<string, "f" | "b" | "l" | "r" | "sprint" | "crouch" | "jump"> = {
+export const HELD: Record<string, "f" | "b" | "l" | "r" | "sprint" | "crouch" | "jump"> = {
   KeyW: "f",
   ArrowUp: "f",
   KeyS: "b",
@@ -171,7 +171,7 @@ const ZONES = {
 
 /** Remembers what this device managed last time. */
 const AUTO_KEY = "duskfire:auto-graphics";
-function autoQuality(touch: boolean): Quality {
+export function autoQuality(touch: boolean): Quality {
   const best = touch ? 1 : 2;
   try {
     const last = localStorage.getItem(AUTO_KEY);

@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { ALL_ITEMS } from "./catalog";
+import { EMOTES } from "./emotes";
+import { HUB, HUB_START, SPOTS, STAFF, spotAt } from "./hub";
+import { packMove, readCard, readMove } from "./hub-net";
+import { Match, idle } from "./sim";
+import { DEFAULT_LOADOUT } from "./weapons";
+
+const hub = () => new Match("hub", "normal", { name: "Me", loadout: DEFAULT_LOADOUT }, () => 0.5);
+
+describe("the walk-around lobby", () => {
+  it("has only you in it, and never ends", () => {
+    const m = hub();
+    expect(m.fighters).toHaveLength(1);
+    expect(m.fighters[0]!.pos).toMatchObject(HUB_START);
+    for (let i = 0; i < 600; i++) m.step(0.05, { ...idle(), fire: true });
+    expect(m.over).toBe(false);
+    expect(m.fighters[0]!.alive).toBe(true);
+  });
+
+  it("can walk to every pad", () => {
+    for (const s of SPOTS) {
+      const m = hub();
+      const me = m.fighters[0]!;
+      const path = m.nav.path(me.pos, { x: s.x, y: 0, z: s.z });
+      expect(path.length, s.name).toBeGreaterThan(0);
+      me.pos = { x: s.x, y: 0, z: s.z };
+      m.step(0.05, idle());
+      expect(spotAt(me.pos)?.name).toBe(s.name);
+    }
+    expect(spotAt({ ...HUB_START, y: 0 })).toBeNull();
+  });
+
+  it("keeps pads apart and inside the walls", () => {
+    for (const a of SPOTS) {
+      expect(Math.abs(a.x) + a.r).toBeLessThan(HUB.halfX);
+      expect(Math.abs(a.z) + a.r).toBeLessThan(HUB.halfZ);
+      for (const b of SPOTS)
+        if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.r + b.r);
+    }
+    for (const s of STAFF) if (s.emote) expect(EMOTES[s.emote].loop).toBe(true);
+  });
+
+  it("leaves other people where they say they are", () => {
+    const m = hub();
+    const f = m.addPuppet("Mira");
+    f.alive = true;
+    f.pos = { x: 3, y: 5, z: 2 };
+    m.step(0.5, idle());
+    expect(f.pos).toEqual({ x: 3, y: 5, z: 2 });
+  });
+});
+
+describe("what other people send", () => {
+  it("comes back the same", () => {
+    const move = { pos: { x: 1.5, y: 0.8, z: -3 }, yaw: 0.25, slot: 1, emote: "drums" } as const;
+    expect(readMove(JSON.parse(JSON.stringify(packMove("a", move))))).toEqual({ id: "a", move });
+  });
+
+  it("is refused or put right when it makes no sense", () => {
+    for (const bad of [null, 5, {}, { id: 1, m: [] }, { id: "a", m: [0, 0, 0, 0, 0] }])
+      expect(readMove(bad)).toBeNull();
+    expect(readMove({ id: "a", m: ["x", 0, 0, 0, 0, 0] })).toBeNull();
+    const far = readMove({ id: "a", m: [900, -9, -900, 0, 7, 999] })!.move;
+    expect(far).toEqual({ pos: { x: 30, y: 0, z: -30 }, yaw: 0, slot: 0, emote: null });
+    expect(readCard(null)).toMatchObject({ name: "Player", xp: 0, rp: 0, streak: 0 });
+    const c = readCard({
+      name: "x".repeat(99),
+      xp: -4,
+      rp: Infinity,
+      loadout: { primary: "nuke" },
+      skins: { rifle: "nope", nuke: "dragon", sniper: "prism" },
+    });
+    expect(c.name).toHaveLength(24);
+    expect(c.xp + c.rp).toBe(0);
+    expect(c.loadout.primary).toBe("rifle");
+    expect(c.skins).toEqual({ sniper: "prism" });
+    expect(ALL_ITEMS).toContain("skin:prism");
+  });
+});

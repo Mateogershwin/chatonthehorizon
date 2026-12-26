@@ -392,7 +392,7 @@ export function buildScenery(scene: THREE.Scene, map: MapDef, boxes: Box[], keep
     for (const s of [-1, 1])
       sign("DUSKFIRE", hex(theme.neon[s < 0 ? 0 : 1]), s * 7.65, 4.15, 0, (s * Math.PI) / 2);
   for (const b of map.signs ?? []) {
-    sign(b.text, hex(theme.neon[0]), b.x, b.y, b.z, b.turn ?? -Math.PI / 2, b.w);
+    sign(b.text, hex(b.color ?? theme.neon[0]), b.x, b.y, b.z, b.turn ?? -Math.PI / 2, b.w);
   }
   if (map.bay) {
     const { x, z, r } = map.bay;

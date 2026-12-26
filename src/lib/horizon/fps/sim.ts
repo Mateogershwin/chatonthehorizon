@@ -42,10 +42,11 @@ import type { EffectId } from "./catalog";
 import { EMOTES, type EmoteId } from "./emotes";
 import { randomLook, type Skins } from "./skins";
 import { gunOf } from "./twists";
+import { HUB, HUB_START } from "./hub";
 import { DRILLS, RANGE, START, drillCommand, type Drill } from "./range";
 import { botCommand, newBrain, type Brain, type Difficulty } from "./bots";
 
-export type ModeId = "teams" | "solo" | "range";
+export type ModeId = "teams" | "solo" | "range" | "hub";
 /** The ones with a winner. The range is only for practice. */
 export const MATCH_MODES = ["teams", "solo"] as const satisfies ModeId[];
 export const MODES: Record<ModeId, { name: string; blurb: string; goal: number; time: number }> = {
@@ -64,6 +65,12 @@ export const MODES: Record<ModeId, { name: string; blurb: string; goal: number; 
   range: {
     name: "Shooting range",
     blurb: "Try any weapon or skin on practice robots. No clock, and you can't get hurt.",
+    goal: Infinity,
+    time: Infinity,
+  },
+  hub: {
+    name: "Lobby",
+    blurb: "Walk around, meet people and step on a pad to play.",
     goal: Infinity,
     time: Infinity,
   },
@@ -117,6 +124,8 @@ export interface Fighter {
   name: string;
   team: number;
   bot: Brain | null;
+  /** Moved by something else: another person in the lobby, or someone who works there. */
+  puppet: boolean;
   /** What it does in the shooting range, which way it's walking, and how long it has aimed. */
   drill: Drill | null;
   lane: 1 | -1;
@@ -347,16 +356,17 @@ export class Match {
     public rand: () => number = Math.random,
     map: MapId = "depot",
   ) {
-    this.map = mode === "range" ? RANGE : MAPS[map];
+    this.map = mode === "range" ? RANGE : mode === "hub" ? HUB : MAPS[map];
+    const alone = mode === "range" || mode === "hub";
     this.boxes = makeBoxes(this.map);
     this.nav = new NavGrid(this.boxes, this.map);
     for (const [x, z] of this.map.pads)
       for (const s of [1, -1])
         this.zones.push(this.zone("jumppad", -1, v3(x * s, 0, z * s), Infinity, 0.9));
     this.left = MODES[mode].time;
-    if (mode === "range") this.countdown = 0;
+    if (alone) this.countdown = 0;
     const names = [...BOT_NAMES].sort(() => rand() - 0.5);
-    for (let i = 0; i < (mode === "range" ? 1 : 8); i++) {
+    for (let i = 0; i < (alone ? 1 : 8); i++) {
       const isMe = i === 0 && me !== null;
       const team = mode === "solo" ? i : i < 4 ? 0 : 1;
       const f = this.makeFighter(i, isMe ? me.name : (names[i] ?? `Bot ${i}`), team);
@@ -385,12 +395,21 @@ export class Match {
     this.events = [];
   }
 
+  /** Someone else in the lobby. */
+  addPuppet(name: string): Fighter {
+    const f = this.makeFighter(this.fighters.length, name, 0);
+    f.puppet = true;
+    this.fighters.push(f);
+    return f;
+  }
+
   private makeFighter(id: number, name: string, team: number): Fighter {
     return {
       id,
       name,
       team,
       bot: null,
+      puppet: false,
       drill: null,
       lane: 1,
       waited: 0,
@@ -517,6 +536,7 @@ export class Match {
         best = s;
       }
     }
+    if (this.mode === "hub") best = { ...HUB_START, side: 0 };
     if (this.mode === "range") best = { ...(f.drill ?? START), side: 0 };
     if (f.bot) {
       const l = f.bot.pickLoadout();
@@ -578,6 +598,7 @@ export class Match {
     this.left -= dt;
     if (this.mode === "range") this.restock(dt);
     for (const f of this.fighters) {
+      if (f.puppet) continue;
       if (!f.alive) {
         f.respawn -= dt;
         if (f.respawn <= 0) this.spawn(f);
@@ -608,7 +629,7 @@ export class Match {
   }
 
   private checkOver() {
-    if (this.mode === "range") return;
+    if (this.mode === "range" || this.mode === "hub") return;
     const teams = [...new Set(this.fighters.map((f) => f.team))];
     const scores = teams.map((t) => this.teamScore(t));
     const top = Math.max(...scores);
