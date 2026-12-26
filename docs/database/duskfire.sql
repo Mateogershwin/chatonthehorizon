@@ -10,7 +10,8 @@
 -- How cheating is kept in check:
 --   * A match has to be started here (duskfire_start) before it can be finished, once, within 2 hours.
 --   * The server times the match. More eliminations than fit in that time are refused. Matches played
---     side by side don't get the same minutes twice.
+--     side by side don't get the same minutes twice. Horizon's owner is let off this one, because the
+--     owner powers win a match in seconds. The daily limits still count for them.
 --   * The game runs in the player's browser, so a cheater could still invent believable numbers. The
 --     daily limits above are what stop that from being worth much.
 
@@ -145,6 +146,8 @@ DECLARE
   d timestamptz := current_date::timestamptz;
   last_end timestamptz;
   secs numeric;
+  -- Horizon's owner has powers that win a match in seconds, so the speed checks aren't for them
+  boss boolean := public.is_true_owner(auth.uid());
   k int := coalesce((_stats->>'kills')::int, 0);
   h int := coalesce((_stats->>'heads')::int, 0);
   m int := coalesce((_stats->>'melee')::int, 0);
@@ -169,11 +172,12 @@ BEGIN
 
   SELECT max(finished_at) INTO last_end FROM public.duskfire_runs WHERE user_id = me;
   secs := extract(epoch FROM now() - greatest(r.started_at, coalesce(last_end, r.started_at)));
-  IF k < 0 OR h < 0 OR m < 0 OR k > 60 OR k > secs / 2.5 + 3 THEN
+  IF boss THEN k := least(k, 60); END IF;
+  IF k < 0 OR h < 0 OR m < 0 OR k > 60 OR (NOT boss AND k > secs / 2.5 + 3) THEN
     UPDATE public.duskfire_runs SET finished_at = now(), map = place WHERE id = r.id;
     RETURN jsonb_build_object('counted', false, 'ko_glomes', 0, 'task_glomes', 0, 'tasks', '[]'::jsonb, 'items', '[]'::jsonb);
   END IF;
-  whole := whole AND secs >= 60;
+  whole := whole AND (boss OR secs >= 60);
 
   pay := least(k, greatest(0, 100 - (SELECT coalesce(sum(glomes), 0)::int FROM public.duskfire_runs
     WHERE user_id = me AND finished_at >= d)));

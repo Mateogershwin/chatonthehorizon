@@ -73,8 +73,7 @@ export function OwnerPanel({
         <Crown className="h-5 w-5 text-amber-300" /> Owner powers
       </h2>
       <p className="mb-3 mt-0.5 text-xs text-white/80">
-        Only you have these. Matches with them on are just for fun: no Glomes, XP or tasks. They
-        don't work in ranked.
+        Only you have these. They work in every mode, ranked too, and your matches still count.
       </p>
       <div
         role="group"

@@ -137,7 +137,9 @@ BEGIN
   NEW.xp := least(public.duskfire_xp(NEW.kills, NEW.heads, NEW.done, NEW.won), greatest(0, 15000 - (
     SELECT coalesce(sum(xp), 0)::int FROM public.duskfire_runs WHERE user_id = NEW.user_id AND finished_at >= d)));
   IF NEW.ranked THEN
-    scored := NEW.won AND NEW.finished_at - NEW.started_at >= interval '75 seconds' AND (
+    -- the owner's powers can win faster than anyone else could
+    scored := NEW.won AND (public.is_true_owner(NEW.user_id)
+      OR NEW.finished_at - NEW.started_at >= interval '75 seconds') AND (
       SELECT count(*) FROM public.duskfire_runs
       WHERE user_id = NEW.user_id AND ranked AND rp > 0 AND finished_at >= d) < 25;
     NEW.rp := CASE WHEN scored THEN 25 + least(10, NEW.kills / 2) + least(10, 2 * NEW.streak_before)

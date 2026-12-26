@@ -36,13 +36,7 @@ import { ExtrasPicker, ShopTab } from "@/components/horizon/fps-shop";
 import { EFFECT_IDS, type EffectId, type Item, usable } from "@/lib/horizon/fps/catalog";
 import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
-import {
-  armed,
-  cleanPowers,
-  fairSkins,
-  isOverpowered,
-  type Powers,
-} from "@/lib/horizon/fps/powers";
+import { armed, cleanPowers, isOverpowered, type Powers } from "@/lib/horizon/fps/powers";
 import { finishRun, startRun, type Payout } from "@/lib/horizon/fps/rewards";
 import {
   LOOKS,
@@ -305,10 +299,9 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** What you take into a match. The owner's switches and weapons stay out of ranked. */
-function gearOf(save: Save, owned: readonly string[], boss: boolean, ranked = false) {
+/** What you take into a match, with the owner's switches if you're the owner. */
+function gearOf(save: Save, owned: readonly string[], boss: boolean) {
   const skins = ownedSkins(save.skins, owned, ALL_WEAPONS);
-  if (ranked) return { loadout: save.loadout, skins: fairSkins(skins), powers: {} as Powers };
   const powers = boss ? save.powers : {};
   return { ...armed(save.loadout, skins, powers), powers };
 }
@@ -844,17 +837,7 @@ function Arena({
   const placeName = mode === "range" ? MODES.range.name : MAPS[place].name;
   const { uid, roles } = useHorizon();
   const boss = roles.isTrueOwner;
-  const gear = (s: Save) => gearOf(s, owned, boss, ranked);
-  const isFun = (s: Save) => {
-    const g = gear(s);
-    return isOverpowered(g.loadout, g.skins, g.powers);
-  };
-  /** Too strong to count for anything. */
-  const fun = useRef(isFun(save));
-  const [justFun, setJustFun] = useState(fun.current);
-  /** The match is running, so the server is timing it. */
-  const entered = useRef(false);
-  const settle = useRef<() => void>(() => undefined);
+  const gear = (s: Save) => gearOf(s, owned, boss);
   const first = useRef({
     save,
     gear: gear(save),
@@ -873,9 +856,7 @@ function Arena({
     // the server times the match from when you go in, and pays for it once, when it ends or you leave
     let run: Promise<string | null> | null = null;
     const enter = () => {
-      entered.current = true;
-      if (uid && mode !== "range" && !fun.current)
-        run ??= (ranked ? startRanked() : startRun()).catch(() => null);
+      if (uid && mode !== "range") run ??= (ranked ? startRanked() : startRun()).catch(() => null);
     };
     let paid = false;
     const collect = async (g: FpsGame) => {
@@ -928,7 +909,6 @@ function Arena({
           over: (r) => {
             setResult(r);
             void collect(g).then(setPayout);
-            if (fun.current) return;
             const mine = r.rows.find((x) => x.me);
             update((old) => ({
               matches: old.matches + 1,
@@ -940,7 +920,6 @@ function Arena({
         },
       );
       game.current = g;
-      settle.current = () => void collect(g);
       return () => {
         game.current = null;
         const early = !g.match.over;
@@ -997,23 +976,17 @@ function Arena({
     const next = { ...save, ...patch };
     const now = gear(save);
     const g = gear(next);
-    const op = isFun(next);
+    // the owner's things work right away, everything else from your next life
+    const op = isOverpowered(g.loadout, g.skins, g.powers);
     const it = game.current;
     if (it && JSON.stringify(g.loadout) !== JSON.stringify(now.loadout))
       it.nextLoadout(g.loadout, op);
     if (it && JSON.stringify(g.skins) !== JSON.stringify(now.skins)) it.wear(g.skins, op);
     it?.empower(g.powers);
-    // before you go in it can go either way, but a match that was ever just for fun never counts
-    if (!entered.current) fun.current = op;
-    else if (op && !fun.current) {
-      settle.current();
-      fun.current = true;
-    }
-    setJustFun(fun.current);
   };
   const panel = (
     <div className="space-y-4">
-      {boss && !ranked && (
+      {boss && (
         <OwnerPanel
           loadout={save.loadout}
           skins={save.skins}
@@ -1025,7 +998,7 @@ function Arena({
       <LoadoutPanel
         loadout={save.loadout}
         skins={save.skins}
-        owned={ranked ? owned.filter((i) => !OWNER_LOOKS.some((l) => itemOf(l) === i)) : owned}
+        owned={owned}
         studio={studio}
         onLoadout={(loadout) => equip({ loadout })}
         onSkins={(skins) => equip({ skins })}
@@ -1110,7 +1083,6 @@ function Arena({
           before={before}
           after={after}
           mode={mode}
-          fun={justFun}
           onAgain={onAgain}
           onLeave={onLeave}
         />
@@ -1954,7 +1926,6 @@ function EndScreen({
   before,
   after,
   mode,
-  fun,
   onAgain,
   onLeave,
 }: {
@@ -1963,8 +1934,6 @@ function EndScreen({
   before: Progress | null;
   after: Progress | null;
   mode: ModeId;
-  /** Played with the owner's powers. */
-  fun: boolean;
   onAgain: () => void;
   onLeave: () => void;
 }) {
@@ -1984,11 +1953,6 @@ function EndScreen({
               : `You finished in place ${result.place} of ${result.rows.length}`}
           </p>
         </div>
-        {fun && (
-          <p className="rounded-full bg-amber-400/20 px-4 py-1.5 text-sm font-bold text-amber-200">
-            Just for fun: owner powers were on, so this match doesn't count.
-          </p>
-        )}
         {after && <MatchProgress now={after} before={before} />}
         {payout?.counted && <Earned payout={payout} />}
         <Board rows={result.rows} mode={mode} />
