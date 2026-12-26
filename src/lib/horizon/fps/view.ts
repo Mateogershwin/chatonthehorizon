@@ -103,6 +103,8 @@ export class FpsView {
   private shake = 0;
   private deadCam = 0;
   private outside = 0;
+  /** Seen from behind, as in the lobby. */
+  private readonly behind: boolean;
   private wells: { at: V3; t: number }[] = [];
   private clock = 0;
   private size = { w: 1, h: 1 };
@@ -116,6 +118,7 @@ export class FpsView {
     /** The fighter whose eyes we look through. */
     private meId = 0,
   ) {
+    this.behind = match.mode === "hub";
     this.quality = quality;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -276,7 +279,7 @@ export class FpsView {
       const gun = new RenderPass(this.gunScene, this.gunCamera);
       gun.clear = false;
       gun.clearDepth = true;
-      c.addPass(gun);
+      if (!this.behind) c.addPass(gun);
       c.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.5, 1.05));
       c.addPass(new OutputPass());
       this.composer = c;
@@ -335,6 +338,7 @@ export class FpsView {
     else {
       this.renderer.autoClear = true;
       this.renderer.render(this.scene, this.camera);
+      if (this.behind) return;
       this.renderer.autoClear = false;
       this.renderer.clearDepth();
       this.renderer.render(this.gunScene, this.gunCamera);
@@ -368,6 +372,20 @@ export class FpsView {
       const up = Math.min(1, this.deadCam / 1.2);
       cam.position.set(me.pos.x, me.pos.y + 1.2 + smooth(up) * 1.3, me.pos.z);
       cam.rotation.set(-0.25 - up * 0.5, me.yaw, 0, "YXZ");
+    }
+    if (this.behind) {
+      // over the shoulder, closer when there's a wall in the way
+      const pitch = clamp(me.pitch, -0.9, 0.45) - 0.12;
+      const from = v(me.pos.x, this.eyeY + 0.22, me.pos.z);
+      const back = v(
+        Math.sin(me.yaw) * Math.cos(pitch),
+        -Math.sin(pitch),
+        Math.cos(me.yaw) * Math.cos(pitch),
+      );
+      const room = (rayBoxes(this.match.boxes, from, back, 4.4)?.t ?? 4.4) - 0.35;
+      const far = Math.min(room, back.y < -0.05 ? (from.y - 0.25) / -back.y : room);
+      cam.position.set(from.x + back.x * far, from.y + back.y * far, from.z + back.z * far);
+      cam.rotation.set(pitch, me.yaw, 0, "YXZ");
     }
     // emotes are seen from the outside: the camera swings round to the front
     const show = me.alive && me.emote ? 1 : 0;
@@ -413,7 +431,7 @@ export class FpsView {
     const robot = buildRobot(b, a, g, x, this.finishes);
     robot.group.scale.set(1.14, 1, 1.14);
     let marker: THREE.Mesh | null = null;
-    if (ally && f.id !== this.meId) {
+    if (ally && f.id !== this.meId && !this.behind) {
       marker = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.15, 4), g);
       marker.rotation.x = Math.PI;
       marker.position.y = 2.15;
@@ -438,10 +456,10 @@ export class FpsView {
   private moveBodies(dt: number) {
     for (const f of this.match.fighters) {
       const self = f.id === this.meId;
-      if (self && !f.emote && !this.bodies.has(f.id)) continue;
+      if (self && !this.behind && !f.emote && !this.bodies.has(f.id)) continue;
       const b = this.body(f);
       const { robot } = b;
-      robot.group.visible = f.alive && (!self || !!f.emote);
+      robot.group.visible = f.alive && (!self || this.behind || !!f.emote);
       if (!robot.group.visible) continue;
       robot.hand.visible = !f.emote;
       if (f.emote) {
