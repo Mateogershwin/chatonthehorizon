@@ -136,6 +136,62 @@ END $$;
 REVOKE ALL ON FUNCTION public.duskfire_start() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.duskfire_start() TO authenticated;
 
+-- The overpowered weapons. Horizon's owner has them all, and can give them to people by username.
+CREATE OR REPLACE FUNCTION public.duskfire_owner_items()
+RETURNS text[] LANGUAGE sql IMMUTABLE SET search_path = public AS $$
+  SELECT ARRAY['skin:supernova', 'skin:judgement', 'skin:singularity', 'skin:thunderclap', 'skin:banhammer']
+$$;
+-- The owner, and everyone they gave one of these to. They win faster than anyone else could.
+CREATE OR REPLACE FUNCTION public.duskfire_overpowered(_user uuid)
+RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  RETURN public.is_true_owner(_user) OR EXISTS (
+    SELECT 1 FROM public.duskfire_items WHERE user_id = _user AND item = ANY (public.duskfire_owner_items()));
+END $$;
+REVOKE ALL ON FUNCTION public.duskfire_owner_items(), public.duskfire_overpowered(uuid) FROM PUBLIC, anon, authenticated;
+
+-- Gives someone an owner weapon, or takes it back. Only for Horizon's owner, not admins or co-owners.
+CREATE OR REPLACE FUNCTION public.duskfire_set_owner_weapon(_username text, _item text, _on boolean)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE target uuid;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_true_owner(auth.uid()) THEN
+    RAISE EXCEPTION 'Only the owner can do this';
+  END IF;
+  SELECT id INTO target FROM public.profiles WHERE username = lower(trim(both '@ ' from coalesce(_username, '')));
+  IF target IS NULL THEN RAISE EXCEPTION 'No user found with that username'; END IF;
+  IF target = auth.uid() THEN RAISE EXCEPTION 'You already have all of them'; END IF;
+  IF _item IS NULL OR _item <> ALL (public.duskfire_owner_items()) THEN RAISE EXCEPTION 'That isn''t an owner weapon'; END IF;
+  IF _on THEN
+    INSERT INTO public.duskfire_items (user_id, item, source) VALUES (target, _item, 'owner') ON CONFLICT DO NOTHING;
+    -- they hear about it like any other gift, once
+    IF FOUND THEN
+      INSERT INTO public.gifts (from_user, to_user, item_id) VALUES (auth.uid(), target, 'duskfire:' || _item);
+    END IF;
+  ELSE
+    DELETE FROM public.duskfire_items WHERE user_id = target AND item = _item;
+  END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.duskfire_set_owner_weapon(text, text, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.duskfire_set_owner_weapon(text, text, boolean) TO authenticated;
+
+-- Who has been given owner weapons, and which.
+CREATE OR REPLACE FUNCTION public.duskfire_owner_weapons()
+RETURNS TABLE (user_id uuid, username text, display_name text, items text[])
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+#variable_conflict use_column
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_true_owner(auth.uid()) THEN
+    RAISE EXCEPTION 'Only the owner can do this';
+  END IF;
+  RETURN QUERY SELECT u.id, u.username, u.display_name, array_agg(d.item)
+    FROM public.duskfire_items d JOIN public.profiles u ON u.id = d.user_id
+    WHERE d.item = ANY (public.duskfire_owner_items())
+    GROUP BY u.id, u.username, u.display_name ORDER BY max(d.got_at) DESC;
+END $$;
+REVOKE ALL ON FUNCTION public.duskfire_owner_weapons() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.duskfire_owner_weapons() TO authenticated;
+
 -- Finish a match, or leave it early. _stats: { kills, heads, melee, map, done, won }.
 -- Returns { counted, ko_glomes, task_glomes, tasks: [], items: [] }.
 CREATE OR REPLACE FUNCTION public.duskfire_finish(_run uuid, _stats jsonb)
@@ -146,8 +202,8 @@ DECLARE
   d timestamptz := current_date::timestamptz;
   last_end timestamptz;
   secs numeric;
-  -- Horizon's owner has powers that win a match in seconds, so the speed checks aren't for them
-  boss boolean := public.is_true_owner(auth.uid());
+  -- owner weapons and powers win a match in seconds, so the speed checks aren't for people who have them
+  boss boolean := public.duskfire_overpowered(auth.uid());
   k int := coalesce((_stats->>'kills')::int, 0);
   h int := coalesce((_stats->>'heads')::int, 0);
   m int := coalesce((_stats->>'melee')::int, 0);

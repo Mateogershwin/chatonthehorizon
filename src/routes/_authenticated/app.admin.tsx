@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -17,6 +17,9 @@ import { HorizonModeration } from "@/components/horizon/moderation";
 import { AdminDecorationTools } from "@/components/horizon/admin-cosmetics";
 import { OwnerDrops } from "@/components/horizon/owner-drops";
 import { canChangeMemberBadge } from "@/lib/badge-permissions";
+
+// it comes with Duskfire's 3D weapons, so it only loads for the owner
+const OwnerWeapons = lazy(() => import("@/components/horizon/admin-duskfire"));
 
 export const Route = createFileRoute("/_authenticated/app/admin")({
   head: () => ({ meta: [
@@ -106,6 +109,12 @@ function AdminPage() {
           </section>
 
           <OwnerDrops />
+
+          {roles.isTrueOwner && (
+            <Suspense fallback={null}>
+              <OwnerWeapons />
+            </Suspense>
+          )}
 
           <AdminDecorationTools />
 

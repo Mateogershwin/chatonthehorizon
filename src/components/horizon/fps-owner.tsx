@@ -23,6 +23,7 @@ import {
   OWNER_LOOKS,
   STANDARD,
   dress,
+  itemOf,
   lookOf,
   skinOf,
   wrapOf,
@@ -32,13 +33,18 @@ import {
 import type { Studio } from "@/lib/horizon/fps/thumbs";
 import { carries, carry, type Loadout } from "@/lib/horizon/fps/weapons";
 
+/** The owner's weapons and switches. Someone who was given weapons only sees those. */
 export function OwnerPanel({
+  owned,
+  boss,
   loadout,
   skins,
   powers,
   studio,
   onChange,
 }: {
+  owned: readonly string[];
+  boss: boolean;
   loadout: Loadout;
   skins: Skins;
   powers: Powers;
@@ -67,20 +73,24 @@ export function OwnerPanel({
       ...(l === "banhammer" && hammer ? { powers: rest } : {}),
     });
   };
+  const looks = OWNER_LOOKS.filter((l) => owned.includes(itemOf(l)));
+  if (!looks.length) return null;
   return (
     <section className="rounded-2xl border-2 border-amber-300/60 bg-gradient-to-br from-amber-400/20 to-rose-500/15 p-4">
       <h2 className="flex items-center gap-2 font-display text-lg font-extrabold">
-        <Crown className="h-5 w-5 text-amber-300" /> Owner powers
+        <Crown className="h-5 w-5 text-amber-300" /> {boss ? "Owner powers" : "Owner weapons"}
       </h2>
       <p className="mb-3 mt-0.5 text-xs text-white/80">
-        Only you have these. They work in every mode, ranked too, and your matches still count.
+        {boss
+          ? "They work in every mode, ranked too, and your matches still count."
+          : "Horizon's owner gave you these. They work in every mode, ranked too."}
       </p>
       <div
         role="group"
         aria-label="Owner weapons"
         className="grid grid-cols-2 gap-2 md:grid-cols-5"
       >
-        {OWNER_LOOKS.map((l) => (
+        {looks.map((l) => (
           <button
             key={l}
             onClick={() => take(l)}
@@ -93,45 +103,47 @@ export function OwnerPanel({
           </button>
         ))}
       </div>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {POWERS.map(({ id, name, blurb }) => {
-          const on = !!powers[id];
-          return (
-            <button
-              key={id}
-              role="switch"
-              aria-checked={on}
-              onClick={() => {
-                const { [id]: _, ...rest } = powers;
-                onChange({ powers: on ? rest : { ...powers, [id]: true } });
-              }}
-              className={cn(
-                "flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition",
-                picked(on),
-              )}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block font-display font-extrabold">{name}</span>
-                <span className="block text-xs leading-snug text-white/75">{blurb}</span>
-              </span>
-              <span
-                aria-hidden
+      {boss && (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {POWERS.map(({ id, name, blurb }) => {
+            const on = !!powers[id];
+            return (
+              <button
+                key={id}
+                role="switch"
+                aria-checked={on}
+                onClick={() => {
+                  const { [id]: _, ...rest } = powers;
+                  onChange({ powers: on ? rest : { ...powers, [id]: true } });
+                }}
                 className={cn(
-                  "h-7 w-12 shrink-0 rounded-full p-1 transition",
-                  on ? "bg-amber-400" : "bg-white/20",
+                  "flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition",
+                  picked(on),
                 )}
               >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display font-extrabold">{name}</span>
+                  <span className="block text-xs leading-snug text-white/75">{blurb}</span>
+                </span>
                 <span
+                  aria-hidden
                   className={cn(
-                    "block h-5 w-5 rounded-full bg-white transition-transform",
-                    on && "translate-x-5",
+                    "h-7 w-12 shrink-0 rounded-full p-1 transition",
+                    on ? "bg-amber-400" : "bg-white/20",
                   )}
-                />
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                >
+                  <span
+                    className={cn(
+                      "block h-5 w-5 rounded-full bg-white transition-transform",
+                      on && "translate-x-5",
+                    )}
+                  />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

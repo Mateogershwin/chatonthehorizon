@@ -101,6 +101,7 @@ export const itemInfo = (item: string) => CATALOG.find((x) => x.item === item);
 /** The name of anything that can be a gift, passes too. */
 export const itemName = (item: string) =>
   itemInfo(item)?.name ??
+  OWNER_LOOKS.map((id) => LOOKS[id]).find((l) => itemOf(l.id) === item)?.name ??
   PASS_IDS.map((id) => PASSES[id]).find((p) => passItem(p.id) === item)?.name ??
   "a Duskfire item";
 

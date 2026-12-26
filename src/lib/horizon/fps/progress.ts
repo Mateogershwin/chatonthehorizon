@@ -206,6 +206,28 @@ export async function duskfireLeaders(by: BoardBy): Promise<Leader[]> {
   return (data ?? []) as Leader[];
 }
 
+export interface ArmedPlayer {
+  user_id: string;
+  username: string | null;
+  display_name: string;
+  items: string[];
+}
+/** Who has been given owner weapons. Only Horizon's owner gets an answer. */
+export async function ownerWeapons(): Promise<ArmedPlayer[]> {
+  const { data, error } = await db.rpc("duskfire_owner_weapons");
+  if (error) throw error;
+  return (data ?? []) as ArmedPlayer[];
+}
+/** Gives someone an owner weapon, or takes it back. The database checks that you're the owner. */
+export async function setOwnerWeapon(username: string, item: string, on: boolean) {
+  const { error } = await db.rpc("duskfire_set_owner_weapon", {
+    _username: username,
+    _item: item,
+    _on: on,
+  });
+  if (error) throw error;
+}
+
 export interface BannedPlayer {
   user_id: string;
   username: string | null;
