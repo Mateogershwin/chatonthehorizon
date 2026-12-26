@@ -15,6 +15,7 @@
 --   * A ranked match counts as lost from the moment it starts. Winning gives the points back and more, so
 --     closing the page never saves anyone from a loss.
 --   * A ranked win needs a match of at least 75 seconds, and only 25 ranked wins a day give points.
+--     Neither is asked of Horizon's owner, whose powers win much faster.
 --   * At most 15,000 XP a day.
 --   * Matches are against bots in the player's own browser, so someone could still pretend to win slowly.
 --
@@ -137,11 +138,11 @@ BEGIN
   NEW.xp := least(public.duskfire_xp(NEW.kills, NEW.heads, NEW.done, NEW.won), greatest(0, 15000 - (
     SELECT coalesce(sum(xp), 0)::int FROM public.duskfire_runs WHERE user_id = NEW.user_id AND finished_at >= d)));
   IF NEW.ranked THEN
-    -- the owner's powers can win faster than anyone else could
+    -- the owner's powers can win faster and more often than anyone else could, so every win of theirs scores
     scored := NEW.won AND (public.is_true_owner(NEW.user_id)
-      OR NEW.finished_at - NEW.started_at >= interval '75 seconds') AND (
-      SELECT count(*) FROM public.duskfire_runs
-      WHERE user_id = NEW.user_id AND ranked AND rp > 0 AND finished_at >= d) < 25;
+      OR (NEW.finished_at - NEW.started_at >= interval '75 seconds' AND (
+        SELECT count(*) FROM public.duskfire_runs
+        WHERE user_id = NEW.user_id AND ranked AND rp > 0 AND finished_at >= d) < 25));
     NEW.rp := CASE WHEN scored THEN 25 + least(10, NEW.kills / 2) + least(10, 2 * NEW.streak_before)
                    WHEN NEW.won THEN 0 ELSE -NEW.stake END;
   END IF;

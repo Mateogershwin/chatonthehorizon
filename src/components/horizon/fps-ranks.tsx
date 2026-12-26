@@ -307,7 +307,9 @@ export function MatchProgress({ now, before }: { now: Progress; before: Progress
               {now.streak} {now.streak === 1 ? "win" : "wins"} in a row
             </b>
             <br />
-            <span className="text-white/70">Your best is {now.best_streak}.</span>
+            <span className="text-white/70">
+              Your best is {now.best_streak}. Only Ranked gives rank points.
+            </span>
           </p>
         </div>
       )}
