@@ -293,7 +293,12 @@ export function LookPicker({
       kind: "skin" as const,
       name: "Skin",
       on: skinOf(now),
-      looks: [STANDARD, ...LOOK_IDS.filter((l) => LOOKS[l].weapon === id)],
+      looks: [
+        STANDARD,
+        // the owner's come first, and nobody else is teased with them
+        ...LOOK_IDS.filter((l) => LOOKS[l].weapon === id && LOOKS[l].owner && has(l)),
+        ...LOOK_IDS.filter((l) => LOOKS[l].weapon === id && !LOOKS[l].owner),
+      ],
     },
     {
       kind: "wrap" as const,
@@ -385,6 +390,9 @@ export function LookPicker({
                 <span className="mt-2 block font-display font-extrabold leading-tight">
                   {layerName(kind, l)}
                 </span>
+                {LOOKS[l].owner && (
+                  <span className="text-xs font-bold text-amber-300">Owner weapon</span>
+                )}
                 {LOOKS[l].rarity && (
                   <span
                     className="text-xs font-bold"

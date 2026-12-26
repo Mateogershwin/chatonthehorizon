@@ -4,7 +4,15 @@
  */
 import { EMOTES, EMOTE_IDS, type EmoteId } from "./emotes";
 import { EARNED } from "./progress";
-import { CHRISTMAS_LOOKS, LOOKS, LOOK_IDS, itemOf, type LookId, type Rarity } from "./skins";
+import {
+  CHRISTMAS_LOOKS,
+  LOOKS,
+  LOOK_IDS,
+  OWNER_LOOKS,
+  itemOf,
+  type LookId,
+  type Rarity,
+} from "./skins";
 
 export type EffectId = "confetti" | "bubbles" | "petals" | "frost" | "voltage" | "collapse";
 export interface Effect {
@@ -199,9 +207,12 @@ export const ALL_ITEMS: readonly string[] = [
   ...EARNED.map((x) => itemOf(x.look)),
 ];
 
+/** Everything, with the overpowered weapons only Horizon's owner has. */
+export const OWNER_ITEMS: readonly string[] = [...ALL_ITEMS, ...OWNER_LOOKS.map(itemOf)];
+
 /** What someone can use: what they've found, or everything for Horizon's owner. */
 export const usable = (found: readonly string[], isTrueOwner: boolean) =>
-  isTrueOwner ? ALL_ITEMS : found;
+  isTrueOwner ? OWNER_ITEMS : found;
 
 /** The most boxes you can open in one go. */
 export const MOST_BOXES = 10;

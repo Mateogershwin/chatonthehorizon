@@ -206,6 +206,7 @@ export class HubGame {
     const { me } = this;
     if (JSON.stringify(me.loadout) !== JSON.stringify(card.loadout)) me.loadout = card.loadout;
     me.skins = card.skins;
+    me.powers = { octo: card.octo };
     this.mine.draw(card);
   }
 
@@ -224,6 +225,7 @@ export class HubGame {
     }
     g.f.loadout = card.loadout;
     g.f.skins = card.skins;
+    g.f.powers = { octo: card.octo };
     g.tag.draw(card);
   }
   leave(id: string) {

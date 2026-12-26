@@ -20,8 +20,9 @@ import {
   type ModeId,
   type SimEvent,
 } from "./sim";
-import type { Skins } from "./skins";
-import { DOTTED } from "./shot-art";
+import type { Powers } from "./powers";
+import { LOOKS, type Skins } from "./skins";
+import { DOTTED, isScope } from "./shot-art";
 import { gunOf, twistOf, type TwistId } from "./twists";
 import { FpsView, type Quality } from "./view";
 import {
@@ -41,6 +42,8 @@ export interface FeedLine {
   who: string;
   /** null when someone took themselves out. */
   how: WeaponId | EquipId | "barrel";
+  /** What to call it: a rebuilt weapon goes by its own name. */
+  title: string;
   head: boolean;
   byAlly: boolean;
   whoAlly: boolean;
@@ -57,6 +60,8 @@ export interface BoardRow {
   deaths: number;
   assists: number;
   score: number;
+  /** The Ban Hammer got them. */
+  banned: boolean;
 }
 export interface Hud {
   hp: number;
@@ -69,6 +74,8 @@ export interface Hud {
   slot: 0 | 1 | 2;
   ammo: number;
   mag: number;
+  /** It never runs out. */
+  endless: boolean;
   reloading: number;
   equips: [EquipId, number][];
   left: number;
@@ -128,6 +135,8 @@ export interface GameOptions {
   map: MapId;
   loadout: Loadout;
   skins: Skins;
+  /** Switches that only Horizon's owner has. */
+  powers: Powers;
   effect: EffectId | null;
   victory: EmoteId;
   /** The emotes on the wheel. */
@@ -230,6 +239,7 @@ export class FpsGame {
         name: opts.name,
         loadout: opts.loadout,
         skins: opts.skins,
+        powers: opts.powers,
         effect: opts.effect,
         victory: opts.victory,
       },
@@ -292,20 +302,25 @@ export class FpsGame {
     this.audio.setVolume(o.volume);
     if (o.quality !== "auto" && o.quality !== this.view.quality) this.view.setQuality(o.quality);
   }
-  nextLoadout(l: Loadout) {
+  nextLoadout(l: Loadout, now = false) {
     // before the match starts you can still change straight away
-    if (this.match.mode === "range") this.match.rearm(this.me, l);
+    if (now || this.match.mode === "range") this.match.rearm(this.me, l);
     else if (this.match.countdown > 0) {
       this.me.loadout = l;
       this.match.spawn(this.me);
     } else this.me.next = l;
   }
 
-  wear(skins: Skins) {
+  wear(skins: Skins, now = false) {
     this.me.skins = skins;
     // some skins hold more or less, so start with a full one
-    if (this.match.mode === "range") this.match.rearm(this.me, this.me.loadout);
+    if (now || this.match.mode === "range") this.match.rearm(this.me, this.me.loadout);
     else if (this.match.countdown > 0) this.match.spawn(this.me);
+  }
+
+  /** The owner can flip these in the middle of a match. */
+  empower(powers: Powers) {
+    this.me.powers = powers;
   }
 
   /** What this match has earned so far, also when you leave early. */
@@ -582,6 +597,7 @@ export class FpsGame {
         deaths: f.deaths,
         assists: f.assists,
         score: f.score,
+        banned: f.banned,
       }))
       .sort((a, b) =>
         this.match.mode === "solo" ? b.kills - a.kills || b.score - a.score : b.score - a.score,
@@ -648,6 +664,7 @@ export class FpsGame {
           by: by.name,
           who: who.name,
           how: e.with,
+          title: calledBy(e.with, by.skins),
           head: e.head,
           byAlly: by.team === me.team,
           whoAlly: who.team === me.team,
@@ -758,6 +775,7 @@ export class FpsGame {
       slot: me.slot,
       ammo: me.slot === 2 ? 0 : Math.floor(me.ammo[me.slot]),
       mag: isMelee(id) ? 0 : gunOf(me.skins, id).mag,
+      endless: !!me.powers.ammo,
       reloading:
         me.reloading > 0 && !isMelee(id) ? 1 - me.reloading / gunOf(me.skins, id).reload : 0,
       equips: me.loadout.equips.map((e, i) => [e, me.equips[i]!] as [EquipId, number]),
@@ -809,7 +827,7 @@ export class FpsGame {
       c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
     }
     for (const z of m.zones) {
-      if (z.kind === "recon") continue;
+      if (z.kind === "recon" || z.kind === "hole") continue;
       c.fillStyle = ZONES[z.kind];
       c.beginPath();
       c.arc(z.pos.x, z.pos.z, z.radius, 0, 7);
@@ -836,6 +854,16 @@ export class FpsGame {
     c.fill();
   }
 }
+
+/** What a weapon is called with these skins on. */
+function calledBy(id: WeaponId | EquipId | "barrel", skins: Skins) {
+  if (id === "barrel" || id in EQUIPS) return nameOf(id);
+  const twist = twistOf(skins, id as WeaponId);
+  return twist ? twistName(twist, id as WeaponId) : nameOf(id);
+}
+/** "Pixel Longsight", but just "Supernova". */
+export const twistName = (twist: TwistId, id: WeaponId) =>
+  isScope(twist) ? `${LOOKS[twist].name} ${nameOf(id)}` : LOOKS[twist].name;
 
 export const nameOf = (id: WeaponId | EquipId | "barrel") =>
   id === "barrel"

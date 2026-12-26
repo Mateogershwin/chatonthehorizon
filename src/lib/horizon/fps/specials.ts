@@ -41,6 +41,7 @@ import {
   eclipse,
   hotstreak,
 } from "./specials-earned";
+import { banhammer, judgement, singularity, supernova, thunderclap } from "./specials-owner";
 import type { TwistId } from "./twists";
 
 const guns = {
@@ -778,6 +779,11 @@ export const SPECIALS: Record<TwistId, (b: Bench) => void> = {
   prism,
   eclipse,
   hotstreak,
+  supernova,
+  judgement,
+  singularity,
+  thunderclap,
+  banhammer,
   // drawn with the arm
   boxing: () => undefined,
 };

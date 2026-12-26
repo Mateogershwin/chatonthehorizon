@@ -68,6 +68,12 @@ export interface Gun {
     blast?: number;
     bounces?: number;
   };
+  /** Only on the owner's guns: bullets that explode, go through everything, or jump to others. */
+  boom?: { radius: number; damage: number };
+  pierce?: boolean;
+  chain?: { to: number; reach: number; damage: number };
+  /** Rockets that pull everyone in for this many seconds before they blow up. */
+  hole?: number;
   /** Hold to draw (bow): seconds for a full draw. */
   draw?: number;
   /** Seconds the barrels need to spin up. */
@@ -538,6 +544,8 @@ export interface Melee {
   doubleJump?: boolean;
   /** How many metres each swing carries you where you look, during its wind-up. Never downwards. */
   dash?: number;
+  /** Whoever it knocks out stays out. */
+  bans?: boolean;
   /** Aiming holds it up to send shots back: for how many seconds, and how long until the next time. */
   deflect?: { time: number; cooldown: number };
 }

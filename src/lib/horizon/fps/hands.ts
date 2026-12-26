@@ -8,17 +8,9 @@ import { weaponOf } from "./sim";
 import { isGlome, lookOf, type Worn } from "./skins";
 import { flashTex } from "./textures";
 import { flashOf } from "./shot-art";
-import { gunOf, type TwistId } from "./twists";
+import { gunOf, meleeOf, type TwistId } from "./twists";
 import { Sparkles, Trail } from "./flourish";
-import {
-  GUNS,
-  MELEES,
-  SECONDARIES,
-  isMelee,
-  type EquipId,
-  type Gun,
-  type WeaponId,
-} from "./weapons";
+import { GUNS, SECONDARIES, isMelee, type EquipId, type Gun, type WeaponId } from "./weapons";
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
@@ -237,7 +229,7 @@ export class Hands {
     this.poseInspect(dt, me);
 
     // bringing a weapon up
-    const swapTime = isMelee(id) ? MELEES[id].swap : gunOf(me.skins, id).swap;
+    const swapTime = isMelee(id) ? meleeOf(me.skins, id).swap : gunOf(me.skins, id).swap;
     const down = clamp(me.swapping / swapTime);
     // one that spins comes up sooner, so you see it
     const up = smooth(m.twirl ? clamp((down - 0.5) / 0.5) : down);
@@ -500,7 +492,7 @@ export class Hands {
 
   private poseMelee(dt: number, me: Fighter, m: WeaponModel, bx: number, by: number) {
     const id = me.loadout.melee;
-    const def = MELEES[id];
+    const def = meleeOf(me.skins, id);
     const pos = this.hand.position;
     const rot = this.hand.rotation;
     const total = def.windup + Math.min(id === "scythe" ? 0.6 : 0.3, def.recover);
@@ -574,8 +566,9 @@ export class Hands {
       rot.z += (0.5 - rot.z) * g - hit * 0.25;
     } else {
       // the hammer's head is so big that it rests further to the side, off the crosshair
-      const aside = id === "sledge" ? 0.13 * (1 - Math.max(back, through)) : 0;
-      pos.set(0.2 + aside + bx + lx, -0.24 + by, -0.4);
+      const rest = 1 - Math.max(back, through);
+      const aside = id === "sledge" ? (def.bans ? 0.3 : 0.13) * rest : 0;
+      pos.set(0.2 + aside + bx + lx, -0.24 - (def.bans ? 0.1 * rest : 0) + by, -0.4);
       rot.set(0.65, 0.35, -0.15);
       pos.y += back * 0.02 - through * 0.02;
       pos.z -= back * 0.14 + through * 0.16;
@@ -655,6 +648,11 @@ export class Hands {
     this.hand.position.y -= 0.12;
     this.hand.rotation.x -= 0.35;
     this.off.visible = false;
+  }
+
+  /** What's in your hand, for the other arms of Octo Mode to copy. */
+  get inHand() {
+    return this.model ? { key: this.worn, model: this.model } : null;
   }
 
   /** Where the muzzle is in the world. */
