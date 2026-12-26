@@ -8,7 +8,7 @@ import { buildArm, buildEquip, buildRobot, buildWeapon } from "./models";
 import type { BoxId, EffectId } from "./catalog";
 import { poseAt, type EmoteId } from "./emotes";
 import { strike } from "./pose";
-import { STANDARD, type LookId } from "./skins";
+import { STANDARD, type Worn } from "./skins";
 import { isMelee, type EquipId, type WeaponId } from "./weapons";
 
 /** A weapon, a gadget, or one of the shop's other things. */
@@ -60,7 +60,7 @@ export class Studio {
     this.scene.add(key, rim);
   }
 
-  private snap(id: Subject, look: LookId) {
+  private snap(id: Subject, look: Worn) {
     const key = `${id}:${look}`;
     let url = this.done.get(key);
     if (!url) this.done.set(key, (url = this.shoot(id, look)));
@@ -277,7 +277,7 @@ export class Studio {
     return out;
   }
 
-  private subject(id: Subject, look: LookId) {
+  private subject(id: Subject, look: Worn) {
     const [kind, name] = id.split(":") as [string, string | undefined];
     if (name && kind === "emote") return this.dancer(name as EmoteId);
     if (name && kind === "effect") return this.splash(name as EffectId);
@@ -317,7 +317,7 @@ export class Studio {
     return holder;
   }
 
-  private shoot(id: Subject, look: LookId) {
+  private shoot(id: Subject, look: Worn) {
     const { cam, scene, r } = this;
     const holder = this.subject(id, look);
     scene.add(holder);
@@ -341,11 +341,11 @@ export class Studio {
     return url;
   }
 
-  private queue: { id: Subject; look: LookId; give: (url: string) => void }[] = [];
+  private queue: { id: Subject; look: Worn; give: (url: string) => void }[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   /** Takes pictures one at a time, so a page full of them doesn't freeze. */
-  later(id: Subject, look: LookId, give: (url: string) => void) {
+  later(id: Subject, look: Worn, give: (url: string) => void) {
     const known = this.done.get(`${id}:${look}`);
     if (known) {
       give(known);

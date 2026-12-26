@@ -29,12 +29,13 @@ import {
   duskfireKey,
   useDuskfire,
 } from "@/components/horizon/fps-lobby";
+import { LoadoutPanel } from "@/components/horizon/fps-loadout";
 import { ExtrasPicker, ShopTab } from "@/components/horizon/fps-shop";
 import { EFFECT_IDS, type EffectId, type Item, usable } from "@/lib/horizon/fps/catalog";
 import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
 import { finishRun, startRun, type Payout } from "@/lib/horizon/fps/rewards";
-import { LOOKS, ownedSkins, type LookId, type Skins } from "@/lib/horizon/fps/skins";
+import { LOOKS, lookOf, ownedSkins, putOn, type LookId, type Skins } from "@/lib/horizon/fps/skins";
 import { gunOf, type ScopeId, type TwistId } from "@/lib/horizon/fps/twists";
 import { isScope } from "@/lib/horizon/fps/shot-art";
 import { FpsGame, nameOf, type BoardRow, type Hud, type Result } from "@/lib/horizon/fps/game";
@@ -241,9 +242,10 @@ function Lobby({
       const weapon = LOOKS[look].weapon;
       setFresh(weapon);
       update((s) => {
-        if (!weapon) return { skins: { ...s.skins, [s.loadout.primary]: look } };
+        const on = (w: WeaponId): Skins => ({ ...s.skins, [w]: putOn(lookOf(s.skins, w), look) });
+        if (!weapon) return { skins: on(s.loadout.primary) };
         // a skin comes with its weapon in hand
-        return { skins: { ...s.skins, [weapon]: look }, loadout: carry(s.loadout, weapon) };
+        return { skins: on(weapon), loadout: carry(s.loadout, weapon) };
       });
     }
     if (!stay) setTab("locker");
@@ -583,11 +585,13 @@ function Controls() {
     ["Space", "Jump, and again in the air with fists"],
     ["C", "Crouch"],
     ["Left click", "Shoot or swing"],
-    ["Right click", "Aim"],
+    ["Right click", "Aim, or deflect shots with the katana"],
     ["R", "Reload"],
     ["1 2 3", "Switch weapon"],
-    ["V", "Quick melee"],
+    ["F", "Quick melee"],
+    ["V", "Inspect your weapon"],
     ["Q / G", "Use equipment"],
+    ["L", "Change loadout"],
     ["B", "Emotes"],
     ["Esc", "Pause"],
   ];
@@ -639,6 +643,7 @@ function Arena({
   );
   const [hud, setHud] = useState<Hud | null>(null);
   const [paused, setPaused] = useState(false);
+  const [arming, setArming] = useState(false);
   const [board, setBoard] = useState<BoardRow[] | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [failed, setFailed] = useState(false);
@@ -695,7 +700,10 @@ function Arena({
         },
         {
           hud: setHud,
-          paused: setPaused,
+          paused: (p, loadout) => {
+            setPaused(p);
+            setArming(loadout);
+          },
           over: (r) => {
             setResult(r);
             void collect(g).then(setPayout);
@@ -761,6 +769,22 @@ function Arena({
       </div>
     );
 
+  const panel = (
+    <LoadoutPanel
+      loadout={save.loadout}
+      skins={save.skins}
+      owned={owned}
+      studio={studio}
+      onLoadout={(l) => {
+        update({ loadout: l });
+        game.current?.nextLoadout(l);
+      }}
+      onSkins={(skins) => {
+        update({ skins });
+        game.current?.wear(ownedSkins(skins, owned, ALL_WEAPONS));
+      }}
+    />
+  );
   return (
     <div ref={root} className="relative h-full w-full touch-none overflow-hidden">
       <canvas ref={canvas} className="block h-full w-full" aria-label="Duskfire match" />
@@ -774,11 +798,17 @@ function Arena({
         className={cn(
           "pointer-events-none absolute left-3 top-3 rounded-full border-2 border-white/25 bg-[#1a1026]/55",
           touch ? "h-20 w-20" : "h-36 w-36",
-          result && "hidden",
+          (result || arming) && "hidden",
         )}
       />
-      {hud && !result && (
-        <HudLayer hud={hud} touch={touch} mode={save.mode} place={MAPS[place].name} />
+      {hud && !result && !arming && (
+        <HudLayer
+          hud={hud}
+          touch={touch}
+          mode={save.mode}
+          place={MAPS[place].name}
+          onLoadout={() => game.current?.chooseLoadout()}
+        />
       )}
       {touch && !paused && !result && (
         <button
@@ -803,20 +833,22 @@ function Arena({
           <Board rows={board} mode={save.mode} />
         </div>
       )}
-      {paused && !result && (
+      {arming && !result && (
+        <LoadoutScreen
+          when={!hud || hud.countdown > 0 ? "start" : hud.alive ? "alive" : "out"}
+          place={`${MODES[save.mode].name} · ${MAPS[place].name}`}
+          touch={touch}
+          onGo={() => game.current?.pause(false)}
+          onLeave={onLeave}
+        >
+          {panel}
+        </LoadoutScreen>
+      )}
+      {paused && !arming && !result && (
         <PauseMenu
           save={save}
           update={update}
-          studio={studio}
-          owned={owned}
-          onLoadout={(l) => {
-            update({ loadout: l });
-            game.current?.nextLoadout(l);
-          }}
-          onSkins={(skins) => {
-            update({ skins });
-            game.current?.wear(ownedSkins(skins, owned, ALL_WEAPONS));
-          }}
+          panel={panel}
           onResume={() => game.current?.pause(false)}
           onLeave={onLeave}
         />
@@ -1016,11 +1048,13 @@ function HudLayer({
   touch,
   mode,
   place,
+  onLoadout,
 }: {
   hud: Hud;
   touch: boolean;
   mode: ModeId;
   place: string;
+  onLoadout: () => void;
 }) {
   const gun = hud.slot !== 2;
   const panel = "rounded-xl bg-[#1a1026]/60 backdrop-blur-sm";
@@ -1071,7 +1105,7 @@ function HudLayer({
         className={cn(
           "absolute",
           touch ? "left-1/2 top-[4.6rem] w-40 -translate-x-1/2" : "bottom-5 left-5 w-64",
-          touch && hud.emoting && "hidden",
+          touch && (hud.emoting || !hud.alive) && "hidden",
         )}
       >
         <div className={cn(panel, "flex items-center gap-3 px-3 py-2")}>
@@ -1098,7 +1132,7 @@ function HudLayer({
         className={cn(
           "absolute text-right",
           touch ? "left-1/2 top-[7.2rem] -translate-x-1/2" : "bottom-5 right-5",
-          touch && hud.emoting && "hidden",
+          touch && (hud.emoting || !hud.alive) && "hidden",
         )}
       >
         <div className={cn("[text-shadow:0_1px_4px_#000]", touch ? "px-3 py-1" : "px-1 py-2")}>
@@ -1118,6 +1152,25 @@ function HudLayer({
             </p>
           ) : (
             <Swords className="ml-auto h-7 w-7" />
+          )}
+          {hud.guard && (
+            <div className="mt-1.5 text-left">
+              {!touch && (
+                <p className="text-[11px] font-bold text-white/80">
+                  {hud.guard.on
+                    ? "Deflecting"
+                    : hud.guard.ready < 1
+                      ? "Deflect recharging"
+                      : "Right click to deflect"}
+                </p>
+              )}
+              <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/20">
+                <div
+                  className={cn("h-full", hud.guard.on ? "bg-amber-200" : "bg-orange-400")}
+                  style={{ width: `${(hud.guard.on ? 1 : hud.guard.ready) * 100}%` }}
+                />
+              </div>
+            </div>
           )}
           {hud.reloading > 0 && (
             <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/20">
@@ -1201,6 +1254,19 @@ function HudLayer({
             {hud.killedBy ? `${hud.killedBy} got you` : "That one's on you"}
           </p>
           <p className="text-white/80">Back in {Math.ceil(hud.respawn)}</p>
+          {touch ? (
+            <button
+              onClick={onLoadout}
+              className="pointer-events-auto mt-3 rounded-full bg-white px-6 py-3 text-[#1a1026]"
+            >
+              Change loadout
+            </button>
+          ) : (
+            <p className="mt-3 [text-shadow:0_1px_4px_#000]">
+              <kbd className="mr-1.5 rounded bg-white/25 px-2 py-0.5 font-sans">L</kbd>
+              Change loadout
+            </p>
+          )}
         </div>
       )}
       {hud.countdown > 0 && (
@@ -1455,22 +1521,68 @@ function EmoteMenu({
   );
 }
 
+/** Choosing weapons in the match, which waits until you're done. */
+function LoadoutScreen({
+  when,
+  place,
+  touch,
+  children,
+  onGo,
+  onLeave,
+}: {
+  when: "start" | "alive" | "out";
+  place: string;
+  touch: boolean;
+  children: React.ReactNode;
+  onGo: () => void;
+  onLeave: () => void;
+}) {
+  const note = {
+    start: touch
+      ? "You can change it again whenever you're out, or from the pause menu."
+      : "Press L during the match to change it again.",
+    alive: "The match is waiting. You'll get new weapons the next time you respawn.",
+    out: "The match is waiting. You'll come back with these.",
+  }[when];
+  return (
+    <div className="absolute inset-0 flex touch-auto flex-col bg-[#120b1c]/75 backdrop-blur-sm">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-8">
+        <div className="mx-auto max-w-5xl">
+          <p className="text-sm font-bold text-orange-200">{place}</p>
+          <h2 className="font-display text-2xl font-black md:text-4xl">Choose your loadout</h2>
+          <p className="mb-4 mt-1 text-sm text-white/80">{note}</p>
+          {children}
+        </div>
+      </div>
+      <div className="flex justify-center gap-3 border-t border-white/10 bg-[#120b1c]/90 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <button
+          onClick={onLeave}
+          className="rounded-full bg-white/10 px-5 py-3 font-bold hover:bg-white/20"
+        >
+          Leave match
+        </button>
+        <button
+          onClick={onGo}
+          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-10 py-3 font-display text-lg font-extrabold shadow-lg shadow-orange-600/30 hover:brightness-110"
+        >
+          <Play className="h-5 w-5" /> {when === "start" ? "Start match" : "Back to the match"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function PauseMenu({
   save,
   update,
-  studio,
-  owned,
-  onLoadout,
-  onSkins,
+  panel,
   onResume,
   onLeave,
 }: {
   save: Save;
   update: Update;
-  studio: Studio | null;
-  owned: readonly string[];
-  onLoadout: (l: Loadout) => void;
-  onSkins: (s: Skins) => void;
+  /** Where you choose your weapons. */
+  panel: React.ReactNode;
   onResume: () => void;
   onLeave: () => void;
 }) {
@@ -1494,20 +1606,7 @@ function PauseMenu({
         </div>
         <Settings save={save} update={update} />
         <p className="text-sm text-white/70">New weapons are ready the next time you respawn.</p>
-        <LoadoutPicker
-          value={save.loadout}
-          skins={ownedSkins(save.skins, owned, ALL_WEAPONS)}
-          onChange={onLoadout}
-          studio={studio}
-        />
-        <LookPicker
-          loadout={save.loadout}
-          skins={save.skins}
-          owned={owned}
-          studio={studio}
-          onChange={onSkins}
-          onLoadout={onLoadout}
-        />
+        {panel}
         <Controls />
       </div>
     </div>

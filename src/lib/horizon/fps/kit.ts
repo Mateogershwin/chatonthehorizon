@@ -211,8 +211,8 @@ export function place(x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) {
   );
 }
 
-/** How a hand holds on: around an upright grip, up under a barrel, or in a fist. */
-export type Hold = "grip" | "under" | "fist";
+/** How a hand holds on: around an upright grip, up under a barrel, in a fist, or a finger through a ring. */
+export type Hold = "grip" | "under" | "fist" | "ring";
 
 /** What someone is doing with a weapon, each from 0 to 1. */
 export interface Act {
@@ -223,8 +223,11 @@ export interface Act {
   /** 1 when it's still put away, 0 when it's fully up. */
   up: number;
   swing: number;
+  /** How far it has got with showing off: when it's taken out, and when you inspect it. 1 is done. */
+  open: number;
+  play: number;
 }
-export const RESTING: Act = { ads: 0, reload: 0, charge: 0, up: 0, swing: 0 };
+export const RESTING: Act = { ads: 0, reload: 0, charge: 0, up: 0, swing: 0, open: 1, play: 1 };
 
 export interface WeaponModel {
   /** Points along -z, with the right hand's grip at the origin. */
@@ -253,6 +256,10 @@ export interface WeaponModel {
   racks?: boolean;
   /** Turns it makes around your finger when you take it out. */
   twirl?: number;
+  /** Seconds it shows off for when you take it out. */
+  flair?: number;
+  /** Where along it there's a ring that goes round your finger. */
+  ring?: number;
   /** Where the magazine goes when it's changed, and where your hand takes hold of it. */
   magOut?: THREE.Vector3;
   magAt?: THREE.Vector3;

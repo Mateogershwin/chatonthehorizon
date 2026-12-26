@@ -20,22 +20,24 @@ import {
   type Hold,
   type WeaponModel,
 } from "./kit";
-import { LOOKS, type LookId } from "./skins";
+import { LOOKS, STANDARD, skinOf, wrapOf, type Worn } from "./skins";
+import { ribbonAt, tieRibbon } from "./ribbon";
 import { SPECIALS } from "./specials";
 import { boxingGlove } from "./specials-melee";
 import { isTwist } from "./twists";
-import type { EquipId, ShotKind, WeaponId } from "./weapons";
+import { isMelee, type EquipId, type ShotKind, type WeaponId } from "./weapons";
 
 export function buildWeapon(
   id: WeaponId,
   finishes: Finishes,
-  look: LookId = "standard",
+  look: Worn = "standard",
 ): WeaponModel {
   const k = new Kit();
   const s = new Kit(); // slide
   const g = new Kit(); // magazine
   const r = new Kit(); // spinning barrels
   const material = (m: MatId) => finishes.get(m, look);
+  const wrapped = wrapOf(look) !== STANDARD;
   const out: WeaponModel = {
     group: new THREE.Group(),
     muzzle: new THREE.Vector3(0, 0.05, -0.6),
@@ -52,7 +54,9 @@ export function buildWeapon(
     draw: null,
   };
   const finish = () => {
-    out.group.add(k.build(material));
+    const body = k.build(material);
+    out.group.add(body);
+    if (wrapped) tieRibbon(out, body, finishes, wrapOf(look), isMelee(id));
     const part = (kit: Kit) => {
       const p = kit.build(material);
       if (!p.children.length) return null;
@@ -65,8 +69,9 @@ export function buildWeapon(
     out.spin?.position.setY(out.muzzle.y);
     return out;
   };
-  if (isTwist(look) && LOOKS[look].weapon === id) {
-    SPECIALS[look]({
+  const skin = skinOf(look);
+  if (isTwist(skin) && LOOKS[skin].weapon === id) {
+    SPECIALS[skin]({
       k,
       bolt: s,
       mag: g,
@@ -1997,16 +2002,11 @@ export function buildEquip(id: EquipId, finishes: Finishes) {
  * A gloved hand and forearm. The thing it holds runs through the origin: straight up for "grip",
  * forwards for "under". For "fist" the knuckles face forwards.
  */
-export function buildArm(
-  right: boolean,
-  hold: Hold,
-  finishes: Finishes,
-  look: LookId = "standard",
-) {
+export function buildArm(right: boolean, hold: Hold, finishes: Finishes, look: Worn = "standard") {
   const k = new Kit();
   const x = right ? 1 : -1;
   const p = (a: number, b: number, c: number): P3 => [a * x, b, c];
-  const boxing = look === "boxing" && hold === "fist";
+  const boxing = skinOf(look) === "boxing" && hold === "fist";
   let wrist: P3;
   let elbow: P3;
   if (hold === "grip") {
@@ -2063,6 +2063,24 @@ export function buildArm(
     );
     wrist = p(0.024, -0.03, 0.062);
     elbow = right ? [0.13, -0.2, 0.38] : [-0.2, -0.22, 0.34];
+  } else if (hold === "ring") {
+    // one finger straight through, the others curled up beside it
+    k.box("glove", 0.034, 0.05, 0.062, 0.062 * x, -0.018, 0.018, 0, 0, 0.1 * x);
+    k.path("glove", 0.0102, p(0.06, 0.004, 0.008), p(0.03, 0.005, -0.004), p(-0.022, 0.001, 0.0));
+    for (let i = 0; i < 3; i++) {
+      const y = -0.016 - i * 0.0165;
+      k.path(
+        "glove",
+        0.0095,
+        p(0.062, y, -0.006),
+        p(0.047, y - 0.002, -0.026),
+        p(0.034, y - 0.003, -0.012),
+        p(0.038, y - 0.002, 0.008),
+      );
+    }
+    k.path("glove", 0.0108, p(0.066, 0.008, 0.03), p(0.054, 0.024, 0.012), p(0.044, 0.026, -0.012));
+    wrist = p(0.068, -0.026, 0.05);
+    elbow = p(0.16, -0.16, 0.36);
   } else if (boxing) {
     boxingGlove(k, right);
     wrist = [0, -0.008, 0.06];
@@ -2117,7 +2135,10 @@ export function buildArm(
   tube("poly2", 0.0345, 0.0345, 0.08, 0.105);
   tube("sleeve", 0.0385, 0.0405, 0.13, 0.17);
   tube("sleeve", 0.0365, 0.066, 0.165, 1.6);
-  return k.build((id) => finishes.get(id, look));
+  const arm = k.build((id) => finishes.get(id, look));
+  if (hold === "fist" && wrapOf(look) !== STANDARD && !boxing)
+    ribbonAt(arm, 0.052, right ? 1 : -1, finishes, wrapOf(look));
+  return arm;
 }
 
 export interface Robot {

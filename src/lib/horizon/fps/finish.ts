@@ -1,11 +1,12 @@
 /**
  * What weapons are made of: steel, polymer, wood and cloth, all painted on small canvases.
- * A look covers them: a wrap goes over the whole weapon, a skin paints it part by part.
+ * A look covers them: a skin paints them part by part, and a wrap goes over that as wrapping paper.
  */
 import * as THREE from "three";
 import { around, canvasTex } from "./canvas";
 import { PAINTS, SKIN_METAL, type Metal } from "./paints";
-import { LOOKS, type LookId } from "./skins";
+import { STANDARD, skinOf, wrapOf, type LookId, type Worn } from "./skins";
+import { RIBBONS, paperOf } from "./paper";
 import { SHADES } from "./shades";
 import { isTwist, type TwistId } from "./twists";
 
@@ -174,7 +175,7 @@ const SPEC: Record<MatId, Spec> = {
   metal: { color: 0x59606e, roughness: 0.32, metalness: 0.9 },
 };
 
-/** The parts a wrap goes over. Bolts, lenses, grips' rubber and bare holes stay as they are. */
+/** The parts paper goes over. Bolts, lenses, grips' rubber and bare holes stay as they are. */
 const WRAPPED: MatId[] = [
   "poly",
   "poly2",
@@ -194,12 +195,23 @@ const ALL_METAL: LookId[] = ["frostshard", "comet", "midnight", "runekeeper", "m
 /** Skins that go over the gun metal too, because those guns have little else. */
 const OVER_GUN: LookId[] = ["papercrane", "jellyfish", "typhoon", "arcade"];
 
+type Painted = Exclude<LookId, "standard" | TwistId>;
+/** Whether paper goes over a part. What a skin lights up or makes see-through stays bare. */
+function papered(id: MatId, skin: LookId) {
+  if (skin === STANDARD) return WRAPPED.includes(id);
+  // a painted skin keeps its own metal, so you still see it under the paper
+  if (!isTwist(skin)) return PAINTED.includes(id);
+  const own = SHADES[skin][id];
+  return WRAPPED.includes(id) && !own?.transparent && !own?.emissive;
+}
+
 // ------------------------------------------------------------------ handing them out
 
 /** Makes each material once and shares it. Every renderer needs its own set. */
 export class Finishes {
   private made = new Map<string, THREE.MeshStandardMaterial>();
   private tex = new Map<string, THREE.Texture>();
+  private papers = new Map<LookId, THREE.MeshStandardMaterial>();
   private paints = new Map<LookId, THREE.MeshStandardMaterial>();
   private shades = new Map<string, THREE.MeshStandardMaterial>();
   private metals = new Map<Metal, THREE.MeshStandardMaterial>();
@@ -211,23 +223,24 @@ export class Finishes {
   }
 
   /** Paints a look ahead of time, so nothing stutters when it first shows up. */
-  warm(look: LookId) {
-    if (look !== "standard" && !isTwist(look)) this.wrap(look);
+  warm(worn: Worn) {
+    const [skin, wrap] = [skinOf(worn), wrapOf(worn)];
+    if (skin !== STANDARD && !isTwist(skin)) this.paint(skin as Painted);
+    if (wrap !== STANDARD) this.paper(wrap as Painted);
   }
 
-  get(id: MatId, look: LookId = "standard"): THREE.MeshStandardMaterial {
+  get(id: MatId, worn: Worn = STANDARD): THREE.MeshStandardMaterial {
+    const look = skinOf(worn);
+    const wrap = wrapOf(worn);
+    if (wrap !== STANDARD && papered(id, look)) return this.paper(wrap as Painted);
     if (isTwist(look)) {
       const own = this.shade(id, look);
       if (own) return own;
     } else if (look !== "standard") {
-      if (LOOKS[look].kind === "wrap") {
-        if (WRAPPED.includes(id)) return this.wrap(look);
-      } else {
-        const over = ALL_METAL.includes(look) && (id === "blade" || id === "steel");
-        const gun = OVER_GUN.includes(look) && (id === "gun" || id === "steel");
-        if (PAINTED.includes(id) || over || gun) return this.wrap(look);
-        if (METALS.includes(id)) return this.metal(look);
-      }
+      const over = ALL_METAL.includes(look) && (id === "blade" || id === "steel");
+      const gun = OVER_GUN.includes(look) && (id === "gun" || id === "steel");
+      if (PAINTED.includes(id) || over || gun) return this.paint(look as Painted);
+      if (METALS.includes(id)) return this.metal(look);
     }
     let m = this.made.get(id);
     if (!m) {
@@ -290,7 +303,47 @@ export class Finishes {
     return m;
   }
 
-  private wrap(look: Exclude<LookId, "standard" | TwistId>) {
+  private paper(look: Painted) {
+    let m = this.papers.get(look);
+    if (!m) {
+      const p = paperOf(PAINTS[look]());
+      m = new THREE.MeshStandardMaterial({
+        map: p.map,
+        bumpMap: p.creases,
+        bumpScale: 2.2,
+        roughness: p.metalness > 0.5 ? 0.24 : 0.3,
+        metalness: p.metalness > 0.5 ? 0.75 : 0,
+      });
+      this.tex.set(`${look}-paper`, p.map);
+      this.tex.set(`${look}-creases`, p.creases);
+      if (p.glow) {
+        this.tex.set(`${look}-paper-glow`, p.glow);
+        m.emissive.set(0xffffff);
+        m.emissiveMap = p.glow;
+        m.emissiveIntensity = 1.5;
+      }
+      this.papers.set(look, m);
+    }
+    return m;
+  }
+
+  /** Satin, in a colour that suits the paper. */
+  ribbon(look: LookId) {
+    const key = `ribbon:${look}`;
+    let m = this.shades.get(key);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({
+        color: RIBBONS[look] ?? 0xc8102e,
+        roughness: 0.28,
+        metalness: 0.15,
+        side: THREE.DoubleSide,
+      });
+      this.shades.set(key, m);
+    }
+    return m;
+  }
+
+  private paint(look: Painted) {
     let m = this.paints.get(look);
     if (!m) {
       const p = PAINTS[look]();
@@ -320,6 +373,7 @@ export class Finishes {
       ...this.made.values(),
       ...this.shades.values(),
       ...this.paints.values(),
+      ...this.papers.values(),
       ...this.metals.values(),
     ])
       m.dispose();

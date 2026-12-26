@@ -6,8 +6,8 @@ import { gem, round } from "./specials-guns";
 
 const TAU = Math.PI * 2;
 
-/** A curved claw with a ring for your finger. It spins into your hand. */
-export function karambit({ k, out }: Bench) {
+/** The handle, with a ring for your finger, and the outline of a claw. Returns its back and edge. */
+function claw({ k, out }: Bench) {
   k.slab(
     "poly",
     0.022,
@@ -41,6 +41,16 @@ export function karambit({ k, out }: Bench) {
     back.push([z, y]);
     edge.push([z + w * Math.sin(a * 0.9), y - w * Math.cos(a * 0.9)]);
   }
+  out.twirl = 3;
+  out.flair = 1.1;
+  out.ring = 0.094;
+  return { back, edge };
+}
+
+/** A curved claw that spins around your finger. */
+export function karambit(bench: Bench) {
+  const { back, edge } = claw(bench);
+  const { k } = bench;
   k.blade("blade", 0.0062, back, edge, 0.45);
   // colours that run along the steel
   (["ion", "glow", "red"] as const).forEach((m, i) =>
@@ -55,7 +65,123 @@ export function karambit({ k, out }: Bench) {
       0.5,
     ),
   );
-  out.twirl = 2;
+}
+
+/** The same claw in Glome crystal, with a gold spine and a line of small Glomes. */
+export function glomeyrambit(bench: Bench) {
+  const { back, edge } = claw(bench);
+  const { k, out, part } = bench;
+  k.blade("orange", 0.0085, back, edge, 0.45);
+  k.blade(
+    "bright",
+    0.0105,
+    back,
+    back.map(([z, y], i): Pt => {
+      const e = edge[i]!;
+      return [z + (e[0] - z) * 0.24, y + (e[1] - y) * 0.24];
+    }),
+    0.5,
+  );
+  for (const [i, r] of [
+    [2, 0.0085],
+    [5, 0.007],
+    [8, 0.0055],
+  ] as const) {
+    const [b, e] = [back[i]!, edge[i]!];
+    gem(k, r, 0.012, [0, b[1] + (e[1] - b[1]) * 0.5, b[0] + (e[0] - b[0]) * 0.5]);
+  }
+  gem(k, 0.012, 0.027, [0, 0.001, 0.004]);
+  // splinters that circle the ring, and fly wide as it spins
+  const bits = Array.from({ length: 6 }, (_, i) =>
+    part((q) => q.add(new THREE.OctahedronGeometry(0.0032).scale(0.7, 1.7, 0.7), "glow")),
+  );
+  out.idle = (t, _since, { swing, open, play }) => {
+    const wild = Math.max(swing, open < 1 || play < 1 ? 1 : 0);
+    bits.forEach((g, i) => {
+      const a = -t * (1.6 + wild * 5) + (i / bits.length) * TAU;
+      const r = 0.036 + wild * 0.012;
+      g.position.set(
+        Math.sin(t * 2 + i) * 0.006,
+        -0.004 + Math.sin(a) * r,
+        0.094 + Math.cos(a) * r,
+      );
+      g.rotation.set(a, 0, 0);
+    });
+  };
+}
+
+/** A butterfly knife: the blade and one handle flip around the handle in your hand. */
+export function balisong({ k, out, part }: Bench) {
+  const pivot = -0.066;
+  const handle = (q: Kit, y: number, z: number, way: 1 | -1) => {
+    const at = (a: number, b: number): Pt => [z + a, y + b * way];
+    for (const x of [-0.0072, 0.0072])
+      q.slab(
+        "poly",
+        0.0046,
+        [
+          at(-0.006, 0.006),
+          at(-0.006, -0.0055),
+          at(0.05, -0.0075),
+          at(0.1, -0.0055),
+          at(0.142, -0.008),
+          at(0.146, 0.005),
+          at(0.07, 0.0065),
+        ],
+        0.0016,
+        x,
+      );
+    q.slab(
+      "steel",
+      0.0098,
+      [at(0.128, 0.004), at(0.128, -0.006), at(0.142, -0.006), at(0.142, 0.004)],
+      0.001,
+    );
+    // holes milled along it
+    for (let i = 0; i < 5; i++)
+      q.pin("hole", 0.0031 + (i % 2) * 0.0008, 0.0196, y - 0.001 * way, z + 0.024 + i * 0.021);
+    q.pin("bright", 0.0046, 0.0215, y, z);
+  };
+  handle(k, -0.0085, pivot, 1);
+  const other = part((q) => handle(q, 0, 0, -1));
+  const steel = part((q) => {
+    const back: Pt[] = [
+      [0.012, 0.0085],
+      [-0.03, 0.0095],
+      [-0.085, 0.0105],
+      [-0.118, 0.0065],
+      [-0.142, -0.0045],
+    ];
+    const edge: Pt[] = [
+      [0.012, -0.0085],
+      [-0.03, -0.0115],
+      [-0.085, -0.0125],
+      [-0.118, -0.0095],
+      [-0.1421, -0.0046],
+    ];
+    q.blade("blade", 0.0046, back, edge, 0.5);
+    for (let i = 0; i < 3; i++)
+      q.pin("hole", 0.0032 - i * 0.0005, 0.005, 0.001, -0.026 - i * 0.017);
+  });
+  out.flair = 0.95;
+  const pose = (blade: number, grip: number) => {
+    steel.position.set(0, 0, pivot);
+    steel.rotation.x = blade;
+    // the second handle turns on the tang, a finger's width above the first
+    other.position.set(0, 0.0085, pivot);
+    other.rotation.x = grip;
+  };
+  out.idle = (_t, _since, { open, play }) => {
+    const ease = (x: number) => {
+      const c = Math.max(0, Math.min(1, x));
+      return c * c * (3 - 2 * c);
+    };
+    // closed, the blade points back between the handles
+    if (play < 1) {
+      const round = ease(play / 0.45) + ease((play - 0.5) / 0.45);
+      pose(-round * TAU * 2, -(ease(play / 0.5) + ease((play - 0.5) / 0.5)) * TAU * 3);
+    } else pose(Math.PI - ease((open - 0.06) / 0.8) * Math.PI * 3, -ease(open / 0.94) * TAU * 2);
+  };
 }
 
 /** Light that shoots out of the handle when you take it out. */

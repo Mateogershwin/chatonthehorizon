@@ -3,7 +3,7 @@
  * sights, animations and sounds. Some also handle differently: better at something, worse at
  * something else.
  */
-import { LOOKS, lookOf, type LookId, type Skins } from "./skins";
+import { LOOKS, lookOf, skinOf, type LookId, type Skins } from "./skins";
 import { GUNS, isMelee, type Gun, type GunId, type WeaponId } from "./weapons";
 
 type Tuned = "zoom" | "mag" | "reload" | "rpm" | "adsTime" | "swap" | "move" | "sway" | "hip";
@@ -38,6 +38,8 @@ export const TWISTS = {
   blunderbuss: {},
   popper: {},
   karambit: {},
+  balisong: {},
+  glomeyrambit: {},
   boxing: {},
   laserblade: {},
   guitar: {},
@@ -59,12 +61,12 @@ const TUNED = Object.fromEntries(
 
 /** A gun as someone carries it: a skin can change how it handles. */
 export function gunOf(skins: Skins, id: GunId): Gun {
-  const look = lookOf(skins, id);
+  const look = skinOf(lookOf(skins, id));
   return (isTwist(look) && LOOKS[look].weapon === id && TUNED[look]) || GUNS[id];
 }
 /** The look, when it's one with shots and sounds of its own. */
 export function twistOf(skins: Skins, id: WeaponId): TwistId | null {
-  const look = lookOf(skins, id);
+  const look = skinOf(lookOf(skins, id));
   return isTwist(look) ? look : null;
 }
 

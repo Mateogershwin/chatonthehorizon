@@ -154,6 +154,17 @@ export const SHADES: Record<TwistId, Shades> = {
     glow: { color: 0xff5fae, roughness: 0.18, metalness: 1 },
     red: { color: 0xffb03a, roughness: 0.18, metalness: 1 },
   },
+  balisong: {
+    poly: { color: 0x18527a, roughness: 0.24, metalness: 0.85 },
+    steel: { color: 0x9fd6ea, roughness: 0.2, metalness: 1 },
+    blade: { color: 0xdfe7ee, roughness: 0.16, metalness: 1 },
+  },
+  glomeyrambit: {
+    poly: { color: 0x15120e, roughness: 0.3, metalness: 0.4 },
+    bright: GOLD,
+    orange: CRYSTAL,
+    glow: GLOME,
+  },
   boxing: {
     red: { color: 0xc8202a, roughness: 0.28 },
     white: { color: 0xf6f2ea, roughness: 0.5 },
