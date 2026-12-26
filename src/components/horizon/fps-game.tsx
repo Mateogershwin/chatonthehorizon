@@ -758,7 +758,7 @@ function Controls() {
     ["Space", "Jump, and again in the air with fists"],
     ["C", "Crouch"],
     ["Left click", "Shoot or swing"],
-    ["Right click", "Aim, or deflect shots with the katana"],
+    ["Right click", "Aim, deflect with the katana or hold up the riot shield"],
     ["R", "Reload"],
     ["1 2 3", "Switch weapon"],
     ["F", "Quick melee"],
@@ -1450,17 +1450,25 @@ function HudLayer({
             <div className="mt-1.5 text-left">
               {!touch && (
                 <p className="text-[11px] font-bold text-white/80">
-                  {hud.guard.on
-                    ? "Deflecting"
-                    : hud.guard.ready < 1
-                      ? "Deflect recharging"
-                      : "Right click to deflect"}
+                  {hud.guard.wall
+                    ? hud.guard.broken
+                      ? "Shield broken, fixing it"
+                      : hud.guard.on
+                        ? "Blocking"
+                        : "Hold right click to block"
+                    : hud.guard.on
+                      ? "Deflecting"
+                      : hud.guard.ready < 1
+                        ? "Deflect recharging"
+                        : "Right click to deflect"}
                 </p>
               )}
               <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/20">
                 <div
                   className={cn("h-full", hud.guard.on ? "bg-amber-200" : "bg-orange-400")}
-                  style={{ width: `${(hud.guard.on ? 1 : hud.guard.ready) * 100}%` }}
+                  style={{
+                    width: `${(hud.guard.on && !hud.guard.wall ? 1 : hud.guard.ready) * 100}%`,
+                  }}
                 />
               </div>
             </div>

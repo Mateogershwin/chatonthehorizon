@@ -118,13 +118,16 @@ describe("skins that change the weapon", () => {
     for (const id of IDS) {
       const weapon = LOOKS[id].weapon!;
       if (weapon === "fists") continue; // drawn with the arm
-      const plain = sizeOf(buildWeapon(weapon, finishes));
+      const base = buildWeapon(weapon, finishes);
       const m = buildWeapon(weapon, finishes, id);
       for (const t of [0, 0.4, 2.7])
         for (const act of [
           RESTING,
           { ads: 1, reload: 0.5, charge: 1, up: 0, swing: 1, open: 0.5, play: 0.5 },
         ]) {
+          // the plain one moves the same way, like a slingshot being pulled
+          base.idle?.(t, t, act);
+          const plain = sizeOf(base);
           m.idle?.(t, t, act);
           const size = sizeOf(m);
           expect(size.z, id).toBeGreaterThan(plain.z * 0.6);
@@ -132,8 +135,8 @@ describe("skins that change the weapon", () => {
           expect(size.x, id).toBeLessThan(0.4);
         }
       // hands and magazines need somewhere to go
-      if (plain && buildWeapon(weapon, finishes).mag) expect(m.mag, id).not.toBeNull();
-      if (buildWeapon(weapon, finishes).left) expect(m.left, id).not.toBeNull();
+      if (base.mag) expect(m.mag, id).not.toBeNull();
+      if (base.left) expect(m.left, id).not.toBeNull();
     }
   });
 });

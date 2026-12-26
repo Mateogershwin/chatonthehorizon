@@ -35,6 +35,7 @@ function arena(
     foes.forEach((f, i) => {
       if (f.banned) return;
       f.bot = null;
+      f.loadout = { ...DEFAULT_LOADOUT };
       f.pos = { ...spots[i]! };
       f.vel = v3(0, 0, 0);
       f.safe = 0;

@@ -186,7 +186,7 @@ export class Hands {
       this.hand.add(this.left, this.right);
       return;
     }
-    this.right = this.arm(true, isMelee(id) ? "under" : "grip");
+    this.right = this.arm(true, id === "wall" ? "grip" : isMelee(id) ? "under" : "grip");
     this.hand.add(this.right);
     this.left = null;
     if (id === "energy") {
@@ -251,7 +251,8 @@ export class Hands {
     const act = {
       ads,
       reload: gun && me.reloading > 0 ? clamp(1 - me.reloading / gun.reload) : 0,
-      charge: me.charge,
+      // a shield that's held up counts too
+      charge: id === "wall" ? (me.guard > 0 ? 1 : 0) : me.charge,
       up,
       swing: gun || this.swingT >= 1 ? 0 : Math.sin(this.swingT * Math.PI),
     };
@@ -392,7 +393,17 @@ export class Hands {
     }
 
     const left = this.left;
-    if (id === "energy") {
+    if (id === "slingshot") {
+      // held out at arm's length, with the pulling arm hanging low so it stays out of your view
+      pos.x += 0.02 + ads * 0.05;
+      pos.y -= 0.02;
+      pos.z -= 0.22;
+      const reach = r > 0 ? Math.sin(clamp(t) * Math.PI) : 0;
+      left?.position
+        .copy(m.left!)
+        .add(TMP.position.set(-reach * 0.05, -reach * 0.16, reach * 0.04));
+      left?.rotation.set(1.05, 0, -0.75);
+    } else if (id === "energy") {
       // the second pistol mirrors the first
       this.off.position.set(-pos.x + bx * 2 + lx * 2 * (1 - ads * 0.8), pos.y, pos.z);
       this.off.rotation.set(rot.x, -rot.y + lx * 2.8, rot.z);
@@ -564,6 +575,30 @@ export class Hands {
       rot.x += (0.55 - rot.x) * g + hit * 0.12;
       rot.y += (0.95 - rot.y) * g;
       rot.z += (0.5 - rot.z) * g - hit * 0.25;
+    } else if (id === "spear") {
+      // level with your eye, then straight out along the crosshair
+      pos.set(0.19 + bx + lx, -0.17 + by, -0.34);
+      rot.set(0.16, 0.2, 0);
+      const out = through * (2 - through);
+      pos.z += back * 0.16 - out * 0.42;
+      pos.x -= back * 0.02 + out * 0.09;
+      pos.y += back * 0.015 + out * 0.045;
+      rot.x -= back * 0.07 + out * 0.1;
+      rot.y -= back * 0.1 + out * 0.12;
+      rot.z = back * 0.35 - out * 0.15;
+    } else if (id === "wall") {
+      this.guard += ((me.guard > 0 ? 1 : 0) - this.guard) * (1 - Math.exp(-dt * 16));
+      this.knock = Math.max(0, this.knock - dt * 6);
+      const g = this.guard;
+      const hit = Math.sin(this.knock * Math.PI);
+      const push = through * (2 - through);
+      // low at your side, and up in front of you with its window at your eyes
+      pos.set(0.36 - g * 0.36 + bx + lx, -0.36 + g * 0.18 + by, -0.5 + hit * 0.05);
+      rot.set(0.1 - g * 0.1 + hit * 0.06, 0.5 - g * 0.5, 0.08 - g * 0.08 + hit * 0.04);
+      pos.x -= push * 0.24;
+      pos.y += push * 0.12;
+      pos.z += back * 0.1 - push * 0.26;
+      rot.y -= push * 0.4;
     } else {
       // the hammer's head is so big that it rests further to the side, off the crosshair
       const rest = 1 - Math.max(back, through);
@@ -579,7 +614,8 @@ export class Hands {
     this.right?.rotation.set(0, 0, 0);
     if (m.left) {
       this.left?.position.copy(m.left);
-      this.left?.rotation.set(0, 0, 0);
+      // thrusting a spear, the front elbow stays low
+      this.left?.rotation.set(id === "spear" ? 0.3 + through * (2 - through) * 0.45 : 0, 0, 0);
     }
     if (id === "scythe") {
       // the wrists turn with the shaft and the forearms stay low, out of your view

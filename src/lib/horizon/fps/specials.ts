@@ -41,6 +41,15 @@ import {
   eclipse,
   hotstreak,
 } from "./specials-earned";
+import {
+  anchor,
+  bullfrog,
+  glomelance,
+  gumball,
+  lighthouse,
+  oldshell,
+  vinyl,
+} from "./specials-more";
 import { banhammer, judgement, singularity, supernova, thunderclap } from "./specials-owner";
 import type { TwistId } from "./twists";
 
@@ -771,6 +780,13 @@ export const SPECIALS: Record<TwistId, (b: Bench) => void> = {
   guitar,
   glomereaper,
   glomehammer,
+  gumball,
+  lighthouse,
+  vinyl,
+  bullfrog,
+  anchor,
+  glomelance,
+  oldshell,
   emberfang,
   stormcoil,
   wyrmbone,

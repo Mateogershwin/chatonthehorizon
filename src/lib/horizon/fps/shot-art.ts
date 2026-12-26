@@ -151,6 +151,48 @@ export const SHOT_ART: Record<Exclude<TwistId, ScopeId>, ShotArt> = {
     ],
   },
   glomereaper: { notes: CHIME },
+  gumball: {
+    flash: 0xffd0e8,
+    trail: 0xff7ac0,
+    bits: [0xff6fb4, 0x2f9dff, 0xffd23a, 0x43c04f],
+    bitSize: 1.6,
+    bang: { thump: 130, crack: 900, tail: 0.2, gain: 0.6 },
+    notes: [
+      [420, 1250, 0.45, 0.13, 0, "sine"],
+      [1900, 1900, 0.12, 0.05, 0.16, "triangle"],
+      [2100, 2100, 0.1, 0.05, 0.24, "triangle"],
+    ],
+  },
+  lighthouse: { flash: 0xffe9a0, tracer: [0xffd860], wide: 1.6 },
+  vinyl: {
+    flash: 0xff9a5a,
+    trail: 0xff7a3a,
+    bits: [0x121216, 0xe8682a],
+    notes: [
+      [980, 240, 0.3, 0.13, 0, "sawtooth"],
+      [262, 262, 0.2, 0.2, 0.08, "triangle"],
+      [330, 330, 0.2, 0.2, 0.16, "triangle"],
+      [392, 392, 0.2, 0.3, 0.24, "triangle"],
+    ],
+  },
+  bullfrog: {
+    puff: 0x9fe0ff,
+    notes: [
+      [150, 90, 0.5, 0.1, 0.05, "sawtooth"],
+      [170, 80, 0.5, 0.16, 0.18, "sawtooth"],
+    ],
+  },
+  anchor: {
+    muzzle: "smoke",
+    bang: { thump: 80, crack: 1100, tail: 0.3, gain: 0.7 },
+    notes: [
+      [1400, 1300, 0.14, 0.04, 0.06, "square"],
+      [1250, 1200, 0.14, 0.04, 0.13, "square"],
+      [1500, 1400, 0.14, 0.04, 0.2, "square"],
+    ],
+  },
+  glomelance: { notes: CHIME },
+  oldshell: {},
   emberfang: { notes: [[95, 60, 0.4, 0.22, 0.02, "sawtooth"]] },
   stormcoil: {
     flash: 0x8fd8ff,
@@ -262,4 +304,4 @@ export const artOf = (t: TwistId | null): ShotArt | null => (t && !isScope(t) ? 
 export const flashOf = (t: TwistId | null) =>
   t ? (isScope(t) ? SCOPE_FLASH[t] : SHOT_ART[t].flash) : undefined;
 /** Rebuilt weapons that still aim with the glowing dot. */
-export const DOTTED: TwistId[] = ["p90", "seaking"];
+export const DOTTED: TwistId[] = ["p90", "seaking", "lighthouse"];

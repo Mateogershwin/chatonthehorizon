@@ -64,6 +64,11 @@ const REACH: Record<GunId, number> = {
   energy: 11,
   shorty: 3.5,
   flare: 11,
+  lobber: 13,
+  laser: 15,
+  disc: 14,
+  slingshot: 11,
+  hook: 10,
 };
 
 export interface Brain {

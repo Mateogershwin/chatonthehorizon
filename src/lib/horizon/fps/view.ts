@@ -31,7 +31,7 @@ import { Beams, BlackHoles, Stamps } from "./owner-fx";
 import { isGlome, lookOf, skinOf } from "./skins";
 import { bakeSky, bubbleTex, glowTex, puffTex } from "./textures";
 import { artOf, flashOf, isScope, type ShotArt } from "./shot-art";
-import { gunOf, isTwist, twistOf, type ScopeId } from "./twists";
+import { gunOf, isTwist, twistOf, type ScopeId, type TwistId } from "./twists";
 import { BUBBLE_HP, EQUIPS, isMelee, type EquipId, type ShotKind, type WeaponId } from "./weapons";
 
 /** 0 is for slow devices, 2 has everything on. */
@@ -42,6 +42,11 @@ const PARTY = [0xff3d7a, 0xffc02f, 0x2fc4e8, 0x7a3fd0, 0x4fd86a, 0xffffff];
 const EJECTS: WeaponId[] = ["rifle", "burst", "smg", "lmg", "minigun", "pistol", "machinepistol"];
 const ALLY = 0x35b8ff;
 const ENEMY = 0xff3d4f;
+
+const ROPE = new THREE.CylinderGeometry(0.012, 0.012, 1, 6).rotateX(Math.PI / 2);
+const FORWARD = new THREE.Vector3(0, 0, 1);
+/** How much bigger than life each thing flies, so you can see it coming. */
+const SCALES: Partial<Record<string, number>> = { arrow: 1.1, rocket: 1, pebble: 1.7, disc: 1.25 };
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
@@ -57,6 +62,8 @@ interface Body {
   marker: THREE.Mesh | null;
   recoil: number;
   swing: number;
+  /** How far a riot shield is up. */
+  raise: number;
   /** Was doing an emote a moment ago. */
   posed: boolean;
 }
@@ -83,6 +90,8 @@ export class FpsView {
   private blackHoles = new BlackHoles();
   private stamps = new Stamps();
   private beams = new Beams();
+  private ropes: THREE.Mesh[] = [];
+  private ropeMat = new THREE.MeshStandardMaterial({ color: 0x3a3230, roughness: 0.9 });
   /** The extra arms of Octo Mode: yours at the edges of the view, and on the backs of robots. */
   private octo: Octo | null = null;
   private octos = new Map<number, Octo>();
@@ -358,6 +367,7 @@ export class FpsView {
     this.debris.update(dt);
     this.stamps.update(dt);
     this.beams.update(dt);
+    this.moveRopes();
     this.blackHoles.update(this.match.zones.filter((z) => z.kind === "hole"));
     this.flashLight.intensity *= Math.exp(-dt * 26);
     this.boomLight.intensity *= Math.exp(-dt * 7);
@@ -477,6 +487,7 @@ export class FpsView {
       marker,
       recoil: 0,
       swing: 0,
+      raise: 0,
       posed: false,
     };
     this.bodies.set(f.id, body);
@@ -507,7 +518,7 @@ export class FpsView {
       if (b.weapon !== `${id}:${look}`) {
         if (b.model) robot.hand.remove(b.model.group);
         b.weapon = `${id}:${look}`;
-        if (id === "bow" || isTwist(skinOf(look))) {
+        if (id === "bow" || id === "slingshot" || isTwist(skinOf(look))) {
           // every bow bends by itself, and living parts move by themselves
           b.model = buildWeapon(id, this.finishes, look);
           this.own.push(b.model);
@@ -561,9 +572,26 @@ export class FpsView {
         -0.2 + b.recoil * 0.05 - sw * 0.15,
       );
       robot.hand.rotation.set(melee ? 0.7 - sw * 1.9 : b.recoil * 0.1 - dip, sw * 0.9, 0);
+      if (id === "spear") {
+        robot.hand.position.set(0.14 - sw * 0.06, 0.2 + sw * 0.08, -0.12 - sw * 0.42);
+        robot.hand.rotation.set(0.12 - sw * 0.12, 0.06, 0);
+      } else if (id === "wall") {
+        const up = f.guard > 0 ? 1 : 0;
+        b.raise += (up - b.raise) * (1 - Math.exp(-dt * 14));
+        const r = b.raise;
+        robot.hand.position.set(
+          0.26 - r * 0.24 - sw * 0.2,
+          0.06 + r * 0.24,
+          -0.3 - r * 0.12 - sw * 0.25,
+        );
+        robot.hand.rotation.set(0, 0.6 - r * 0.6 - sw * 0.5, 0);
+      }
       const h = robot.hand.position;
       aimArm(robot.arms[0]!, h.x, h.y - 0.03, h.z + 0.02);
-      b.model?.idle?.(this.match.time, 9, RESTING);
+      b.model?.idle?.(this.match.time, 9, {
+        ...RESTING,
+        charge: id === "wall" ? b.raise : id === "slingshot" ? f.charge : 0,
+      });
       const l = b.model?.left;
       if (id === "fists") {
         const jab = f.swingId % 2 ? sw : 0;
@@ -584,6 +612,36 @@ export class FpsView {
     }
   }
 
+  /** The lines of everyone who's being reeled in. */
+  private moveRopes() {
+    let i = 0;
+    for (const f of this.match.fighters) {
+      if (!f.alive || !f.hook) continue;
+      const mine = f.id === this.meId && !this.behind;
+      const b = this.bodies.get(f.id);
+      const c = chestOf(f);
+      const from = mine
+        ? this.hands.muzzle(this.camera)
+        : b?.model && b.robot.group.visible
+          ? b.model.group.localToWorld(b.model.muzzle.clone())
+          : new THREE.Vector3(c.x, c.y, c.z);
+      let rope = this.ropes[i++];
+      if (!rope) {
+        rope = new THREE.Mesh(ROPE, this.ropeMat);
+        this.ropes.push(rope);
+        this.scene.add(rope);
+      }
+      const way = new THREE.Vector3(f.hook.at.x, f.hook.at.y, f.hook.at.z).sub(from);
+      const len = way.length();
+      rope.visible = len > 0.3;
+      rope.position.copy(from).addScaledVector(way, 0.5);
+      const wide = mine ? 0.4 : 1;
+      rope.scale.set(wide, wide, len);
+      rope.quaternion.setFromUnitVectors(FORWARD, way.divideScalar(len || 1));
+    }
+    for (; i < this.ropes.length; i++) this.ropes[i]!.visible = false;
+  }
+
   /** Someone in Octo Mode, seen from the outside. */
   private moveOcto(f: Fighter, b: Body, dt: number) {
     let o = this.octos.get(f.id);
@@ -601,14 +659,15 @@ export class FpsView {
     o.update(dt, this.clock + f.id);
   }
 
-  private shape(kind: EquipId | ShotKind) {
-    let m = this.shapes.get(kind);
+  private shape(kind: EquipId | ShotKind, skin?: TwistId | null) {
+    const key = `${kind}:${skin ?? ""}`;
+    let m = this.shapes.get(key);
     if (!m) {
       m =
         kind in EQUIPS
           ? buildEquip(kind as EquipId, this.finishes)
-          : buildShot(kind as ShotKind, this.finishes);
-      this.shapes.set(kind, m);
+          : buildShot(kind as ShotKind, this.finishes, skin ?? "standard");
+      this.shapes.set(key, m);
     }
     return m.clone();
   }
@@ -643,8 +702,9 @@ export class FpsView {
       live.add(p.id);
       let g = this.thrown.get(p.id);
       if (!g) {
-        g = this.shape(p.kind);
-        g.scale.setScalar(p.kind === "arrow" ? 1.1 : p.kind === "rocket" ? 1 : 1.35);
+        const by = this.match.fighters[p.owner];
+        g = this.shape(p.kind, by && p.gun ? twistOf(by.skins, p.gun) : null);
+        g.scale.setScalar(SCALES[p.kind] ?? 1.35);
         this.scene.add(g);
         this.thrown.set(p.id, g);
       }
@@ -743,6 +803,19 @@ export class FpsView {
   /** What a flying shot leaves behind. */
   private trail(kind: ShotKind, at: V3, vel: V3, dt: number, tint?: number) {
     if (kind === "arrow") return;
+    if (kind === "disc" || kind === "pebble" || kind === "shell") {
+      const disc = kind === "disc";
+      if (this.trailTick <= 0 || disc)
+        this.glow.add({
+          at,
+          life: disc ? 0.2 : 0.14,
+          from: disc ? 0.2 : kind === "shell" ? 0.16 : 0.07,
+          to: 0.02,
+          color: tint ?? (disc ? 0xff9a40 : kind === "shell" ? 0xffa040 : 0xd8c8b0),
+          bright: disc ? 1.3 : 0.9,
+        });
+      return;
+    }
     if (kind === "bolt") {
       this.glow.add({ at, life: 0.09, from: 0.34, to: 0.1, color: tint ?? 0x30b8ff, bright: 1.6 });
       return;
@@ -1466,20 +1539,22 @@ export class FpsView {
             b?.model && b.robot.group.visible
               ? b.model.group.localToWorld(b.model.muzzle.clone())
               : new THREE.Vector3(e.from.x, e.from.y - 0.15, e.from.z);
-          if (e.gun !== "bow" && e.gun !== "flamer")
+          if (e.gun !== "bow" && e.gun !== "flamer" && e.gun !== "slingshot")
             this.glow.add({
               at: from,
               life: 0.06,
               from: 0.75,
               to: 0.35,
-              color: flashOf(twist) ?? 0xffa040,
+              color: flashOf(twist) ?? (e.gun === "laser" ? 0x58e8ff : 0xffa040),
               bright: 2.2,
             });
         }
         this.flashLight.position.copy(from);
         this.flashLight.intensity = mine ? 16 : 22;
-        if (e.gun === "bow") this.flashLight.intensity = 0;
-        this.flashLight.color.set(flashOf(twist) ?? (e.gun === "energy" ? 0x40c0ff : 0xffb060));
+        if (e.gun === "bow" || e.gun === "slingshot") this.flashLight.intensity = 0;
+        this.flashLight.color.set(
+          flashOf(twist) ?? (e.gun === "energy" || e.gun === "laser" ? 0x40c0ff : 0xffb060),
+        );
         const art = artOf(twist);
         if (art) this.muzzleArt(art, from, who ? aimYaw(who) : 0);
         if (e.gun === "flamer") {
@@ -1490,6 +1565,25 @@ export class FpsView {
           for (const { at: to } of e.ends) {
             this.beams.add(from, to, 0xffc840, 0.05, 0.4, 1.4);
             this.beams.add(from, to, 0xffffff, 0.016, 0.3, 2.4);
+          }
+          break;
+        }
+        if (e.gun === "laser") {
+          const color = art?.tracer?.[0] ?? 0x58e8ff;
+          for (const end of e.ends) {
+            this.beams.add(from, end.at, color, 0.028 * (art?.wide ?? 1), 0.11, 1.5);
+            this.beams.add(from, end.at, 0xffffff, 0.009, 0.08, 2.4);
+            if (end.body || end.n) this.sparks(end.at, end.n ?? v(0, 0.4, 0), 2, color, 0.7);
+            // a scorch now and then is plenty at this speed
+            if (end.n && Math.random() < 0.25) this.holes.add(end.at, end.n, 0.7);
+          }
+          break;
+        }
+        if (e.gun === "hook") {
+          for (const end of e.ends) {
+            // once it bites, moveRopes draws the line
+            if (!end.n && !end.body) this.beams.add(from, end.at, 0x8a7a6a, 0.008, 0.16, 0.7);
+            if (end.n) this.sparks(end.at, end.n, 10, 0xffd080, 1);
           }
           break;
         }
@@ -1629,6 +1723,18 @@ export class FpsView {
         break;
       case "guard":
         a.whoosh(at, false);
+        break;
+      case "block":
+        if (e.broke) a.shatter(e.at);
+        else a.block(mine ? null : e.at);
+        this.sparks(e.at, v(0, 0.5, 0), e.broke ? 46 : 5, e.broke ? 0xbfe0ff : 0xffe0a0, 1);
+        if (mine) {
+          this.hands.deflected();
+          this.shake = Math.max(this.shake, e.broke ? 0.7 : 0.12);
+        }
+        break;
+      case "hooked":
+        a.winch(at);
         break;
       case "deflect":
         a.clang(e.at);
@@ -1807,6 +1913,7 @@ export class FpsView {
     this.blackHoles.dispose();
     this.stamps.dispose();
     this.beams.dispose();
+    this.ropeMat.dispose();
     this.hands.dispose();
     for (const { mesh } of this.rings) {
       mesh.geometry.dispose();

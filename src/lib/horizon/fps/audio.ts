@@ -18,7 +18,13 @@ const SHOTS: Partial<Record<WeaponId, Bang>> = {
   shorty: { thump: 70, crack: 1500, tail: 0.42, gain: 0.9 },
   rocket: { thump: 60, crack: 700, tail: 0.6, gain: 0.8 },
   flare: { thump: 120, crack: 900, tail: 0.3, gain: 0.5 },
+  lobber: { thump: 95, crack: 620, tail: 0.22, gain: 0.75 },
+  hook: { thump: 160, crack: 1400, tail: 0.14, gain: 0.5 },
 };
+
+/** Weapons that don't go bang. */
+const ODD = ["bow", "energy", "flamer", "slingshot", "laser", "disc"] as const;
+type Odd = (typeof ODD)[number];
 
 export class FpsAudio {
   private ctx: AudioContext | null = null;
@@ -143,8 +149,8 @@ export class FpsAudio {
     this.notes(twist, at);
     // a ray gun is only its notes
     if (twist === "raygun") return;
-    if (id === "bow" || id === "energy" || id === "flamer") {
-      this.oddShot(id, at);
+    if (ODD.includes(id as Odd)) {
+      this.oddShot(id as Odd, at);
       return;
     }
     const s: Bang | undefined = (twist && SHOT_ART[twist].bang) || SHOTS[id];
@@ -213,12 +219,27 @@ export class FpsAudio {
     }
   }
 
-  private oddShot(id: "bow" | "energy" | "flamer", at: V3 | null) {
+  private oddShot(id: Odd, at: V3 | null) {
     if (!this.ctx) return;
     if (id === "bow") {
       const { node } = this.spot(at, 0.6);
       this.tone(node, 190, 90, 0.9, 0.16, 0, "triangle");
       this.hiss(node, "bandpass", 2200, 0.5, 0.2, 0.01, 0.4);
+    } else if (id === "slingshot") {
+      const { node } = this.spot(at, 0.45);
+      this.tone(node, 320, 120, 0.7, 0.09, 0, "triangle");
+      this.tone(node, 540, 180, 0.3, 0.16, 0.03, "triangle");
+      this.hiss(node, "bandpass", 1800, 0.3, 0.12, 0.01, 0.5);
+    } else if (id === "laser") {
+      // many a second, so each is a short soft piece of one hum
+      const { node } = this.spot(at, 0.16);
+      this.tone(node, 620, 600, 0.5, 0.1, 0, "sawtooth");
+      this.tone(node, 1240, 1220, 0.3, 0.1);
+    } else if (id === "disc") {
+      const { node } = this.spot(at, 0.5);
+      this.tone(node, 240, 900, 0.5, 0.12, 0, "sawtooth");
+      this.tone(node, 2400, 1700, 0.25, 0.3, 0.02, "triangle");
+      this.hiss(node, "highpass", 3800, 0.3, 0.2);
     } else if (id === "energy") {
       const { node } = this.spot(at, 0.34);
       this.tone(node, 1500, 260, 0.6, 0.13, 0, "sawtooth");
@@ -244,9 +265,20 @@ export class FpsAudio {
     [440, 554, 659, 880].forEach((f, i) => this.tone(node, f, f, 0.5, 0.22, i * 0.06));
   }
   impact(kind: string, at: V3) {
-    if (!this.ctx || kind === "rocket") return;
+    if (!this.ctx || kind === "rocket" || kind === "shell") return;
     const { node } = this.spot(at, 0.5);
-    if (kind === "bolt") this.tone(node, 900, 200, 0.5, 0.1, 0, "sawtooth");
+    if (kind === "disc" || kind === "pebble") {
+      this.tone(
+        node,
+        kind === "disc" ? 2600 : 900,
+        kind === "disc" ? 2100 : 300,
+        0.4,
+        0.12,
+        0,
+        "triangle",
+      );
+      this.hiss(node, "highpass", 3000, 0.3, 0.05);
+    } else if (kind === "bolt") this.tone(node, 900, 200, 0.5, 0.1, 0, "sawtooth");
     else {
       this.tone(node, kind === "arrow" ? 260 : 150, 90, 0.8, 0.09, 0, "triangle");
       this.hiss(node, "bandpass", 1500, 0.5, kind === "arrow" ? 0.06 : 0.4);
@@ -346,6 +378,20 @@ export class FpsAudio {
     this.tone(node, 3710, 3500, 0.35, 0.34, 0, "triangle");
     this.tone(node, 5270, 4900, 0.2, 0.18);
     this.hiss(node, "highpass", 3500, 0.4, 0.05);
+  }
+  /** Something stopped by a riot shield. */
+  block(at: V3 | null) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.4);
+    this.tone(node, 340, 210, 0.7, 0.09, 0, "triangle");
+    this.hiss(node, "bandpass", 1500, 0.5, 0.06, 0, 1.2);
+  }
+  /** A grappling hook biting, and its winch starting up. */
+  winch(at: V3 | null) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.4);
+    this.tone(node, 1700, 1300, 0.5, 0.12, 0, "triangle");
+    this.tone(node, 90, 340, 0.4, 0.5, 0.04, "sawtooth");
   }
   hit(head: boolean) {
     if (!this.ctx) return;

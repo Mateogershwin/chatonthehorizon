@@ -92,7 +92,8 @@ export interface Hud {
   /** How far a bow is drawn or barrels have spun up, for weapons that do that. */
   charge: number | null;
   /** Sending shots back: whether you are now, and how close you are to doing it again, 0..1. */
-  guard: { on: boolean; ready: number } | null;
+  /** A blade that sends shots back, or a shield and how much of it is left. */
+  guard: { on: boolean; ready: number; wall?: boolean; broken?: boolean } | null;
   /** What the range has counted for the weapon you hold. */
   range: Practice | null;
   spotted: boolean;
@@ -170,7 +171,7 @@ export const HELD: Record<string, "f" | "b" | "l" | "r" | "sprint" | "crouch" | 
 };
 
 /** Guns with a red dot in their sights. */
-const DOTS: WeaponId[] = ["rifle", "burst", "smg", "lmg"];
+const DOTS: WeaponId[] = ["rifle", "burst", "smg", "lmg", "laser"];
 const ZONES = {
   smoke: "rgba(230,230,240,0.55)",
   molotov: "rgba(255,110,30,0.65)",
@@ -789,10 +790,21 @@ export class FpsGame {
       hurts: this.hurts.map((x) => ({ key: x.key, angle: angleTo(m.fighters[x.by]!.pos) })),
       frag: frag && me.alive ? { angle: angleTo(frag.pos) } : null,
       breath: id === "sniper" && me.ads > 0.86 ? me.breath : null,
-      guard:
-        isMelee(id) && MELEES[id].deflect
+      guard: !isMelee(id)
+        ? null
+        : MELEES[id].deflect
           ? { on: me.guard > 0, ready: 1 - me.guardWait / MELEES[id].deflect.cooldown }
-          : null,
+          : MELEES[id].blocks
+            ? {
+                on: me.guard > 0,
+                wall: true,
+                broken: me.guardWait > 0,
+                ready:
+                  me.guardWait > 0
+                    ? 1 - me.guardWait / MELEES[id].blocks.repair
+                    : me.wallHp / MELEES[id].blocks.hp,
+              }
+            : null,
       charge: !isMelee(id) && (GUNS[id].draw || GUNS[id].spin) ? me.charge : null,
       range: m.mode === "range" ? this.practice : null,
       spotted: [...me.spotted.keys()].length > 0,

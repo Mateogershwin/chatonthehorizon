@@ -127,6 +127,20 @@ const ALL = {
   dragon: skin("flamer", "Dragon Hide", "Scales with embers underneath.", "legendary"),
   marble: skin("scythe", "Black Marble", "Polished stone with veins of gold.", "legendary"),
 
+  // for the weapons that joined later
+  gumball: skin("lobber", "Gumball Machine", "One turn of the crank, one sticky surprise.", "epic"),
+  lighthouse: skin("laser", "Lighthouse", "The lamp goes round, faster as you fire.", "epic"),
+  vinyl: skin("disc", "Turntable", "Drop the needle, then launch the record.", "epic"),
+  bullfrog: skin("slingshot", "Bullfrog", "You're pulling his tongue. He doesn't mind.", "rare"),
+  anchor: skin("hook", "Anchor", "A brass ship's gun with a rattling chain.", "rare"),
+  glomelance: skin(
+    "spear",
+    "Glome Lance",
+    "Crystal shards that snap to a point as you stab.",
+    "legendary",
+  ),
+  oldshell: skin("wall", "Old Shell", "On loan from a tortoise who's still in it.", "epic"),
+
   // only for playing: see EARNED in progress.ts for how
   emberfang: prize("knife", "Emberfang", "Volcanic glass with fire still inside."),
   stormcoil: prize("smg", "Stormcoil", "Lightning in a bottle, with a trigger."),
