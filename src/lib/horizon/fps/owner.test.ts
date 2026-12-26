@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { v3 } from "./arena";
-import { ALL_ITEMS, CATALOG, OWNER_ITEMS, usable } from "./catalog";
+import { ALL_ITEMS, CATALOG, OWNER_ITEMS, itemName, usable } from "./catalog";
 import { readCard } from "./hub-net";
 import { POWERS, armed, cleanPowers, isOverpowered, type Powers } from "./powers";
 import { ARMS, Match, idle, type Command, type SimEvent } from "./sim";
-import { LOOKS, OWNER_LOOKS, itemOf, type Skins } from "./skins";
+import { LOOKS, OWNER_LOOKS, itemOf, ownedSkins, type Skins } from "./skins";
 import { changesOf, gunOf, meleeOf } from "./twists";
 import { DEFAULT_LOADOUT, GUNS, MELEES, type Loadout } from "./weapons";
 
@@ -210,5 +210,18 @@ describe("banning players", () => {
         "NOT public.is_true_owner(auth.uid())",
       );
     }
+  });
+});
+
+describe("owner weapons given to someone", () => {
+  const sql = readFileSync("docs/database/duskfire.sql", "utf8");
+  const given = [itemOf("supernova"), itemOf("dragon")];
+  it("are the same ones in the database", () => {
+    const list = OWNER_LOOKS.map((l) => `'${itemOf(l)}'`).join(", ");
+    expect(sql).toContain(`SELECT ARRAY[${list}]`);
+  });
+  it("can be worn, and have a name in the gift notice", () => {
+    expect(ownedSkins({ rifle: "supernova" }, given, ["rifle"])).toEqual({ rifle: "supernova" });
+    expect(itemName(itemOf("supernova"))).toBe("Supernova");
   });
 });

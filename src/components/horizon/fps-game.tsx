@@ -380,8 +380,10 @@ function Lobby({
     }
     if (!stay) setTab("backpack");
   };
-  const boss = roles.isTrueOwner && (tab === "play" || tab === "weapons") && (
+  const boss = (tab === "play" || tab === "weapons") && (
     <OwnerPanel
+      owned={owned}
+      boss={roles.isTrueOwner}
       loadout={save.loadout}
       skins={save.skins}
       powers={save.powers}
@@ -1024,15 +1026,15 @@ function Arena({
   };
   const panel = (
     <div className="space-y-4">
-      {boss && (
-        <OwnerPanel
-          loadout={save.loadout}
-          skins={save.skins}
-          powers={save.powers}
-          studio={studio}
-          onChange={equip}
-        />
-      )}
+      <OwnerPanel
+        owned={owned}
+        boss={boss}
+        loadout={save.loadout}
+        skins={save.skins}
+        powers={save.powers}
+        studio={studio}
+        onChange={equip}
+      />
       <LoadoutPanel
         loadout={save.loadout}
         skins={save.skins}
