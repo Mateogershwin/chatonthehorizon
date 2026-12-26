@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { useHorizon } from "@/components/horizon/app-context";
 import { GlomeIcon } from "@/components/horizon/cosmetics";
 import {
-  ALL_WEAPONS,
+  ALL_GEAR,
   MapPicker,
   Picture,
   Tasks,
@@ -87,6 +87,7 @@ import {
   cleanLoadout,
   gunBars,
   type EquipId,
+  type GearId,
   type Loadout,
   type WeaponId,
 } from "@/lib/horizon/fps/weapons";
@@ -301,7 +302,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
 
 /** What you take into a match, with the owner's switches if you're the owner. */
 function gearOf(save: Save, owned: readonly string[], boss: boolean) {
-  const skins = ownedSkins(save.skins, owned, ALL_WEAPONS);
+  const skins = ownedSkins(save.skins, owned, ALL_GEAR);
   const powers = boss ? save.powers : {};
   return { ...armed(save.loadout, skins, powers), powers };
 }
@@ -348,19 +349,19 @@ function Lobby({
   const { progress, missing: unready } = useProgress(uid);
   // ranked needs somewhere to keep your points
   const ranked = save.ranked && !!progress;
-  const [fresh, setFresh] = useState<WeaponId>();
+  const [fresh, setFresh] = useState<GearId>();
   const wear = (item: Item, stay = false) => {
     if (item.effect) update({ effect: item.effect });
     if (item.emote) update({ victory: item.emote });
     const look = item.look;
     if (look) {
-      const weapon = LOOKS[look].weapon;
-      setFresh(weapon);
+      const gear = LOOKS[look].weapon ?? LOOKS[look].gear;
+      setFresh(gear);
       update((s) => {
-        const on = (w: WeaponId): Skins => ({ ...s.skins, [w]: putOn(lookOf(s.skins, w), look) });
-        if (!weapon) return { skins: on(s.loadout.primary) };
-        // a skin comes with its weapon in hand
-        return { skins: on(weapon), loadout: carry(s.loadout, weapon) };
+        const on = (w: GearId): Skins => ({ ...s.skins, [w]: putOn(lookOf(s.skins, w), look) });
+        if (!gear) return { skins: on(s.loadout.primary) };
+        // a skin comes with whatever it goes on
+        return { skins: on(gear), loadout: carry(s.loadout, gear) };
       });
     }
     if (!stay) setTab("backpack");
@@ -470,7 +471,7 @@ function Lobby({
         {boss}
         {tab === "weapons" && (
           <LoadoutPicker
-            skins={ownedSkins(save.skins, owned, ALL_WEAPONS)}
+            skins={ownedSkins(save.skins, owned, ALL_GEAR)}
             value={save.loadout}
             onChange={(loadout) => update({ loadout })}
             studio={studio}
@@ -623,7 +624,7 @@ function LoadoutPicker({
             : "border-white/10 bg-white/5 hover:border-white/30",
         )}
       >
-        <Picture studio={studio} id={id} className="h-16 md:h-20" />
+        <Picture studio={studio} id={id} look={lookOf(skins, id)} className="h-16 md:h-20" />
         <span className="mt-2 font-display font-extrabold leading-tight">
           {e ? e.name : w!.name}
         </span>
@@ -633,10 +634,6 @@ function LoadoutPicker({
         <span className="mt-1 text-xs leading-snug text-white/65">{e ? e.blurb : w!.blurb}</span>
       </button>
     );
-  };
-  const pickEquip = (id: EquipId) => {
-    if (value.equips.includes(id)) return;
-    onChange({ ...value, equips: [value.equips[1], id] });
   };
   const bars = gunBars(gunOf(skins, value.primary));
   return (
@@ -679,7 +676,9 @@ function LoadoutPicker({
       </div>
       <Group title="Equipment" note="Pick two. Choosing a third swaps out the older one.">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-          {EQUIP_IDS.map((id) => card(id, value.equips.includes(id), () => pickEquip(id)))}
+          {EQUIP_IDS.map((id) =>
+            card(id, value.equips.includes(id), () => onChange(carry(value, id))),
+          )}
         </div>
       </Group>
     </div>
@@ -1481,13 +1480,13 @@ function HudLayer({
         </div>
         {!touch && (
           <div className="mt-2 flex justify-end gap-2">
-            {hud.equips.map(([id, n], i) => (
+            {hud.equips.map(([id, n, name], i) => (
               <span
                 key={id}
                 className={cn(panel, "px-2.5 py-1 text-xs", n === 0 && "text-white/40")}
               >
                 <kbd className="mr-1 rounded bg-white/20 px-1 font-sans">{i ? "G" : "Q"}</kbd>
-                {EQUIPS[id].name} ×{n}
+                {name} ×{n}
               </span>
             ))}
           </div>

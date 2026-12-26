@@ -284,7 +284,7 @@ export class Studio {
     if (name) return this.crate(name as BoxId, kind === "open");
     const holder = new THREE.Group();
     if (EQUIP.includes(id)) {
-      holder.add(buildEquip(id as EquipId, this.finishes));
+      holder.add(buildEquip(id as EquipId, this.finishes, look));
       holder.rotation.set(0.35, id === "recon" ? 1.2 : 0.5, id === "medkit" ? 0 : -0.2);
       return holder;
     }

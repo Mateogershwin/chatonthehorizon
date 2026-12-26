@@ -1,6 +1,7 @@
 /** What the skins with a model of their own are made of. */
 import type * as THREE from "three";
 import type { MatId } from "./finish";
+import type { GadgetId } from "./gadgets";
 import type { TwistId } from "./twists";
 
 type Shades = Partial<Record<MatId, THREE.MeshStandardMaterialParameters>>;
@@ -416,5 +417,137 @@ export const SHADES: Record<TwistId, Shades> = {
     hole: { color: 0x000000, roughness: 1 },
     ion: { color: 0xa24dff, emissive: 0x8420ff, emissiveIntensity: 2.6 },
     glow: { color: 0xff6ad5, emissive: 0xff2fb8, emissiveIntensity: 2.2 },
+  },
+};
+
+const FLAME = { color: 0xffb02a, emissive: 0xff5a08, emissiveIntensity: 1.8 };
+/** The same for equipment. */
+export const GADGET_SHADES: Record<GadgetId, Shades> = {
+  sandwich: {
+    tan: { color: 0xf3dcae, roughness: 0.9 },
+    wood: { color: 0xa8652c, roughness: 0.8 },
+    olive: { color: 0x6cc03a, roughness: 0.5, side: DOUBLE },
+    orange: { color: 0xffb52a, roughness: 0.45 },
+    red: { color: 0xf08a92, roughness: 0.5 },
+    glow: { color: 0xe0382a, roughness: 0.25 },
+    white: { color: 0xfffaf0, roughness: 0.5 },
+  },
+  icecream: {
+    wood: { color: 0xd99a4a, roughness: 0.8 },
+    leather: { color: 0xa9672a, roughness: 0.8 },
+    tan: { color: 0xfff0c8, roughness: 0.55 },
+    orange: { color: 0xff9ec0, roughness: 0.55 },
+    poly2: { color: 0x9fe4cc, roughness: 0.55 },
+    red: { color: 0xe0182c, roughness: 0.15 },
+    ion: { color: 0x3a9dff, roughness: 0.4 },
+    glow: { color: 0xffd23a, roughness: 0.4 },
+    white: { color: 0xffffff, roughness: 0.4 },
+    olive: { color: 0x4c7a2a, roughness: 0.6 },
+  },
+  ramen: {
+    red: { color: 0xc3242c, roughness: 0.2 },
+    white: { color: 0xfdf6e8, roughness: 0.35 },
+    orange: { color: 0xc87a2c, roughness: 0.12 },
+    tan: { color: 0xffdf90, roughness: 0.4 },
+    glow: { color: 0xff9d1f, roughness: 0.3 },
+    ion: { color: 0xff6f9a, roughness: 0.4 },
+    olive: { color: 0x5cb83c, roughness: 0.5 },
+    poly: { color: 0x1c3326, roughness: 0.7 },
+    wood: { color: 0xd9a865, roughness: 0.6 },
+  },
+  cocoa: {
+    red: { color: 0xc8202c, roughness: 0.22 },
+    white: { color: 0xfffaf2, roughness: 0.5 },
+    leather: { color: 0x5a2f18, roughness: 0.25 },
+    orange: { color: 0xe0202c, roughness: 0.25 },
+  },
+  glomekit: { poly: { color: 0x1a1512, roughness: 0.3 }, bright: GOLD, glow: GLOME },
+  emojismoke: {
+    glow: { color: 0xffcc22, roughness: 0.35 },
+    dark: { color: 0x3a2208, roughness: 0.3 },
+    white: { color: 0xffffff, roughness: 0.2 },
+    red: { color: 0xff8a5a, roughness: 0.5 },
+  },
+  stinkcheese: {
+    glow: { color: 0xf2d25a, roughness: 0.45 },
+    orange: { color: 0xc99a2a, roughness: 0.6 },
+    olive: { color: 0x5f8f6a, roughness: 0.9 },
+    wood: { color: 0xc99a62, roughness: 0.7 },
+  },
+  pineapple: {
+    glow: { color: 0xe39a1e, roughness: 0.5 },
+    orange: { color: 0xf5b52e, roughness: 0.45 },
+    wood: { color: 0xb8701c, roughness: 0.6 },
+    olive: { color: 0x3f9a3c, roughness: 0.5 },
+  },
+  alarm: {
+    red: { color: 0xe03a3a, roughness: 0.22 },
+    white: { color: 0xfffbf0, roughness: 0.5 },
+    bright: GOLD,
+    dark: { color: 0x201c24, roughness: 0.4 },
+  },
+  glomenade: {
+    bright: GOLD,
+    glow: GLOME,
+    shell: { ...CRYSTAL, transparent: true, opacity: 0.45, depthWrite: false },
+  },
+  camera: {
+    orange: { color: 0xffc227, roughness: 0.45 },
+    dark: { color: 0x1d2028, roughness: 0.4 },
+    white: { color: 0xf8f6f0, roughness: 0.4 },
+    glow: { color: 0xf4faff, emissive: 0xc8e4ff, emissiveIntensity: 0.8 },
+    ion: { color: 0x2a4a7a, roughness: 0.05, metalness: 0.4 },
+    red: { color: 0xe0382e, roughness: 0.3 },
+  },
+  hotsauce: {
+    red: { color: 0xd01c12, roughness: 0.1 },
+    white: { color: 0xfff3d6, roughness: 0.6, side: DOUBLE },
+    orange: { color: 0xe22a14, roughness: 0.25 },
+    olive: { color: 0x2f8a3a, roughness: 0.35 },
+    glow: FLAME,
+    ion: { color: 0xfff0a0, emissive: 0xffd040, emissiveIntensity: 1.6 },
+  },
+  paperplane: {
+    white: { color: 0xfafcff, roughness: 0.8, side: DOUBLE },
+    tan: { color: 0xdfe6f0, roughness: 0.8, side: DOUBLE },
+    ion: { color: 0x4a9cff, roughness: 0.7, side: DOUBLE },
+    glow: { color: 0x9fe4ff, emissive: 0x30b8ff, emissiveIntensity: 2 },
+    red: { color: 0xe0483e, roughness: 0.7 },
+  },
+  snowglobe: {
+    wood: { color: 0x7a3a1e, roughness: 0.35 },
+    bright: GOLD,
+    white: { color: 0xf8fcff, roughness: 0.75 },
+    leather: { color: 0x7a4a26, roughness: 0.8 },
+    olive: { color: 0x1f6b40, roughness: 0.7 },
+    glow: { color: 0xffe08a, emissive: 0xffb030, emissiveIntensity: 1.8 },
+    red: { color: 0xb8242c, roughness: 0.5 },
+  },
+  discoball: {
+    steel: { color: 0xe8eef6, roughness: 0.06, metalness: 1 },
+    ion: { color: 0x6ad4ff, emissive: 0x2ab4ff, emissiveIntensity: 1.2 },
+    red: { color: 0xff4a9a, emissive: 0xff2080, emissiveIntensity: 1.6 },
+    glow: { color: 0xffd84a, emissive: 0xffb010, emissiveIntensity: 1.6 },
+    orange: { color: 0x9a6aff, emissive: 0x7a3aff, emissiveIntensity: 1.6 },
+    dark: { color: 0x3a4252, roughness: 0.2, metalness: 0.8 },
+  },
+  glomedome: {
+    poly: { color: 0x1a1512, roughness: 0.3 },
+    bright: GOLD,
+    orange: CRYSTAL,
+    glow: GLOME,
+  },
+  toaster: {
+    bright: { color: 0xbfe0de, roughness: 0.16, metalness: 0.35 },
+    poly: { color: 0x2a2e36, roughness: 0.45 },
+    red: { color: 0xe0483e, roughness: 0.3 },
+    glow: { color: 0xff8a3a, emissive: 0xff5a10, emissiveIntensity: 1.6 },
+    wood: { color: 0x9a5a24, roughness: 0.85 },
+    tan: { color: 0xe8b870, roughness: 0.9 },
+  },
+  mushroom: {
+    red: { color: 0xe0302c, roughness: 0.3 },
+    white: { color: 0xfff8ea, roughness: 0.5 },
+    tan: { color: 0xf0dcb8, roughness: 0.7 },
   },
 };

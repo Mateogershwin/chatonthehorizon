@@ -938,15 +938,27 @@ export interface Loadout {
   equips: [EquipId, EquipId];
 }
 
-/** The same loadout, with this weapon in the slot it belongs in. */
-export function carry(loadout: Loadout, id: WeaponId): Loadout {
+/** Anything you can carry. */
+export type GearId = WeaponId | EquipId;
+export const isEquip = (id: GearId): id is EquipId => id in EQUIPS;
+export const gearName = (id: GearId) =>
+  isEquip(id) ? EQUIPS[id].name : isMelee(id) ? MELEES[id].name : GUNS[id].name;
+
+/** The same loadout, with this in the slot it belongs in. */
+export function carry(loadout: Loadout, id: GearId): Loadout {
+  // the newer of the two you had stays
+  if (isEquip(id))
+    return carries(loadout, id) ? loadout : { ...loadout, equips: [loadout.equips[1], id] };
   if (isMelee(id)) return { ...loadout, melee: id };
   const primary = PRIMARIES.find((x) => x === id);
   if (primary) return { ...loadout, primary };
   return { ...loadout, secondary: SECONDARIES.find((x) => x === id) ?? loadout.secondary };
 }
-export const carries = (loadout: Loadout, id: WeaponId) =>
-  loadout.primary === id || loadout.secondary === id || loadout.melee === id;
+export const carries = (loadout: Loadout, id: GearId) =>
+  loadout.primary === id ||
+  loadout.secondary === id ||
+  loadout.melee === id ||
+  (loadout.equips as GearId[]).includes(id);
 
 export const DEFAULT_LOADOUT: Loadout = {
   primary: "rifle",

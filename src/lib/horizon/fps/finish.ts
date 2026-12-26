@@ -5,9 +5,10 @@
 import * as THREE from "three";
 import { around, canvasTex } from "./canvas";
 import { PAINTS, SKIN_METAL, type Metal } from "./paints";
-import { STANDARD, skinOf, wrapOf, type LookId, type Worn } from "./skins";
+import { STANDARD, isGadget, skinOf, wrapOf, type LookId, type Worn } from "./skins";
+import type { GadgetId } from "./gadgets";
 import { RIBBONS, paperOf } from "./paper";
-import { SHADES } from "./shades";
+import { GADGET_SHADES, SHADES } from "./shades";
 import { isTwist, type TwistId } from "./twists";
 
 export type MatId =
@@ -195,12 +196,12 @@ const ALL_METAL: LookId[] = ["frostshard", "comet", "midnight", "runekeeper", "m
 /** Skins that go over the gun metal too, because those guns have little else. */
 const OVER_GUN: LookId[] = ["papercrane", "jellyfish", "typhoon", "arcade"];
 
-type Painted = Exclude<LookId, "standard" | TwistId>;
+type Painted = Exclude<LookId, "standard" | TwistId | GadgetId>;
 /** Whether paper goes over a part. What a skin lights up or makes see-through stays bare. */
 function papered(id: MatId, skin: LookId) {
   if (skin === STANDARD) return WRAPPED.includes(id);
   // a painted skin keeps its own metal, so you still see it under the paper
-  if (!isTwist(skin)) return PAINTED.includes(id);
+  if (!isTwist(skin) || isGadget(skin)) return PAINTED.includes(id);
   const own = SHADES[skin][id];
   return WRAPPED.includes(id) && !own?.transparent && !own?.emissive;
 }
@@ -225,7 +226,7 @@ export class Finishes {
   /** Paints a look ahead of time, so nothing stutters when it first shows up. */
   warm(worn: Worn) {
     const [skin, wrap] = [skinOf(worn), wrapOf(worn)];
-    if (skin !== STANDARD && !isTwist(skin)) this.paint(skin as Painted);
+    if (skin !== STANDARD && !isTwist(skin) && !isGadget(skin)) this.paint(skin as Painted);
     if (wrap !== STANDARD) this.paper(wrap as Painted);
   }
 
@@ -233,7 +234,7 @@ export class Finishes {
     const look = skinOf(worn);
     const wrap = wrapOf(worn);
     if (wrap !== STANDARD && papered(id, look)) return this.paper(wrap as Painted);
-    if (isTwist(look)) {
+    if (isTwist(look) || isGadget(look)) {
       const own = this.shade(id, look);
       if (own) return own;
     } else if (look !== "standard") {
@@ -293,8 +294,10 @@ export class Finishes {
   }
 
   /** Skins with a model of their own bring their own materials. */
-  private shade(id: MatId, look: TwistId) {
-    const spec = SHADES[look][id];
+  private shade(id: MatId, look: TwistId | GadgetId) {
+    const spec = (
+      look in GADGET_SHADES ? GADGET_SHADES[look as GadgetId] : SHADES[look as TwistId]
+    )[id];
     if (!spec) return null;
     const key = `${look}:${id}`;
     let m = this.shades.get(key);

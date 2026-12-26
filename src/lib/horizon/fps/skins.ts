@@ -2,7 +2,8 @@
  * Looks for weapons. A wrap is wrapping paper for any weapon. A skin is made for one weapon. One of
  * each can go on together. The drawings are in paints.ts.
  */
-import type { WeaponId } from "./weapons";
+import type { GadgetId } from "./gadgets";
+import { isEquip, type EquipId, type GearId, type WeaponId } from "./weapons";
 
 export type Rarity = "common" | "rare" | "epic" | "legendary";
 
@@ -14,6 +15,8 @@ interface LookInfo {
   rarity?: Rarity;
   /** The only weapon a skin fits. */
   weapon?: WeaponId;
+  /** Or the only equipment. */
+  gear?: EquipId;
   /** Overpowered on purpose, and only for Horizon's owner. */
   owner?: true;
 }
@@ -29,6 +32,14 @@ const skin = (weapon: WeaponId, name: string, blurb: string, rarity: Rarity): Lo
   blurb,
   rarity,
   weapon,
+});
+
+const gadget = (gear: EquipId, name: string, blurb: string, rarity: Rarity): LookInfo => ({
+  kind: "skin",
+  name,
+  blurb,
+  rarity,
+  gear,
 });
 
 /** A skin that can't be bought or found in a box. */
@@ -141,6 +152,26 @@ const ALL = {
   ),
   oldshell: skin("wall", "Old Shell", "On loan from a tortoise who's still in it.", "epic"),
 
+  // for equipment: the models are in gadgets.ts
+  sandwich: gadget("medkit", "Sandwich", "Three big bites and you're good as new.", "rare"),
+  icecream: gadget("medkit", "Ice Cream", "Three scoops, sprinkles, and a cherry on top.", "rare"),
+  ramen: gadget("medkit", "Ramen", "Slurp. Egg, fish cake and all.", "epic"),
+  cocoa: gadget("medkit", "Hot Cocoa", "Extra marshmallows, doctor's orders.", "rare"),
+  glomekit: gadget("medkit", "Glome Heart", "A crystal heart that mends yours.", "legendary"),
+  emojismoke: gadget("smoke", "Emoji Smoke", "Pops into a cloud full of silly faces.", "epic"),
+  stinkcheese: gadget("smoke", "Stink Cheese", "Green fog. Bring a peg for your nose.", "rare"),
+  pineapple: gadget("frag", "Pineapple", "Goes off in a splash of juice.", "rare"),
+  alarm: gadget("frag", "Alarm Clock", "Rings, rings, and wakes everybody up.", "epic"),
+  glomenade: gadget("frag", "Glomenade", "Bursts into golden crystal shards.", "legendary"),
+  camera: gadget("flash", "Say Cheese", "One big flash, and photos everywhere.", "rare"),
+  hotsauce: gadget("molotov", "Hot Sauce", "Four chillies out of three.", "rare"),
+  paperplane: gadget("recon", "Paper Plane", "Folded in class, flies like a dart.", "common"),
+  snowglobe: gadget("bubble", "Snow Globe", "It's always snowing inside.", "epic"),
+  discoball: gadget("bubble", "Disco Ball", "Nobody shoots on the dance floor.", "epic"),
+  glomedome: gadget("bubble", "Glome Dome", "A dome of golden light.", "legendary"),
+  toaster: gadget("jumppad", "Toaster", "You pop up, and so does the toast.", "epic"),
+  mushroom: gadget("jumppad", "Bouncy Mushroom", "Squishy, spotty and very springy.", "rare"),
+
   // only for playing: see EARNED in progress.ts for how
   emberfang: prize("knife", "Emberfang", "Volcanic glass with fire still inside."),
   stormcoil: prize("smg", "Stormcoil", "Lightning in a bottle, with a trigger."),
@@ -185,15 +216,24 @@ export const STANDARD: LookId = "standard";
 export const CHRISTMAS_LOOKS: LookId[] = ["candycane", "gingerbread", "knit", "lights"];
 /** What owning a look is called in the database. */
 export const itemOf = (id: LookId) => `${LOOKS[id].kind}:${id}`;
-export const fits = (id: LookId, weapon: WeaponId) =>
-  !LOOKS[id].weapon || LOOKS[id].weapon === weapon;
+export const fits = (id: LookId, on: GearId) => {
+  const { weapon, gear } = LOOKS[id];
+  // wrapping paper is for weapons
+  return isEquip(on) ? gear === on : !gear && (!weapon || weapon === on);
+};
+/** The skin someone's equipment wears, if any. */
+export const gadgetOf = (skins: Skins, id: EquipId) => {
+  const skin = skinOf(lookOf(skins, id));
+  return isGadget(skin) && fits(skin, id) ? skin : null;
+};
+export const isGadget = (id: LookId): id is GadgetId => LOOKS[id].gear !== undefined;
 
 /** What a weapon wears: one look, or a skin with a wrap over it, written "skin+wrap". */
 export type Worn = LookId | `${LookId}+${LookId}`;
-/** What each weapon wears. */
-export type Skins = Partial<Record<WeaponId, Worn>>;
+/** What each weapon and piece of equipment wears. */
+export type Skins = Partial<Record<GearId, Worn>>;
 
-export const lookOf = (skins: Skins, id: WeaponId): Worn => skins[id] ?? STANDARD;
+export const lookOf = (skins: Skins, id: GearId): Worn => skins[id] ?? STANDARD;
 /** The skin under the wrap, or standard. */
 export function skinOf(worn: Worn): LookId {
   const look = worn.split("+")[0] as LookId;
@@ -217,8 +257,8 @@ export const nameOf = (worn: Worn) =>
     .map((l) => LOOKS[l as LookId].name)
     .join(" + ");
 
-/** Keeps only the looks someone owns, on weapons they fit. */
-export function ownedSkins(raw: unknown, owned: readonly string[], ids: readonly WeaponId[]) {
+/** Keeps only the looks someone owns, on things they fit. */
+export function ownedSkins(raw: unknown, owned: readonly string[], ids: readonly GearId[]) {
   const s = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const out: Skins = {};
   for (const id of ids) {

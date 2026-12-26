@@ -37,9 +37,8 @@ import {
 } from "@/lib/horizon/fps/rewards";
 import { LOOKS } from "@/lib/horizon/fps/skins";
 import type { Studio, Subject } from "@/lib/horizon/fps/thumbs";
-import { GUNS, MELEES, isMelee, type WeaponId } from "@/lib/horizon/fps/weapons";
+import { gearName, type WeaponId } from "@/lib/horizon/fps/weapons";
 
-const nameOfWeapon = (id: WeaponId) => (isMelee(id) ? MELEES[id].name : GUNS[id].name);
 const KIND = { wrap: "wrap", skin: "skin", effect: "effect", emote: "emote" } as const;
 
 /** What an item looks like, on a weapon it fits. */
@@ -55,7 +54,7 @@ function ItemPicture({
   className?: string;
 }) {
   const id: Subject = item.look
-    ? (LOOKS[item.look].weapon ?? primary)
+    ? (LOOKS[item.look].weapon ?? LOOKS[item.look].gear ?? primary)
     : item.effect
       ? `effect:${item.effect}`
       : `emote:${item.emote!}`;
@@ -70,7 +69,7 @@ function ItemPicture({
 }
 const about = (item: Item) =>
   item.kind === "skin"
-    ? `Skin for ${nameOfWeapon(LOOKS[item.look!].weapon!)}`
+    ? `Skin for ${gearName(LOOKS[item.look!].weapon ?? LOOKS[item.look!].gear!)}`
     : item.kind === "wrap"
       ? "Wrap for any weapon"
       : item.kind === "effect"

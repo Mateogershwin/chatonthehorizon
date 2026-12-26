@@ -20,7 +20,8 @@ import {
   type Hold,
   type WeaponModel,
 } from "./kit";
-import { LOOKS, STANDARD, skinOf, wrapOf, type Worn } from "./skins";
+import { buildGadget } from "./gadgets";
+import { LOOKS, STANDARD, isGadget, skinOf, wrapOf, type Worn } from "./skins";
 import { ribbonAt, tieRibbon } from "./ribbon";
 import { SPECIALS } from "./specials";
 import { boxingGlove } from "./specials-melee";
@@ -1896,7 +1897,10 @@ export function buildShot(kind: ShotKind, finishes: Finishes, skin: Worn = "stan
   return k.build((id) => finishes.get(id, skin));
 }
 
-export function buildEquip(id: EquipId, finishes: Finishes) {
+export function buildEquip(id: EquipId, finishes: Finishes, look: Worn = "standard") {
+  const skin = skinOf(look);
+  if (isGadget(skin) && LOOKS[skin].gear === id)
+    return buildGadget(skin, (m) => finishes.get(m, skin));
   const k = new Kit();
   if (id === "frag") {
     k.ball("olive", 0.034, 0, 0, 0, 1, 1.22, 1);

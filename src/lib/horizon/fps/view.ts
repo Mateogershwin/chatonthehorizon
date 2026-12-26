@@ -28,7 +28,9 @@ import {
 } from "./sim";
 import { Octo } from "./octo";
 import { Beams, BlackHoles, Stamps } from "./owner-fx";
-import { isGlome, lookOf, skinOf } from "./skins";
+import { BITS, DOME, FIRE, GadgetFx, SMOKE_TINT } from "./gadget-fx";
+import type { GadgetId } from "./gadgets";
+import { gadgetOf, isGlome, lookOf, skinOf } from "./skins";
 import { bakeSky, bubbleTex, glowTex, puffTex } from "./textures";
 import { artOf, flashOf, isScope, type ShotArt } from "./shot-art";
 import { gunOf, isTwist, twistOf, type ScopeId, type TwistId } from "./twists";
@@ -96,6 +98,7 @@ export class FpsView {
   private octo: Octo | null = null;
   private octos = new Map<number, Octo>();
   private debris = new Debris();
+  private gadgets = new GadgetFx();
   private thrown = new Map<number, THREE.Group>();
   private shapes = new Map<string, THREE.Group>();
   private flashLight = new THREE.PointLight(0xffb060, 0, 14, 1.8);
@@ -103,6 +106,7 @@ export class FpsView {
   private fireTick = 0;
   private trailTick = 0;
   private seenZones = new Set<number>();
+  private liveZones = new Set<number>();
   private rings: { mesh: THREE.Mesh; zone: number }[] = [];
 
   private finishes = new Finishes();
@@ -110,6 +114,8 @@ export class FpsView {
   private hands = new Hands(this.finishes, this.store.get);
   private domes = new Map<number, THREE.Mesh>();
   private pads = new Map<number, THREE.Group>();
+  /** How long ago each pad threw someone up. */
+  private sprung = new Map<number, number>();
   private own: WeaponModel[] = [];
   private gunSun: THREE.DirectionalLight;
   private sprint = 0;
@@ -222,6 +228,7 @@ export class FpsView {
       this.debris.mesh,
       this.blackHoles.group,
       this.stamps.group,
+      this.gadgets.group,
       this.beams.mesh,
     );
 
@@ -366,6 +373,7 @@ export class FpsView {
     this.tracers.update(dt);
     this.debris.update(dt);
     this.stamps.update(dt);
+    this.gadgets.update(dt, this.camera, this.liveZones);
     this.beams.update(dt);
     this.moveRopes();
     this.blackHoles.update(this.match.zones.filter((z) => z.kind === "hole"));
@@ -659,13 +667,19 @@ export class FpsView {
     o.update(dt, this.clock + f.id);
   }
 
-  private shape(kind: EquipId | ShotKind, skin?: TwistId | null) {
+  /** The skin on the equipment of whoever used it. */
+  private gadget(by: number, kind: EquipId) {
+    const f = this.match.fighters[by];
+    return f ? gadgetOf(f.skins, kind) : null;
+  }
+
+  private shape(kind: EquipId | ShotKind, skin?: TwistId | GadgetId | null) {
     const key = `${kind}:${skin ?? ""}`;
     let m = this.shapes.get(key);
     if (!m) {
       m =
         kind in EQUIPS
-          ? buildEquip(kind as EquipId, this.finishes)
+          ? buildEquip(kind as EquipId, this.finishes, skin ?? "standard")
           : buildShot(kind as ShotKind, this.finishes, skin ?? "standard");
       this.shapes.set(key, m);
     }
@@ -703,7 +717,10 @@ export class FpsView {
       let g = this.thrown.get(p.id);
       if (!g) {
         const by = this.match.fighters[p.owner];
-        g = this.shape(p.kind, by && p.gun ? twistOf(by.skins, p.gun) : null);
+        g = this.shape(
+          p.kind,
+          p.gun ? by && twistOf(by.skins, p.gun) : this.gadget(p.owner, p.kind as EquipId),
+        );
         g.scale.setScalar(SCALES[p.kind] ?? 1.35);
         this.scene.add(g);
         this.thrown.set(p.id, g);
@@ -739,11 +756,13 @@ export class FpsView {
     this.trailTick = this.trailTick <= 0 ? 0.02 : this.trailTick - dt;
     this.fireTick -= dt;
     const tick = this.fireTick <= 0;
+    this.liveZones.clear();
     if (tick) this.fireTick = 0.045;
     for (const z of this.match.zones) {
+      this.liveZones.add(z.id);
       if (!this.seenZones.has(z.id)) {
         this.seenZones.add(z.id);
-        if (z.kind === "smoke") this.fillSmoke(z.pos, z.radius, z.left);
+        if (z.kind === "smoke") this.fillSmoke(z);
         if (z.kind === "recon") this.addRing(z.id, z.pos, z.radius);
         if (z.kind === "bubble") this.addDome(z);
         if (z.kind === "jumppad") this.addPad(z);
@@ -782,7 +801,7 @@ export class FpsView {
         );
       }
     }
-    this.moveGadgets(tick);
+    this.moveGadgets(dt, tick);
     this.rings = this.rings.filter(({ mesh, zone }) => {
       const z = this.match.zones.find((q) => q.id === zone);
       if (!z) {
@@ -846,9 +865,13 @@ export class FpsView {
   /** A bubble shield: a hexagon-patterned hologram that flares where it's hit. */
   private addDome(z: Zone) {
     const mine = this.match.fighters[z.owner]!.team === this.me.team;
+    const skin = this.gadget(z.owner, "bubble");
+    const dome = skin ? DOME[skin] : undefined;
     const m = new THREE.ShaderMaterial({
       uniforms: {
         time: { value: 0 },
+        mode: { value: dome?.mode ?? 0 },
+        tint: { value: new THREE.Color(dome?.tint ?? 0xffffff) },
         health: { value: 1 },
         colour: { value: new THREE.Color(mine ? 0x35c8ff : 0xff5a4a) },
         hits: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1, 9)) },
@@ -856,7 +879,7 @@ export class FpsView {
       vertexShader: `varying vec3 vN; varying vec3 vW; varying vec3 vP;
         void main(){ vP = normalize(position); vN = normalize(mat3(modelMatrix)*normal);
           vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `uniform float time, health; uniform vec3 colour; uniform vec4 hits[4];
+      fragmentShader: `uniform float time, health, mode; uniform vec3 colour, tint; uniform vec4 hits[4];
         varying vec3 vN; varying vec3 vW; varying vec3 vP;
         float hexEdge(vec2 p){ p = abs(p); float c = max(dot(p, normalize(vec2(1.,1.732))), p.x); return c; }
         vec2 hexCell(vec2 u){ vec2 r = vec2(1.,1.732), h = r*.5;
@@ -877,6 +900,27 @@ export class FpsView {
           float base = smoothstep(.12,.0,abs(vP.y))*.5;
           float a = rim*.62 + line*(.15+shimmer*.14) + .045 + base + ring*(.45+line*.7) + crack*(.5+.5*sin(time*23.));
           vec3 c = mix(colour, vec3(1.), clamp(ring*.5+rim*.24,0.,.8));
+          // skins: the rim, the cracks and the hits stay as they are, so a team is always clear
+          if (mode > .5) {
+            float keep = clamp(rim*1.5 + ring + base + crack, 0., 1.);
+            float low = 0.; vec3 look2 = tint;
+            if (mode < 1.5) {
+              float drift = .1 + .035*sin(vP.x*9.+vP.z*7.);
+              low = smoothstep(drift+.1, drift, abs(vP.y))*.75 + line*.05;
+            } else if (mode < 2.5) {
+              vec2 s = vec2(atan(vP.z, vP.x)*3.82 + time*.9, asin(clamp(vP.y,-1.,1.))*5.);
+              vec2 id = floor(s);
+              float pick = fract(sin(dot(id, vec2(27.1,61.7)))*4375.5);
+              float beat = .55+.45*sin(time*12.566+pick*6.28);
+              float spot = smoothstep(.36,.2,length(fract(s)-.5))*step(.35,pick);
+              low = spot*(.25+.45*beat);
+              look2 = mix(colour, .55+.55*cos(6.283*(pick*3.+time*.25+vec3(0.,.33,.67))), spot);
+            } else {
+              low = line*(.3+shimmer*.3) + pow(shimmer, 6.)*.12;
+            }
+            a = max(rim*.62 + base + ring*(.45+line*.7) + crack*.6 + .03, low);
+            c = mix(look2, c, keep*(1.-low*.5));
+          }
           gl_FragColor = vec4(c*(1.05+ring*1.4), clamp(a,0.,.9)*smoothstep(0.,.35,time));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -890,22 +934,26 @@ export class FpsView {
     mesh.renderOrder = 5;
     this.scene.add(mesh);
     this.domes.set(z.id, mesh);
-    const base = this.shape("bubble");
-    base.scale.setScalar(1.8);
+    const base = this.shape("bubble", skin);
+    base.name = "base";
+    base.scale.setScalar(dome?.size ?? 1.8);
     base.position.y = 0.02;
     mesh.add(base);
+    if (skin === "snowglobe") mesh.add(this.gadgets.snow(z.radius));
   }
 
   private addPad(z: Zone) {
-    const g = this.shape("jumppad");
+    const skin = this.gadget(z.owner, "jumppad");
+    const g = this.shape("jumppad", skin);
     g.scale.setScalar(z.radius / 0.068);
-    g.scale.y = 5;
+    g.userData["skin"] = skin;
+    g.userData["tall"] = g.scale.y = skin ? 7 : 5;
     g.position.set(z.pos.x, z.pos.y + 0.03, z.pos.z);
     this.scene.add(g);
     this.pads.set(z.id, g);
   }
 
-  private moveGadgets(tick: boolean) {
+  private moveGadgets(dt: number, tick: boolean) {
     for (const [id, mesh] of this.domes) {
       const z = this.match.zones.find((q) => q.id === id);
       const u = (mesh.material as THREE.ShaderMaterial).uniforms;
@@ -914,11 +962,13 @@ export class FpsView {
         this.domes.delete(id);
         (mesh.material as THREE.Material).dispose();
         mesh.geometry.dispose();
+        for (const o of mesh.children) if (o instanceof THREE.Points) o.geometry.dispose();
         continue;
       }
       const age = z.total - z.left;
       mesh.scale.setScalar(Math.min(1, 0.2 + smooth(clamp(age / 0.35)) * 0.8));
       u["time"]!.value = age;
+      if (u["mode"]!.value === 2) mesh.getObjectByName("base")!.rotation.y = age * 1.6;
       // it flickers when it's about to run out
       u["health"]!.value = Math.min(z.hp / BUBBLE_HP, z.left < 1.5 ? 0.3 : 1);
       for (const h of u["hits"]!.value as THREE.Vector4[]) h.w += 0.016;
@@ -928,7 +978,22 @@ export class FpsView {
       if (!z) {
         this.scene.remove(g);
         this.pads.delete(id);
+        this.sprung.delete(id);
         continue;
+      }
+      const skin = g.userData["skin"] as GadgetId | null;
+      if (skin) {
+        const t = (this.sprung.get(id) ?? 9) + dt;
+        this.sprung.set(id, t);
+        // it wobbles, and toast jumps out
+        const wobble = Math.exp(-t * 5) * Math.cos(t * 26) * (skin === "mushroom" ? 0.6 : 0.16);
+        g.scale.y = (g.userData["tall"] as number) * (1 - wobble);
+        const toast = skin === "toaster" ? g.getObjectByName("bite0") : null;
+        if (toast) {
+          const up = clamp(t / 0.95);
+          toast.position.y = Math.sin(up * Math.PI) * 0.24;
+          toast.rotation.x = up < 1 ? smooth(up) * Math.PI * 2 : 0;
+        }
       }
       if (tick && Math.random() < 0.4)
         this.glow.add({
@@ -937,8 +1002,8 @@ export class FpsView {
           life: 0.55,
           from: 0.12,
           to: 0.02,
-          color: 0x38c8ff,
-          bright: 2.2,
+          color: skin === "toaster" ? 0xff9a40 : skin === "mushroom" ? 0xffd0e0 : 0x38c8ff,
+          bright: skin ? 1.4 : 2.2,
         });
     }
     if (tick)
@@ -1000,6 +1065,34 @@ export class FpsView {
       });
   }
 
+  /** Crumbs, juice, springs or shards, depending on what it was. */
+  private scatter(at: V3, skin: GadgetId, count: number, speed: number) {
+    const bits = BITS[skin];
+    if (!bits) return;
+    const sharp = isGlome(skin);
+    for (let i = 0; i < count; i++) {
+      const s = speed > 3 ? 0.05 + Math.random() * 0.1 : 0.03 + Math.random() * 0.02;
+      this.debris.add(
+        at,
+        v(jitter(speed), speed * (0.25 + Math.random() * 0.7), jitter(speed)),
+        sharp ? [s * 0.5, s * 2.4, s * 0.5] : [s, s * (0.4 + Math.random() * 0.6), s],
+        bits.colors[i % bits.colors.length]!,
+        sharp ? 3 : 2.2,
+      );
+      if (bits.glow && i % 2)
+        this.glow.add({
+          at,
+          vel: v(jitter(speed), Math.random() * speed * 0.8, jitter(speed)),
+          life: 0.6 + Math.random() * 0.5,
+          from: 0.34,
+          to: 0.03,
+          color: bits.glow,
+          bright: 2,
+          drag: 2,
+          fall: 5,
+        });
+    }
+  }
   private puff(at: V3, count: number, color: number, wide: number) {
     for (let i = 0; i < count; i++) {
       const a = (i / count) * 6.283;
@@ -1162,7 +1255,11 @@ export class FpsView {
     this.wells = this.wells.filter((w) => w.t < 1);
   }
 
-  private fillSmoke(at: V3, radius: number, life: number) {
+  private fillSmoke(z: Zone) {
+    const { pos: at, radius, left: life } = z;
+    const skin = this.gadget(z.owner, "smoke");
+    const [red, green, blue] = (skin && SMOKE_TINT[skin]) ?? [1, 0.97, 1.02];
+    if (skin) this.gadgets.cloud(z.id, skin, at, radius, life);
     for (let i = 0; i < 84; i++) {
       const a = Math.random() * 6.3;
       const d = Math.sqrt(Math.random()) * radius * 0.86;
@@ -1176,7 +1273,7 @@ export class FpsView {
         life: life + jitter(0.5),
         from: 1.2,
         to: 3.7,
-        color: new THREE.Color(g, g * 0.97, g * 1.02),
+        color: new THREE.Color(g * red, g * green, g * blue),
         alpha: 0.86,
       });
     }
@@ -1454,7 +1551,7 @@ export class FpsView {
     this.glow.add({ at: to, life: 0.2, from: 1.4, to: 0.2, color: 0x5ac8ff, bright: 2.4 });
   }
 
-  private explode(at: V3, radius: number) {
+  private explode(at: V3, radius: number, [deep, pale] = [0xff6a1a, 0xffb040]) {
     const k = radius / 6;
     this.boomLight.color.set(0xff8030);
     this.boomLight.position.set(at.x, at.y + 1, at.z);
@@ -1467,7 +1564,7 @@ export class FpsView {
         life: 0.3 + Math.random() * 0.35,
         from: 1.6 * k,
         to: 0.3,
-        color: Math.random() < 0.5 ? 0xff6a1a : 0xffb040,
+        color: Math.random() < 0.5 ? deep! : pale!,
         bright: 1.5,
         drag: 4,
       });
@@ -1654,11 +1751,18 @@ export class FpsView {
         this.puff(e.at, 16, 0xbfe6ff, 3.4);
         break;
       case "bounced":
-        a.boing(mine ? null : e.at);
+        a.boing(
+          mine ? null : e.at,
+          (this.pads.get(e.zone)?.userData["skin"] as GadgetId | undefined) ?? null,
+        );
+        this.sprung.set(e.zone, 0);
         this.puff(e.at, 20, 0x38c8ff, 4);
         break;
-      case "heal":
-        a.heal(mine ? null : e.at);
+      case "heal": {
+        const skin = this.gadget(e.by, "medkit");
+        a.heal(mine ? null : e.at, skin);
+        // your own crumbs are in your hands
+        if (skin && !mine) this.scatter(v(e.at.x, e.at.y + 1.2, e.at.z), skin, 14, 1.6);
         for (let i = 0; i < 18; i++)
           this.glow.add({
             at: v(e.at.x + jitter(0.5), e.at.y + Math.random() * 1.2, e.at.z + jitter(0.5)),
@@ -1666,10 +1770,11 @@ export class FpsView {
             life: 0.8,
             from: 0.13,
             to: 0.02,
-            color: 0x58ff9a,
+            color: skin === "glomekit" ? 0xffc040 : 0x58ff9a,
             bright: 2.2,
           });
         break;
+      }
       case "impact":
         a.impact(e.kind, e.at);
         if (e.kind === "bolt") this.sparks(e.at, e.n, 9, 0x50ccff, 0.8);
@@ -1800,12 +1905,18 @@ export class FpsView {
         break;
       }
       case "bounce":
-        a.bounce(e.at);
+        a.bounce(e.at, this.gadget(e.by, e.kind));
         break;
-      case "boom":
-        a.boom(e.at);
-        this.explode(e.at, e.radius);
+      case "boom": {
+        const skin = e.how === "frag" ? this.gadget(e.by, "frag") : null;
+        a.boom(e.at, skin);
+        this.explode(e.at, e.radius, skin ? FIRE[skin] : undefined);
+        if (skin) this.scatter(v(e.at.x, e.at.y + 0.3, e.at.z), skin, 46, 8);
+        if (skin === "alarm")
+          // rings of sound
+          for (const wide of [6, 11, 16]) this.puff(e.at, 44, 0xffe0a0, wide);
         break;
+      }
       case "nova":
         if (e.radius > 8) a.boom(e.at);
         else a.nova(e.at);
@@ -1821,8 +1932,11 @@ export class FpsView {
         this.sparks(e.at, v(0, 1, 0), 40, 0xffd060, 2.4);
         this.shake = Math.max(this.shake, 0.9);
         break;
-      case "pop":
-        a.pop(e.kind, e.at);
+      case "pop": {
+        const skin = this.gadget(e.by, e.kind);
+        a.pop(e.kind, e.at, skin);
+        if (skin === "camera") this.gadgets.snap(e.at);
+        if (skin === "hotsauce") this.scatter(e.at, skin, 34, 4);
         if (e.kind === "flash") {
           this.glow.add({ at: e.at, life: 0.3, from: 9, to: 2, color: 0xffffff, bright: 4 });
           this.sparks(e.at, v(0, 1, 0), 30, 0xffffff, 2.4);
@@ -1843,6 +1957,7 @@ export class FpsView {
             });
         }
         break;
+      }
       case "flashed":
         if (e.who === this.meId) a.ring(1.5 + e.amount * 2);
         break;
@@ -1912,6 +2027,7 @@ export class FpsView {
     for (const o of this.octos.values()) o.dispose();
     this.blackHoles.dispose();
     this.stamps.dispose();
+    this.gadgets.dispose();
     this.beams.dispose();
     this.ropeMat.dispose();
     this.hands.dispose();

@@ -176,7 +176,7 @@ export const BUNDLES: Record<BundleId, Bundle> = {
   vault: {
     id: "vault",
     name: "Glome Vault",
-    blurb: "Every Glome skin there is.",
+    blurb: "Five Glome skins in one go.",
     items: [
       "skin:akglome",
       "skin:glomeagle",

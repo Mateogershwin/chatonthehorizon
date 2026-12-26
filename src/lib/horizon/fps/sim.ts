@@ -261,7 +261,8 @@ export type SimEvent =
   | { type: "arc"; from: V3; to: V3 }
   | { type: "ban"; who: number; by: number; at: V3 }
   | { type: "dry" | "reload" | "jump" | "throw" | "swap" | "respawn"; by: number }
-  | { type: "airJump" | "heal" | "bounced"; by: number; at: V3 }
+  | { type: "airJump" | "heal"; by: number; at: V3 }
+  | { type: "bounced"; by: number; at: V3; zone: number }
   | { type: "impact"; kind: ShotKind; at: V3; n: V3; body: boolean }
   | { type: "domeHit"; at: V3 }
   | { type: "domeBreak"; at: V3; radius: number }
@@ -289,8 +290,8 @@ export type SimEvent =
       head: boolean;
       at: V3;
     }
-  | { type: "bounce" | "pop"; kind: EquipId; at: V3 }
-  | { type: "boom"; at: V3; radius: number }
+  | { type: "bounce" | "pop"; by: number; kind: EquipId; at: V3 }
+  | { type: "boom"; by: number; how: WeaponId | "frag" | "barrel"; at: V3; radius: number }
   | { type: "flashed"; who: number; amount: number }
   | { type: "break"; box: Box }
   | { type: "medal"; who: number; text: string }
@@ -1495,7 +1496,7 @@ export class Match {
       at.y = from.y - (rayBoxes(this.boxes, from, v3(0, -1, 0), 20)?.t ?? from.y);
       this.zones.push(this.zone("jumppad", f.id, at, eq.lasts, eq.radius));
     }
-    this.events.push({ type: "pop", kind, at: { ...f.pos } });
+    this.events.push({ type: "pop", by: f.id, kind, at: { ...f.pos } });
   }
 
   /** Moves an arrow, rocket, flare or bolt. Returns false when it's done. */
@@ -1627,7 +1628,12 @@ export class Match {
             p.vel.y = (p.vel.y - hit.n.y * dot * 1.42) * 0.72;
             p.vel.z = (p.vel.z - hit.n.z * dot * 1.42) * 0.72;
             if (speed > 2)
-              this.events.push({ type: "bounce", kind: p.kind as EquipId, at: { ...p.pos } });
+              this.events.push({
+                type: "bounce",
+                by: p.owner,
+                kind: p.kind as EquipId,
+                at: { ...p.pos },
+              });
             if (Math.hypot(p.vel.x, p.vel.y, p.vel.z) < 0.7 && hit.n.y > 0.5) p.stuck = true;
           }
         } else {
@@ -1657,7 +1663,7 @@ export class Match {
       this.explode(p.pos, eq.radius, 135, owner, "frag");
       return;
     }
-    this.events.push({ type: "pop", kind, at: { ...p.pos } });
+    this.events.push({ type: "pop", by: p.owner, kind, at: { ...p.pos } });
     if (p.kind === "flash") {
       const from = v3(p.pos.x, p.pos.y + 0.15, p.pos.z);
       for (const f of this.fighters) {
@@ -1696,7 +1702,11 @@ export class Match {
     kind = false,
   ) {
     const from = v3(at.x, at.y + 0.15, at.z);
-    this.events.push({ type: kind ? "nova" : "boom", at: { ...at }, radius });
+    this.events.push(
+      kind
+        ? { type: "nova", at: { ...at }, radius }
+        : { type: "boom", by: by.id, how, at: { ...at }, radius },
+    );
     for (const f of this.fighters) {
       if (!f.alive || (kind && f === by)) continue;
       const d = dist(chestOf(f), from);
@@ -1736,7 +1746,7 @@ export class Match {
           f.vel.y = 12;
           f.onGround = false;
           f.airJumps = 0;
-          this.events.push({ type: "bounced", by: f.id, at: { ...z.pos } });
+          this.events.push({ type: "bounced", by: f.id, at: { ...z.pos }, zone: z.id });
         }
         continue;
       }

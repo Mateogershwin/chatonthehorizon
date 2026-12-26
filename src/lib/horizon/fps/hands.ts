@@ -1,16 +1,18 @@
 /** Your own hands and whatever they hold, seen from your eyes. */
 import * as THREE from "three";
 import type { Finishes } from "./finish";
+import { BITS } from "./gadget-fx";
+import type { GadgetId } from "./gadgets";
 import { type Hold, type WeaponModel } from "./kit";
 import { buildArm, buildEquip, buildWeapon } from "./models";
 import type { Fighter } from "./sim";
 import { weaponOf } from "./sim";
-import { isGlome, lookOf, type Worn } from "./skins";
+import { gadgetOf, isGlome, lookOf, type Worn } from "./skins";
 import { flashTex } from "./textures";
 import { flashOf } from "./shot-art";
 import { gunOf, meleeOf, type TwistId } from "./twists";
 import { Sparkles, Trail } from "./flourish";
-import { GUNS, SECONDARIES, isMelee, type EquipId, type Gun, type WeaponId } from "./weapons";
+import { GUNS, SECONDARIES, isMelee, type Gun, type WeaponId } from "./weapons";
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
@@ -54,7 +56,13 @@ export class Hands {
   /** The left-hand gun of a pair. */
   private off = new THREE.Group();
   private throwArm = new THREE.Group();
-  private throwKind: EquipId | null = null;
+  private throwKind = "";
+  /** A skinned medkit on its way to your mouth: how far along, 0..1. */
+  private eatArm = new THREE.Group();
+  private eatT = 1;
+  private eatKind = "";
+  private bites: THREE.Object3D[] = [];
+  private crumbs: THREE.Mesh[] = [];
   private model: WeaponModel | null = null;
   private worn = "";
   private arms = new Map<string, THREE.Group>();
@@ -92,7 +100,14 @@ export class Hands {
     private finishes: Finishes,
     private models: (id: WeaponId, look: Worn) => WeaponModel,
   ) {
-    this.rig.add(this.hand, this.off, this.throwArm, this.trail.mesh, this.sparkles.mesh);
+    this.rig.add(
+      this.hand,
+      this.off,
+      this.throwArm,
+      this.eatArm,
+      this.trail.mesh,
+      this.sparkles.mesh,
+    );
     this.flashMap = flashTex();
     this.flashMat = new THREE.MeshBasicMaterial({
       map: this.flashMap,
@@ -105,6 +120,7 @@ export class Hands {
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), this.flashMat);
     this.flash.visible = false;
     this.throwArm.visible = false;
+    this.eatArm.visible = false;
   }
 
   /** Turning makes the weapon trail behind a little. */
@@ -274,6 +290,7 @@ export class Hands {
       this.sparkles.update(dt, 1 - this.twirlT, this.hand.matrix, ...this.span);
     } else this.sparkles.move(dt);
     this.poseThrow(me);
+    this.poseEat(dt, me);
     this.rig.visible = me.alive && !hidden;
   }
 
@@ -665,12 +682,23 @@ export class Hands {
     this.throwArm.visible = th !== null;
     if (!th) return;
     const kind = me.loadout.equips[th.slot];
-    if (this.throwKind !== kind) {
+    const skin = gadgetOf(me.skins, kind);
+    if (kind === "medkit" && skin) {
+      // food goes up, not away
+      this.throwArm.visible = false;
+      if (this.eatT >= 1) this.eatT = 0;
+      this.lift(skin);
+      return;
+    }
+    const key = `${kind}:${skin}`;
+    if (this.throwKind !== key) {
       this.throwArm.clear();
-      const e = buildEquip(kind, this.finishes);
+      const e = buildEquip(kind, this.finishes, skin ?? "standard");
+      // so you see its face
+      if (skin === "emojismoke") e.rotation.set(-0.75, 0.2, 0);
       e.position.set(0, 0.03, -0.01);
       this.throwArm.add(e, buildArm(false, "under", this.finishes));
-      this.throwKind = kind;
+      this.throwKind = key;
     }
     const t = 1 - th.t / 0.32;
     const back = smooth(clamp(t / 0.55));
@@ -684,6 +712,67 @@ export class Hands {
     this.hand.position.y -= 0.12;
     this.hand.rotation.x -= 0.35;
     this.off.visible = false;
+  }
+
+  /** Puts a skinned medkit in your left hand. */
+  private lift(skin: GadgetId) {
+    if (this.eatKind === skin) return;
+    this.eatKind = skin;
+    this.eatArm.clear();
+    const e = buildEquip("medkit", this.finishes, skin);
+    const low = new THREE.Box3().setFromObject(e).min.y;
+    // cones and mugs are held round the middle, everything else sits on your palm
+    e.position.set(0, skin === "icecream" ? 0.055 : -low + 0.004, skin === "icecream" ? 0 : -0.012);
+    this.bites = e.children.filter((c) => c.name.startsWith("bite"));
+    const colors = BITS[skin]?.colors ?? [0xffffff];
+    this.crumbs = Array.from({ length: 15 }, (_, i) => {
+      const s = 0.004 + (i % 4) * 0.0016;
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(s, s * 0.7, s),
+        new THREE.MeshStandardMaterial({ color: colors[i % colors.length]!, roughness: 0.7 }),
+      );
+      m.visible = false;
+      return m;
+    });
+    this.eatArm.add(e, buildArm(false, "under", this.finishes), ...this.crumbs);
+  }
+
+  /** Up to your mouth, gone in a few bites, and away. Your weapon stays ready the whole time. */
+  private poseEat(dt: number, me: Fighter) {
+    if (this.eatT < 1) this.eatT = me.alive ? Math.min(1, this.eatT + dt / 1.25) : 1;
+    const t = this.eatT;
+    const eating = t < 1;
+    this.eatArm.visible = eating;
+    if (this.left && this.left.parent === this.hand && !isMelee(weaponOf(me)))
+      this.left.visible = !eating;
+    if (!eating) return;
+    this.off.visible = false;
+    const there = smooth(clamp(t / 0.2)) * smooth(clamp((1 - t) / 0.16));
+    const n = this.bites.length;
+    const chew = (t - 0.24) / 0.16;
+    const now = chew >= 0 ? chew % 1 : 1;
+    const dip = chew >= 0 && chew < n ? Math.sin(Math.min(1, now * 2.2) * Math.PI) : 0;
+    // the last part listed is the bottom one, so ice cream goes from the top down
+    this.bites.forEach((b, i) => (b.visible = chew < i + 0.25));
+    this.eatArm.position.set(
+      -0.17 + there * 0.045,
+      -0.42 + there * 0.225 + dip * 0.028,
+      -0.46 + dip * 0.05,
+    );
+    this.eatArm.rotation.set(0.16 + dip * 0.2, 0.28, 0.06 - dip * 0.08);
+    this.crumbs.forEach((c, i) => {
+      const of = i % Math.max(1, n);
+      const age = (chew - of - 0.25) * 0.2;
+      c.visible = age > 0 && age < 0.3;
+      if (!c.visible) return;
+      const a = i * 2.4;
+      c.position.set(
+        Math.cos(a) * (0.02 + age * 0.22),
+        0.07 + age * 0.3 - age * age * 3.4,
+        Math.sin(a) * (0.02 + age * 0.22),
+      );
+      c.rotation.set(a + age * 20, a, age * 14);
+    });
   }
 
   /** What's in your hand, for the other arms of Octo Mode to copy. */
@@ -705,7 +794,7 @@ export class Hands {
   }
 
   dispose() {
-    for (const g of [...this.arms.values(), this.throwArm])
+    for (const g of [...this.arms.values(), this.throwArm, this.eatArm])
       g.traverse((o) => {
         if (o instanceof THREE.Mesh) o.geometry.dispose();
       });

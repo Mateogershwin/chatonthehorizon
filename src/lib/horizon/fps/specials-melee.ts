@@ -2,7 +2,8 @@
 import * as THREE from "three";
 import type { Kit, P3, Pt } from "./kit";
 import type { Bench } from "./specials";
-import { gem, round } from "./specials-guns";
+import { gem } from "./kit";
+import { round } from "./specials-guns";
 
 const TAU = Math.PI * 2;
 

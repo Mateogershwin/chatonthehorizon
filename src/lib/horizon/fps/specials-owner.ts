@@ -1,9 +1,8 @@
 /** The owner's weapons. They're unfair on purpose, so they look it. */
 import * as THREE from "three";
 import type { MatId } from "./finish";
-import { pistolGrip, trigger, type Kit, type P3 } from "./kit";
+import { gem, pistolGrip, trigger, type Kit, type P3 } from "./kit";
 import type { Bench } from "./specials";
-import { gem } from "./specials-guns";
 
 const TAU = Math.PI * 2;
 

@@ -1,10 +1,9 @@
 /** Skins that rebuild the seven weapons in models-more.ts. */
 import * as THREE from "three";
 import type { MatId } from "./finish";
-import { ironSights, pistolGrip, redDot, trigger, type P3, type Pt } from "./kit";
+import { gem, ironSights, pistolGrip, redDot, trigger, type P3, type Pt } from "./kit";
 import { bands } from "./models-more";
 import type { Bench } from "./specials";
-import { gem } from "./specials-guns";
 
 const TAU = Math.PI * 2;
 /** Seconds since the last frame, for parts that keep turning. */

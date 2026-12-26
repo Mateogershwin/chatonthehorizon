@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import type { MatId } from "./finish";
 import {
+  gem,
   bore,
   curvedMag,
   flashHider,
@@ -38,22 +39,6 @@ const hoop = (
     y,
     0,
   );
-/** A Glome: a cut amber hexagon in a gold rim. `side` lays it flat against the side of a gun. */
-export function gem(k: Kit, r: number, thick: number, at: P3, side = true) {
-  const move = new THREE.Matrix4().makeRotationZ(side ? Math.PI / 2 : 0);
-  if (!side) move.makeRotationX(Math.PI / 2);
-  move.setPosition(...at);
-  const hex = (m: MatId, r1: number, r2: number, h: number) =>
-    k.add(new THREE.CylinderGeometry(r1, r2, h, 6).toNonIndexed(), m, move.clone());
-  hex("bright", r, r, thick);
-  hex("glow", r * 0.62, r * 0.84, thick * 1.25);
-  const back = move.clone().multiply(new THREE.Matrix4().makeRotationX(Math.PI));
-  k.add(
-    new THREE.CylinderGeometry(r * 0.62, r * 0.84, thick * 1.25, 6).toNonIndexed(),
-    "glow",
-    back,
-  );
-}
 /** Small Glomes that float around something. */
 function coins(part: Bench["part"], n: number, r: number) {
   return Array.from({ length: n }, () => part((q) => gem(q, r, r * 0.5, [0, 0, 0])));
