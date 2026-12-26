@@ -31,6 +31,16 @@ import {
   karambit,
   laserblade,
 } from "./specials-melee";
+import {
+  emberfang,
+  stormcoil,
+  wyrmbone,
+  starblade,
+  laureate,
+  prism,
+  eclipse,
+  hotstreak,
+} from "./specials-earned";
 import type { TwistId } from "./twists";
 
 const guns = {
@@ -760,6 +770,14 @@ export const SPECIALS: Record<TwistId, (b: Bench) => void> = {
   guitar,
   glomereaper,
   glomehammer,
+  emberfang,
+  stormcoil,
+  wyrmbone,
+  starblade,
+  laureate,
+  prism,
+  eclipse,
+  hotstreak,
   // drawn with the arm
   boxing: () => undefined,
 };

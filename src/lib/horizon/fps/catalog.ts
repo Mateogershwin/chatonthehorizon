@@ -3,6 +3,7 @@
  * list and does all the paying and rolling; a test checks that the two agree.
  */
 import { EMOTES, EMOTE_IDS, type EmoteId } from "./emotes";
+import { EARNED } from "./progress";
 import { CHRISTMAS_LOOKS, LOOKS, LOOK_IDS, itemOf, type LookId, type Rarity } from "./skins";
 
 export type EffectId = "confetti" | "bubbles" | "petals" | "frost" | "voltage" | "collapse";
@@ -195,6 +196,7 @@ export function bundleDeal(b: Bundle, found: readonly string[]) {
 export const ALL_ITEMS: readonly string[] = [
   ...CATALOG.map((x) => x.item),
   ...CHRISTMAS_LOOKS.map(itemOf),
+  ...EARNED.map((x) => itemOf(x.look)),
 ];
 
 /** What someone can use: what they've found, or everything for Horizon's owner. */

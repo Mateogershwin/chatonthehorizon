@@ -29,6 +29,14 @@ const skin = (weapon: WeaponId, name: string, blurb: string, rarity: Rarity): Lo
   weapon,
 });
 
+/** A skin that can't be bought or found in a box. */
+const prize = (weapon: WeaponId, name: string, blurb: string): LookInfo => ({
+  kind: "skin",
+  name,
+  blurb,
+  weapon,
+});
+
 const ALL = {
   standard: wrap("Standard", "How it left the workshop."),
   candycane: wrap("Candy Cane", "Glossy peppermint stripes."),
@@ -116,6 +124,16 @@ const ALL = {
   clockwork: skin("lmg", "Clockwork", "Brass gears from end to end.", "legendary"),
   dragon: skin("flamer", "Dragon Hide", "Scales with embers underneath.", "legendary"),
   marble: skin("scythe", "Black Marble", "Polished stone with veins of gold.", "legendary"),
+
+  // only for playing: see EARNED in progress.ts for how
+  emberfang: prize("knife", "Emberfang", "Volcanic glass with fire still inside."),
+  stormcoil: prize("smg", "Stormcoil", "Lightning in a bottle, with a trigger."),
+  wyrmbone: prize("rifle", "Wyrmbone", "A dragon's skull that roars when it fires."),
+  starblade: prize("katana", "Shattered Star", "Floating shards that snap into a sword."),
+  laureate: prize("revolver", "Laureate", "White marble and a wreath of gold."),
+  prism: prize("sniper", "Prism", "Drifting crystal that locks together as you aim."),
+  eclipse: prize("scythe", "Total Eclipse", "A black sun that burns at the edges."),
+  hotstreak: prize("pistol", "Hot Streak", "Every shot fans the flames."),
 } satisfies Record<string, LookInfo>;
 
 export type LookId = keyof typeof ALL;

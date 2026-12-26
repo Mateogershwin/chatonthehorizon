@@ -32,6 +32,7 @@ import {
   type Skins,
   type Worn,
 } from "@/lib/horizon/fps/skins";
+import { EARNED, needText } from "@/lib/horizon/fps/progress";
 import { RARITY } from "@/lib/horizon/fps/catalog";
 import type { Studio, Subject } from "@/lib/horizon/fps/thumbs";
 import {
@@ -54,6 +55,12 @@ import ruins from "@/assets/duskfire/ruins.webp";
 const MAP_ART: Record<MapId, string> = { depot, rooftops, frostline, ruins };
 export const ALL_WEAPONS: WeaponId[] = [...PRIMARIES, ...SECONDARIES, ...MELEE_IDS];
 const nameOfWeapon = (id: WeaponId) => (isMelee(id) ? MELEES[id].name : GUNS[id].name);
+
+/** Where a locked skin comes from. */
+const howToGet = (l: LookId) => {
+  const by = EARNED.find((e) => e.look === l);
+  return by ? needText(by) : "Find it in the shop or in a box";
+};
 
 export const duskfireKey = (uid: string | null | undefined) => ["duskfire", uid];
 
@@ -389,7 +396,7 @@ export function LookPicker({
                 <span className="mt-1 block text-xs leading-snug text-white/70">
                   {!has(l)
                     ? LOOKS[l].kind === "skin"
-                      ? "Find it in the shop or in a box."
+                      ? `${howToGet(l)}.`
                       : "Unlock it with a Christmas task."
                     : kind === "wrap" && l === STANDARD
                       ? "Nothing over it."

@@ -286,7 +286,9 @@ export class FpsGame {
 
   /** Settings that can change while paused. */
   tune(o: { sensitivity: number; volume: number; quality: Quality | "auto" }) {
-    this.opts = { ...this.opts, ...o };
+    // only these: whoever calls this may hand over a whole save, with a map of its own
+    const { sensitivity, volume, quality } = o;
+    this.opts = { ...this.opts, sensitivity, volume, quality };
     this.audio.setVolume(o.volume);
     if (o.quality !== "auto" && o.quality !== this.view.quality) this.view.setQuality(o.quality);
   }

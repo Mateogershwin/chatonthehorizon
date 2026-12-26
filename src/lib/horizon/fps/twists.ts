@@ -45,6 +45,14 @@ export const TWISTS = {
   guitar: {},
   glomereaper: {},
   glomehammer: {},
+  emberfang: {},
+  stormcoil: {},
+  wyrmbone: {},
+  starblade: {},
+  laureate: {},
+  prism: {},
+  eclipse: {},
+  hotstreak: {},
 } satisfies Partial<Record<LookId, Partial<Pick<Gun, Tuned>>>>;
 
 /** The ones with a scope picture and a shot unlike any bullet. */

@@ -9,6 +9,7 @@ const DOUBLE = 2 satisfies typeof THREE.DoubleSide;
 const GOLD = { color: 0xf7b440, roughness: 0.2, metalness: 1 };
 /** Lit from inside, like the Glome icon. */
 const GLOME = { color: 0xffb52e, emissive: 0xff8400, emissiveIntensity: 0.75, roughness: 0.2 };
+const LAVA = { color: 0xff8a2a, emissive: 0xff4a08, emissiveIntensity: 2.2 };
 const CRYSTAL = {
   color: 0xe07608,
   emissive: 0xb84e00,
@@ -202,6 +203,69 @@ export const SHADES: Record<TwistId, Shades> = {
     bright: GOLD,
     orange: CRYSTAL,
     glow: GLOME,
+  },
+  emberfang: {
+    leather: { color: 0x2a1512, roughness: 0.8 },
+    dark: { color: 0x120e12, roughness: 0.12, metalness: 0.35 },
+    glow: LAVA,
+  },
+  stormcoil: {
+    poly: { color: 0x1c2340, roughness: 0.35, metalness: 0.4 },
+    poly2: { color: 0x2c365e, roughness: 0.4, metalness: 0.4 },
+    brass: { color: 0xd08a4a, roughness: 0.22, metalness: 1 },
+    glass: { color: 0xbfe0ff, roughness: 0.03, transparent: true, opacity: 0.18 },
+    ion: { color: 0x6ac8ff, emissive: 0x2a90ff, emissiveIntensity: 2.4 },
+    glow: { color: 0xe0c8ff, emissive: 0xa070ff, emissiveIntensity: 2.6 },
+  },
+  wyrmbone: {
+    shell: { color: 0xe4d6b4, roughness: 0.55 },
+    white: { color: 0xfaf3e0, roughness: 0.3 },
+    leather: { color: 0x43241a, roughness: 0.75 },
+    dark: { color: 0x2a211c, roughness: 0.6 },
+    glow: LAVA,
+  },
+  starblade: {
+    poly: { color: 0x12142e, roughness: 0.4, metalness: 0.3 },
+    poly2: { color: 0x3a3f7a, roughness: 0.3, metalness: 0.7 },
+    bright: { color: 0xe6e9ff, roughness: 0.12, metalness: 1 },
+    blade: { color: 0xaab4ff, emissive: 0x3a40b0, emissiveIntensity: 0.5, roughness: 0.08 },
+    ion: { color: 0x9a7cff, emissive: 0x6a3cff, emissiveIntensity: 1.3, roughness: 0.1 },
+    glow: { color: 0xfff6d8, emissive: 0xffe08a, emissiveIntensity: 1.8 },
+  },
+  laureate: {
+    white: { color: 0xf4f1ea, roughness: 0.18 },
+    red: { color: 0xb0182c, roughness: 0.1, metalness: 0.3 },
+    bright: GOLD,
+    glow: { color: 0xffe9a8, emissive: 0xffc23d, emissiveIntensity: 1.5 },
+  },
+  prism: {
+    bright: { color: 0xe4ecf4, roughness: 0.1, metalness: 1 },
+    poly: { color: 0x232a38, roughness: 0.4, metalness: 0.4 },
+    glass: { color: 0xa8dcff, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.5 },
+    white: { color: 0xf4fbff, emissive: 0x9ccfff, emissiveIntensity: 0.25, roughness: 0.03 },
+    ion: { color: 0x8ae4ff, emissive: 0x3ab8ff, emissiveIntensity: 1.8 },
+    red: { color: 0xff5a6a, emissive: 0xff2a44, emissiveIntensity: 0.9 },
+    orange: { color: 0xffa04a, emissive: 0xff7a1a, emissiveIntensity: 0.9 },
+    glow: { color: 0xffe45a, emissive: 0xffc81a, emissiveIntensity: 0.9 },
+    olive: { color: 0x5aff9a, emissive: 0x1ae06a, emissiveIntensity: 0.9 },
+    tan: { color: 0xc88aff, emissive: 0x9a3cff, emissiveIntensity: 0.9 },
+  },
+  eclipse: {
+    poly: { color: 0x16121c, roughness: 0.35, metalness: 0.4 },
+    poly2: { color: 0x8a7ca0, roughness: 0.5 },
+    dark: { color: 0x0a080e, roughness: 0.16, metalness: 0.6 },
+    hole: { color: 0x000000, roughness: 1 },
+    bright: { color: 0xf0e4d0, roughness: 0.4 },
+    ion: { color: 0xff7a3a, emissive: 0xff4a10, emissiveIntensity: 1.9 },
+    orange: { color: 0xff5a2a, emissive: 0xff2a10, emissiveIntensity: 1.6 },
+    glow: { color: 0xffe2a8, emissive: 0xffa83a, emissiveIntensity: 2 },
+  },
+  hotstreak: {
+    red: { color: 0xb5121b, roughness: 0.14, metalness: 0.4 },
+    dark: { color: 0x17171b, roughness: 0.5 },
+    bright: { color: 0xe8edf2, roughness: 0.08, metalness: 1 },
+    orange: { color: 0xff7a1f, emissive: 0xff4a08, emissiveIntensity: 1.4 },
+    glow: { color: 0xffe06a, emissive: 0xffb01a, emissiveIntensity: 1.7 },
   },
   pixel: {
     poly: { color: 0x1fa6b8, roughness: 0.75 },
