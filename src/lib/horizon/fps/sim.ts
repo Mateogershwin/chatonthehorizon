@@ -42,9 +42,12 @@ import type { EffectId } from "./catalog";
 import { EMOTES, type EmoteId } from "./emotes";
 import { randomLook, type Skins } from "./skins";
 import { gunOf } from "./twists";
+import { DRILLS, RANGE, START, drillCommand, type Drill } from "./range";
 import { botCommand, newBrain, type Brain, type Difficulty } from "./bots";
 
-export type ModeId = "teams" | "solo";
+export type ModeId = "teams" | "solo" | "range";
+/** The ones with a winner. The range is only for practice. */
+export const MATCH_MODES = ["teams", "solo"] as const satisfies ModeId[];
 export const MODES: Record<ModeId, { name: string; blurb: string; goal: number; time: number }> = {
   teams: {
     name: "Team Clash",
@@ -57,6 +60,12 @@ export const MODES: Record<ModeId, { name: string; blurb: string; goal: number; 
     blurb: "Everyone for themselves. First to 20 wins.",
     goal: 20,
     time: 300,
+  },
+  range: {
+    name: "Shooting range",
+    blurb: "Try any weapon or skin on practice robots. No clock, and you can't get hurt.",
+    goal: Infinity,
+    time: Infinity,
   },
 };
 
@@ -108,6 +117,10 @@ export interface Fighter {
   name: string;
   team: number;
   bot: Brain | null;
+  /** What it does in the shooting range, which way it's walking, and how long it has aimed. */
+  drill: Drill | null;
+  lane: 1 | -1;
+  waited: number;
   loadout: Loadout;
   /** Picked while playing: used from the next respawn. */
   next: Loadout | null;
@@ -334,15 +347,16 @@ export class Match {
     public rand: () => number = Math.random,
     map: MapId = "depot",
   ) {
-    this.map = MAPS[map];
+    this.map = mode === "range" ? RANGE : MAPS[map];
     this.boxes = makeBoxes(this.map);
     this.nav = new NavGrid(this.boxes, this.map);
     for (const [x, z] of this.map.pads)
       for (const s of [1, -1])
         this.zones.push(this.zone("jumppad", -1, v3(x * s, 0, z * s), Infinity, 0.9));
     this.left = MODES[mode].time;
+    if (mode === "range") this.countdown = 0;
     const names = [...BOT_NAMES].sort(() => rand() - 0.5);
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < (mode === "range" ? 1 : 8); i++) {
       const isMe = i === 0 && me !== null;
       const team = mode === "solo" ? i : i < 4 ? 0 : 1;
       const f = this.makeFighter(i, isMe ? me.name : (names[i] ?? `Bot ${i}`), team);
@@ -360,6 +374,13 @@ export class Match {
       }
       this.fighters.push(f);
     }
+    if (mode === "range")
+      DRILLS.forEach((d, i) => {
+        const f = this.makeFighter(i + 1, d.name, 1);
+        f.drill = d;
+        if (d.kind === "sniper") f.loadout.primary = "sniper";
+        this.fighters.push(f);
+      });
     for (const f of this.fighters) this.spawn(f);
     this.events = [];
   }
@@ -370,6 +391,9 @@ export class Match {
       name,
       team,
       bot: null,
+      drill: null,
+      lane: 1,
+      waited: 0,
       loadout: { primary: "rifle", secondary: "pistol", melee: "knife", equips: ["frag", "smoke"] },
       next: null,
       skins: {},
@@ -451,6 +475,26 @@ export class Match {
     return this.fighters.reduce((n, f) => (f.team === team ? n + f.kills : n), 0);
   }
 
+  /** Swaps weapons on the spot, which only the range allows. Holds up whatever you changed. */
+  rearm(f: Fighter, l: Loadout) {
+    const was = f.loadout;
+    f.loadout = l;
+    f.ammo = [gunOf(f.skins, l.primary).mag, gunOf(f.skins, l.secondary).mag];
+    f.equips = l.equips.map((e) => EQUIPS[e].count) as [number, number];
+    const slot =
+      l.primary !== was.primary
+        ? 0
+        : l.secondary !== was.secondary
+          ? 1
+          : l.melee !== was.melee
+            ? 2
+            : f.slot;
+    Object.assign(f, { reloading: 0, burstLeft: 0, charge: 0, swing: 0, dash: 0, guard: 0 });
+    Object.assign(f, { returnSlot: null, throwing: null, guardWait: 0, cooldown: 0 });
+    if (slot !== f.slot) this.setSlot(f, slot);
+    else this.events.push({ type: "swap", by: f.id });
+  }
+
   spawn(f: Fighter) {
     const foes = this.enemies(f);
     const spots = spawnsOf(this.map);
@@ -473,6 +517,7 @@ export class Match {
         best = s;
       }
     }
+    if (this.mode === "range") best = { ...(f.drill ?? START), side: 0 };
     if (f.bot) {
       const l = f.bot.pickLoadout();
       f.loadout = l;
@@ -489,7 +534,7 @@ export class Match {
       low: 0,
       hp: 100,
       alive: true,
-      safe: 1.5,
+      safe: f.drill ? 0 : 1.5,
       sinceHurt: 99,
       slot: 0,
       ammo: [gunOf(f.skins, f.loadout.primary).mag, gunOf(f.skins, f.loadout.secondary).mag],
@@ -531,13 +576,18 @@ export class Match {
     }
     this.time += dt;
     this.left -= dt;
+    if (this.mode === "range") this.restock(dt);
     for (const f of this.fighters) {
       if (!f.alive) {
         f.respawn -= dt;
         if (f.respawn <= 0) this.spawn(f);
         continue;
       }
-      const cmd = f.bot ? botCommand(this, f, f.bot, dt) : (mine ?? idle());
+      const cmd = f.bot
+        ? botCommand(this, f, f.bot, dt)
+        : f.drill
+          ? drillCommand(f, f.drill, this.fighters[0]!, this.time, idle())
+          : (mine ?? idle());
       this.drive(f, cmd, dt);
     }
     this.stepProjectiles(dt);
@@ -545,7 +595,20 @@ export class Match {
     this.checkOver();
   }
 
+  private restocking = 0;
+  /** Grenades and gadgets come back by themselves on the range. */
+  private restock(dt: number) {
+    const f = this.fighters[0]!;
+    const full = f.loadout.equips.map((e) => EQUIPS[e].count) as [number, number];
+    if (f.equips.every((n, i) => n >= full[i]!)) this.restocking = 0;
+    else if ((this.restocking += dt) > 2.5) {
+      this.restocking = 0;
+      f.equips = full;
+    }
+  }
+
   private checkOver() {
+    if (this.mode === "range") return;
     const teams = [...new Set(this.fighters.map((f) => f.team))];
     const scores = teams.map((t) => this.teamScore(t));
     const top = Math.max(...scores);
@@ -1138,6 +1201,11 @@ export class Match {
     at: V3,
   ) {
     if (!e.alive || e.safe > 0 || (e.team === by.team && e !== by)) return;
+    if (this.mode === "range" && !e.drill) {
+      // you feel it, but nothing can hurt you here
+      if (by !== e) this.events.push({ type: "hurt", who: e.id, by: by.id, amount: 0, head, at });
+      return;
+    }
     // bots go easier on people, depending on the difficulty
     const amount = by.bot && !e.bot ? raw * by.bot.skill.damage : raw;
     e.hp -= amount;
@@ -1150,7 +1218,7 @@ export class Match {
     e.alive = false;
     e.deaths++;
     e.streak = 0;
-    e.respawn = RESPAWN;
+    e.respawn = e.drill ? 1.4 : RESPAWN;
     this.events.push({ type: "kill", who: e.id, by: by.id, with: how, head, at: { ...e.pos } });
     for (const id of e.hurtBy.keys()) {
       const helper = this.fighters[id];

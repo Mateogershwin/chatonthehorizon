@@ -391,6 +391,16 @@ export function buildScenery(scene: THREE.Scene, map: MapDef, boxes: Box[], keep
   if (map.id === "depot")
     for (const s of [-1, 1])
       sign("DUSKFIRE", hex(theme.neon[s < 0 ? 0 : 1]), s * 7.65, 4.15, 0, (s * Math.PI) / 2);
+  for (const b of map.signs ?? []) {
+    sign(b.text, hex(theme.neon[0]), b.x, b.y, b.z, b.turn ?? -Math.PI / 2, b.w);
+  }
+  if (map.bay) {
+    const { x, z, r } = map.bay;
+    const ring = new THREE.Mesh(keep(new THREE.RingGeometry(r - 0.12, r, 48)), neon[0]);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.02, z);
+    scene.add(ring);
+  }
   if (!stone)
     for (const s of [-1, 1])
       sign(theme.sign, hex(theme.lamps), 0, 4.1, s * (halfZ - 0.1), s < 0 ? 0 : Math.PI, 7);

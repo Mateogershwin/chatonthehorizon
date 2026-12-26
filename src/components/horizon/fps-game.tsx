@@ -39,7 +39,7 @@ import { LOOKS, lookOf, ownedSkins, putOn, type LookId, type Skins } from "@/lib
 import { gunOf, type ScopeId, type TwistId } from "@/lib/horizon/fps/twists";
 import { isScope } from "@/lib/horizon/fps/shot-art";
 import { FpsGame, nameOf, type BoardRow, type Hud, type Result } from "@/lib/horizon/fps/game";
-import { MODES, type ModeId } from "@/lib/horizon/fps/sim";
+import { MATCH_MODES, MODES, type ModeId } from "@/lib/horizon/fps/sim";
 import type { Difficulty } from "@/lib/horizon/fps/bots";
 import type { Quality } from "@/lib/horizon/fps/view";
 import { Studio } from "@/lib/horizon/fps/thumbs";
@@ -135,7 +135,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
   const { uid, me, roles } = useHorizon();
   const name = me?.display_name || me?.username || "You";
   const [save, setSave] = useState<Save>(() => loadSave(uid));
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState<"match" | "range" | null>(null);
   const [round, setRound] = useState(0);
   const [studio, setStudio] = useState<Studio | null>(null);
   const { state } = useDuskfire(uid);
@@ -176,13 +176,14 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
       {playing ? (
         <Arena
           key={round}
+          practice={playing === "range"}
           name={name}
           save={save}
           update={update}
           studio={studio}
           owned={owned}
           onAgain={() => setRound((n) => n + 1)}
-          onLeave={() => setPlaying(false)}
+          onLeave={() => setPlaying(null)}
         />
       ) : (
         <Lobby
@@ -194,7 +195,11 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
           onBack={onBack}
           onPlay={() => {
             setRound((n) => n + 1);
-            setPlaying(true);
+            setPlaying("match");
+          }}
+          onRange={() => {
+            setRound((n) => n + 1);
+            setPlaying("range");
           }}
         />
       )}
@@ -222,6 +227,7 @@ function Lobby({
   found,
   onBack,
   onPlay,
+  onRange,
 }: {
   save: Save;
   update: Update;
@@ -230,6 +236,7 @@ function Lobby({
   found: readonly string[];
   onBack: () => void;
   onPlay: () => void;
+  onRange: () => void;
 }) {
   const { uid } = useHorizon();
   const [tab, setTab] = useState<"play" | "shop" | "locker">("play");
@@ -340,7 +347,7 @@ function Lobby({
         {tab === "play" && (
           <>
             <div className="grid gap-3 md:grid-cols-2">
-              {(Object.keys(MODES) as ModeId[]).map((id) => (
+              {MATCH_MODES.map((id) => (
                 <button
                   key={id}
                   onClick={() => update({ mode: id })}
@@ -356,6 +363,19 @@ function Lobby({
                   <span className="mt-0.5 block text-sm text-white/70">{MODES[id].blurb}</span>
                 </button>
               ))}
+              <button
+                onClick={onRange}
+                className="flex items-center gap-4 rounded-2xl border-2 border-sky-300/40 bg-sky-400/10 p-4 text-left transition hover:border-sky-300 md:col-span-2"
+              >
+                <Target className="h-9 w-9 shrink-0 text-sky-300" />
+                <span className="min-w-0 flex-1">
+                  <span className="font-display text-lg font-extrabold">{MODES.range.name}</span>
+                  <span className="mt-0.5 block text-sm text-white/70">{MODES.range.blurb}</span>
+                </span>
+                <span className="shrink-0 rounded-full bg-sky-300 px-5 py-2 font-extrabold text-[#1a1026]">
+                  Go
+                </span>
+              </button>
             </div>
 
             <Tasks uid={uid} studio={studio} />
@@ -618,6 +638,7 @@ function Controls() {
 // ------------------------------------------------------------------ in a match
 
 function Arena({
+  practice,
   name,
   save,
   update,
@@ -626,6 +647,8 @@ function Arena({
   onAgain,
   onLeave,
 }: {
+  /** The shooting range, which pays nothing and never ends. */
+  practice: boolean;
   name: string;
   save: Save;
   update: Update;
@@ -651,6 +674,8 @@ function Arena({
   const [place] = useState<MapId>(() =>
     save.map === "random" ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)]! : save.map,
   );
+  const [mode] = useState<ModeId>(practice ? "range" : save.mode);
+  const placeName = mode === "range" ? MODES.range.name : MAPS[place].name;
   const first = useRef({
     save,
     skins: ownedSkins(save.skins, owned, ALL_WEAPONS),
@@ -662,7 +687,7 @@ function Arena({
   useEffect(() => {
     const { save: s, skins, effect, victory, emotes } = first.current;
     // the server times the match and pays for it once, when it ends or you leave
-    const run = uid ? startRun().catch(() => null) : null;
+    const run = uid && mode !== "range" ? startRun().catch(() => null) : null;
     let paid = false;
     const collect = async (g: FpsGame) => {
       if (paid) return null;
@@ -684,7 +709,7 @@ function Arena({
         root.current!,
         map.current,
         {
-          mode: s.mode,
+          mode,
           difficulty: s.difficulty,
           name,
           map: place,
@@ -732,7 +757,7 @@ function Arena({
       setFailed(true);
       return undefined;
     }
-  }, [name, touch, update, uid, qc, place]);
+  }, [name, touch, update, uid, qc, place, mode]);
 
   useEffect(() => {
     game.current?.tune(save);
@@ -805,8 +830,8 @@ function Arena({
         <HudLayer
           hud={hud}
           touch={touch}
-          mode={save.mode}
-          place={MAPS[place].name}
+          mode={mode}
+          place={placeName}
           onLoadout={() => game.current?.chooseLoadout()}
         />
       )}
@@ -828,15 +853,16 @@ function Arena({
           onClose={() => game.current?.toggleWheel(false)}
         />
       )}
-      {board && !result && (
+      {board && !result && mode !== "range" && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 p-4">
-          <Board rows={board} mode={save.mode} />
+          <Board rows={board} mode={mode} />
         </div>
       )}
       {arming && !result && (
         <LoadoutScreen
+          practice={practice}
           when={!hud || hud.countdown > 0 ? "start" : hud.alive ? "alive" : "out"}
-          place={`${MODES[save.mode].name} · ${MAPS[place].name}`}
+          place={practice ? placeName : `${MODES[mode].name} · ${placeName}`}
           touch={touch}
           onGo={() => game.current?.pause(false)}
           onLeave={onLeave}
@@ -846,6 +872,7 @@ function Arena({
       )}
       {paused && !arming && !result && (
         <PauseMenu
+          practice={practice}
           save={save}
           update={update}
           panel={panel}
@@ -857,7 +884,7 @@ function Arena({
         <EndScreen
           result={result}
           payout={payout}
-          mode={save.mode}
+          mode={mode}
           onAgain={onAgain}
           onLeave={onLeave}
         />
@@ -1043,6 +1070,50 @@ function Overlays({ scope }: { scope: TwistId | null }) {
   );
 }
 
+/** How you're doing with the weapon in your hands. */
+function RangeStats({
+  range,
+  touch,
+  panel,
+}: {
+  range: NonNullable<Hud["range"]>;
+  touch: boolean;
+  panel: string;
+}) {
+  const { shots, hits, heads, last } = range;
+  const stats = [
+    ["Hits", `${hits}/${shots}`],
+    ["Accuracy", shots ? `${Math.round((hits / shots) * 100)}%` : "-"],
+    ["Headshots", heads],
+    ["Damage", last?.amount ?? "-"],
+    ["Distance", last ? `${last.metres} m` : "-"],
+  ] as const;
+  return (
+    <>
+      <dl className={cn(panel, "flex px-2 py-1.5", touch ? "gap-1" : "gap-3")}>
+        {stats.slice(0, touch ? 3 : 5).map(([label, value]) => (
+          <div key={label} className={touch ? "w-12" : "w-[4.6rem]"}>
+            <dd
+              className={cn(
+                "font-display font-black tabular-nums",
+                touch ? "text-sm" : "text-xl leading-6",
+              )}
+            >
+              {value}
+            </dd>
+            <dt className={cn("text-white/70", touch ? "text-[9px]" : "text-[11px]")}>{label}</dt>
+          </div>
+        ))}
+      </dl>
+      {!touch && (
+        <p className="mt-1 text-[11px] text-white/80 [text-shadow:0_1px_3px_#000]">
+          Press L to change weapons. Practice doesn't pay Glomes.
+        </p>
+      )}
+    </>
+  );
+}
+
 function HudLayer({
   hud,
   touch,
@@ -1062,20 +1133,39 @@ function HudLayer({
     <div className="pointer-events-none absolute inset-0 font-bold">
       {/* score and time */}
       <div className="absolute left-1/2 top-3 -translate-x-1/2 text-center">
-        <div className={cn(panel, "flex items-center gap-4 px-4 py-1.5")}>
-          <span className="w-8 text-right font-display text-2xl font-black tabular-nums text-sky-300">
-            {hud.mine}
-          </span>
-          <span className="w-12 text-center text-sm tabular-nums">{clock(hud.left)}</span>
-          <span className="w-8 font-display text-2xl font-black tabular-nums text-rose-400">
-            {hud.theirs}
-          </span>
-        </div>
-        <p className="mt-1 text-[11px] text-white/80 [text-shadow:0_1px_3px_#000]">
-          {mode === "teams" ? "Your team" : "You"} vs {mode === "teams" ? "them" : "the leader"} ·
-          first to {hud.goal}
-        </p>
+        {hud.range ? (
+          <RangeStats range={hud.range} touch={touch} panel={panel} />
+        ) : (
+          <>
+            <div className={cn(panel, "flex items-center gap-4 px-4 py-1.5")}>
+              <span className="w-8 text-right font-display text-2xl font-black tabular-nums text-sky-300">
+                {hud.mine}
+              </span>
+              <span className="w-12 text-center text-sm tabular-nums">{clock(hud.left)}</span>
+              <span className="w-8 font-display text-2xl font-black tabular-nums text-rose-400">
+                {hud.theirs}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] text-white/80 [text-shadow:0_1px_3px_#000]">
+              {mode === "teams" ? "Your team" : "You"} vs {mode === "teams" ? "them" : "the leader"}{" "}
+              · first to {hud.goal}
+            </p>
+          </>
+        )}
       </div>
+
+      {hud.range?.pops.map((p) => (
+        <span
+          key={p.key}
+          className={cn(
+            "absolute -translate-x-1/2 -translate-y-full font-display text-xl font-black tabular-nums duration-300 animate-in fade-in slide-in-from-bottom-4 [text-shadow:0_1px_4px_#000,0_0_2px_#000]",
+            p.head ? "text-amber-300" : "text-white",
+          )}
+          style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}
+        >
+          {p.amount}
+        </span>
+      ))}
 
       {/* who got who */}
       <ul
@@ -1084,7 +1174,7 @@ function HudLayer({
           touch ? "top-16" : "top-3",
         )}
       >
-        {hud.feed.map((f) => (
+        {(hud.range ? [] : hud.feed).map((f) => (
           <li
             key={f.key}
             className={cn(
@@ -1523,6 +1613,7 @@ function EmoteMenu({
 
 /** Choosing weapons in the match, which waits until you're done. */
 function LoadoutScreen({
+  practice,
   when,
   place,
   touch,
@@ -1530,6 +1621,7 @@ function LoadoutScreen({
   onGo,
   onLeave,
 }: {
+  practice: boolean;
   when: "start" | "alive" | "out";
   place: string;
   touch: boolean;
@@ -1537,13 +1629,15 @@ function LoadoutScreen({
   onGo: () => void;
   onLeave: () => void;
 }) {
-  const note = {
-    start: touch
-      ? "You can change it again whenever you're out, or from the pause menu."
-      : "Press L during the match to change it again.",
-    alive: "The match is waiting. You'll get new weapons the next time you respawn.",
-    out: "The match is waiting. You'll come back with these.",
-  }[when];
+  const note = practice
+    ? "Everything changes straight away here. Practice doesn't pay Glomes or count for tasks."
+    : {
+        start: touch
+          ? "You can change it again whenever you're out, or from the pause menu."
+          : "Press L during the match to change it again.",
+        alive: "The match is waiting. You'll get new weapons the next time you respawn.",
+        out: "The match is waiting. You'll come back with these.",
+      }[when];
   return (
     <div className="absolute inset-0 flex touch-auto flex-col bg-[#120b1c]/75 backdrop-blur-sm">
       <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-8">
@@ -1559,13 +1653,14 @@ function LoadoutScreen({
           onClick={onLeave}
           className="rounded-full bg-white/10 px-5 py-3 font-bold hover:bg-white/20"
         >
-          Leave match
+          {practice ? "Leave range" : "Leave match"}
         </button>
         <button
           onClick={onGo}
           className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-10 py-3 font-display text-lg font-extrabold shadow-lg shadow-orange-600/30 hover:brightness-110"
         >
-          <Play className="h-5 w-5" /> {when === "start" ? "Start match" : "Back to the match"}
+          <Play className="h-5 w-5" />{" "}
+          {practice ? "To the range" : when === "start" ? "Start match" : "Back to the match"}
         </button>
       </div>
     </div>
@@ -1573,12 +1668,14 @@ function LoadoutScreen({
 }
 
 function PauseMenu({
+  practice,
   save,
   update,
   panel,
   onResume,
   onLeave,
 }: {
+  practice: boolean;
   save: Save;
   update: Update;
   /** Where you choose your weapons. */
@@ -1595,7 +1692,7 @@ function PauseMenu({
             onClick={onLeave}
             className="rounded-full bg-white/10 px-5 py-2.5 font-bold hover:bg-white/20"
           >
-            Leave match
+            {practice ? "Leave range" : "Leave match"}
           </button>
           <button
             onClick={onResume}
@@ -1605,7 +1702,11 @@ function PauseMenu({
           </button>
         </div>
         <Settings save={save} update={update} />
-        <p className="text-sm text-white/70">New weapons are ready the next time you respawn.</p>
+        <p className="text-sm text-white/70">
+          {practice
+            ? "New weapons are in your hands as soon as you resume."
+            : "New weapons are ready the next time you respawn."}
+        </p>
         {panel}
         <Controls />
       </div>
