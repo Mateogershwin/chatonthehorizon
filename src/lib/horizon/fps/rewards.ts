@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { BoxId, BundleId } from "./catalog";
+import type { PassId } from "./passes";
 import type { Tally } from "./game";
 import type { LookId } from "./skins";
 
@@ -97,6 +98,41 @@ export async function buyItem(item: string): Promise<void> {
 export async function buyBundle(bundle: BundleId): Promise<void> {
   const { error } = await db.rpc("duskfire_buy_bundle", { _bundle: bundle });
   if (error) throw error;
+}
+/** Buys a pass, with its name tag and skins. */
+export async function buyPass(pass: PassId): Promise<void> {
+  const { error } = await db.rpc("duskfire_buy_pass", { _pass: pass });
+  if (error) throw error;
+}
+/** Sends someone an item from today's shop or a pass, by username. The sender pays. */
+export async function giftItem(username: string, item: string): Promise<void> {
+  const { error } = await db.rpc("duskfire_gift", { _username: username, _item: item });
+  if (error) throw error;
+}
+export interface GiftGot {
+  item: string;
+  from: string;
+  at: string;
+}
+const GIFT = "duskfire:";
+/** The latest Duskfire gifts someone got, newest first. */
+export async function recentGifts(uid: string): Promise<GiftGot[]> {
+  const { data, error } = await db
+    .from("gifts")
+    .select("item_id, created_at, sender:profiles!gifts_from_user_fkey(username, display_name)")
+    .eq("to_user", uid)
+    .like("item_id", `${GIFT}%`)
+    .order("created_at", { ascending: false })
+    .limit(10);
+  if (error) throw error;
+  return (data ?? []).map((g) => {
+    const sender = g.sender as unknown as { username: string; display_name: string } | null;
+    return {
+      item: String(g.item_id).slice(GIFT.length),
+      from: sender?.display_name || sender?.username || "Someone",
+      at: String(g.created_at),
+    };
+  });
 }
 export async function openBox(box: BoxId): Promise<{ item: string }> {
   const { data, error } = await db.rpc("duskfire_open", { _box: box });

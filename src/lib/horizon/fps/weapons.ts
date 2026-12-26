@@ -10,14 +10,18 @@ export type PrimaryId =
   | "minigun"
   | "bow"
   | "rocket"
-  | "flamer";
-export type SecondaryId = "pistol" | "revolver" | "machinepistol" | "energy" | "shorty" | "flare";
+  | "flamer"
+  | "lobber"
+  | "laser"
+  | "disc";
+export type SecondaryId =
+  "pistol" | "revolver" | "machinepistol" | "energy" | "shorty" | "flare" | "slingshot" | "hook";
 export type GunId = PrimaryId | SecondaryId;
-export type MeleeId = "knife" | "fists" | "katana" | "axe" | "scythe" | "sledge";
+export type MeleeId = "knife" | "fists" | "katana" | "axe" | "scythe" | "sledge" | "spear" | "wall";
 export type EquipId =
   "frag" | "smoke" | "flash" | "molotov" | "recon" | "bubble" | "medkit" | "jumppad";
 /** Things a gun can launch that take time to fly. */
-export type ShotKind = "arrow" | "rocket" | "flare" | "bolt";
+export type ShotKind = "arrow" | "rocket" | "flare" | "bolt" | "shell" | "disc" | "pebble";
 export type WeaponId = GunId | MeleeId;
 
 export interface Gun {
@@ -67,6 +71,10 @@ export interface Gun {
     /** Metres of blast, for rockets. */
     blast?: number;
     bounces?: number;
+    /** Seconds until it blows up by itself. */
+    fuse?: number;
+    /** The share of its speed that's left after a bounce. */
+    keeps?: number;
   };
   /** Only on the owner's guns: bullets that explode, go through everything, or jump to others. */
   boom?: { radius: number; damage: number };
@@ -74,6 +82,8 @@ export interface Gun {
   chain?: { to: number; reach: number; damage: number };
   /** Rockets that pull everyone in for this many seconds before they blow up. */
   hole?: number;
+  /** Pulls you to whatever it hits, at this many metres a second. */
+  pulls?: number;
   /** Hold to draw (bow): seconds for a full draw. */
   draw?: number;
   /** Seconds the barrels need to spin up. */
@@ -84,6 +94,8 @@ export interface Gun {
   burns?: number;
   /** Never reloads: this many shots come back every second. */
   recharge?: number;
+  /** Only recharges while you let go of the trigger. */
+  cools?: boolean;
   /** Has no sights to look down; aiming only steadies it. */
   noSights?: boolean;
 }
@@ -359,6 +371,97 @@ export const GUNS: Record<GunId, Gun> = {
     burns: 2,
     noSights: true,
   },
+  lobber: {
+    id: "lobber",
+    name: "Lobber",
+    kind: "Grenade launcher",
+    blurb: "Lobs shells that bounce round corners, then go off. A direct hit goes off right away.",
+    damage: 88,
+    farDamage: 88,
+    near: 80,
+    far: 120,
+    headshot: 1,
+    pellets: 1,
+    rpm: 95,
+    auto: false,
+    mag: 4,
+    reload: 0.7,
+    perShell: true,
+    hip: 1.2,
+    aimed: 0.3,
+    climb: 3.2,
+    wobble: 0.6,
+    adsTime: 0.28,
+    swap: 0.6,
+    move: 0.92,
+    zoom: 1.2,
+    sway: 0,
+    suppress: 0.2,
+    launch: {
+      kind: "shell",
+      speed: 27,
+      gravity: 15,
+      blast: 3.9,
+      bounces: 3,
+      fuse: 1.7,
+      keeps: 0.5,
+    },
+  },
+  laser: {
+    id: "laser",
+    name: "Sunlance",
+    kind: "Beam rifle",
+    blurb: "A straight beam that never misses where you point. It cools down when you let go.",
+    damage: 11,
+    farDamage: 8,
+    near: 22,
+    far: 50,
+    headshot: 1.4,
+    pellets: 1,
+    rpm: 1000,
+    auto: true,
+    mag: 60,
+    reload: 1,
+    hip: 0.35,
+    aimed: 0,
+    climb: 0.04,
+    wobble: 0.05,
+    adsTime: 0.24,
+    swap: 0.5,
+    move: 0.94,
+    zoom: 1.4,
+    sway: 0,
+    suppress: 0.03,
+    recharge: 30,
+    cools: true,
+  },
+  disc: {
+    id: "disc",
+    name: "Skimmer",
+    kind: "Disc launcher",
+    blurb: "Fires spinning blades that bounce off five walls. Bank them round a corner.",
+    damage: 52,
+    farDamage: 52,
+    near: 80,
+    far: 120,
+    headshot: 1.5,
+    pellets: 1,
+    rpm: 150,
+    auto: false,
+    mag: 8,
+    reload: 2,
+    hip: 0.8,
+    aimed: 0.1,
+    climb: 1.3,
+    wobble: 0.4,
+    adsTime: 0.24,
+    swap: 0.5,
+    move: 0.97,
+    zoom: 1.25,
+    sway: 0,
+    suppress: 0.1,
+    launch: { kind: "disc", speed: 46, gravity: 0, bounces: 5 },
+  },
   pistol: {
     id: "pistol",
     name: "Sidelight",
@@ -521,6 +624,62 @@ export const GUNS: Record<GunId, Gun> = {
     burns: 4,
     launch: { kind: "flare", speed: 48, gravity: 6 },
   },
+  slingshot: {
+    id: "slingshot",
+    name: "Pocket Sling",
+    kind: "Slingshot",
+    blurb: "Hold to pull back, let go to shoot. Silent, quick, and it really hurts on the head.",
+    damage: 58,
+    farDamage: 58,
+    near: 80,
+    far: 120,
+    headshot: 1.75,
+    pellets: 1,
+    rpm: 160,
+    auto: false,
+    mag: 1,
+    reload: 0.3,
+    hip: 1,
+    aimed: 0.2,
+    climb: 0.4,
+    wobble: 0.2,
+    adsTime: 0.15,
+    swap: 0.22,
+    move: 1.08,
+    zoom: 1.2,
+    sway: 0,
+    suppress: 0.03,
+    draw: 0.4,
+    launch: { kind: "pebble", speed: 60, gravity: 12 },
+    noSights: true,
+  },
+  hook: {
+    id: "hook",
+    name: "Skyhook",
+    kind: "Grappling hook",
+    blurb: "Shoots a line and reels you in, up onto roofs or right to an enemy. Jump to let go.",
+    damage: 30,
+    farDamage: 30,
+    near: 34,
+    far: 34,
+    headshot: 1.2,
+    pellets: 1,
+    rpm: 70,
+    auto: false,
+    mag: 2,
+    reload: 1.8,
+    hip: 0.2,
+    aimed: 0,
+    climb: 1.4,
+    wobble: 0.3,
+    adsTime: 0.14,
+    swap: 0.24,
+    move: 1.06,
+    zoom: 1.2,
+    sway: 0,
+    suppress: 0,
+    pulls: 24,
+  },
 };
 
 export interface Melee {
@@ -548,6 +707,10 @@ export interface Melee {
   bans?: boolean;
   /** Aiming holds it up to send shots back: for how many seconds, and how long until the next time. */
   deflect?: { time: number; cooldown: number };
+  /** Aiming holds it up in front of you. It stops this much damage, then breaks for this long. */
+  blocks?: { hp: number; repair: number };
+  /** Pushes whoever it hits away, in metres a second. */
+  shove?: number;
 }
 
 export const MELEES: Record<MeleeId, Melee> = {
@@ -641,6 +804,37 @@ export const MELEES: Record<MeleeId, Melee> = {
     swap: 0.55,
     move: 0.92,
     breaksCover: true,
+  },
+  spear: {
+    id: "spear",
+    name: "Longtooth",
+    kind: "Reaching melee",
+    blurb: "A straight stab that reaches twice as far as a knife. Aim it: there's no wide swing.",
+    damage: 72,
+    reach: 4.4,
+    arc: 13,
+    windup: 0.16,
+    recover: 0.5,
+    swap: 0.32,
+    move: 1.05,
+    breaksCover: false,
+  },
+  wall: {
+    id: "wall",
+    name: "Riot shield",
+    kind: "Blocking melee",
+    blurb:
+      "Aim to hold it up. It stops every shot from the front until it breaks, but not a blast.",
+    damage: 48,
+    reach: 2.2,
+    arc: 40,
+    windup: 0.14,
+    recover: 0.5,
+    swap: 0.35,
+    move: 0.98,
+    breaksCover: false,
+    blocks: { hp: 300, repair: 6 },
+    shove: 11,
   },
 };
 
@@ -744,15 +938,27 @@ export interface Loadout {
   equips: [EquipId, EquipId];
 }
 
-/** The same loadout, with this weapon in the slot it belongs in. */
-export function carry(loadout: Loadout, id: WeaponId): Loadout {
+/** Anything you can carry. */
+export type GearId = WeaponId | EquipId;
+export const isEquip = (id: GearId): id is EquipId => id in EQUIPS;
+export const gearName = (id: GearId) =>
+  isEquip(id) ? EQUIPS[id].name : isMelee(id) ? MELEES[id].name : GUNS[id].name;
+
+/** The same loadout, with this in the slot it belongs in. */
+export function carry(loadout: Loadout, id: GearId): Loadout {
+  // the newer of the two you had stays
+  if (isEquip(id))
+    return carries(loadout, id) ? loadout : { ...loadout, equips: [loadout.equips[1], id] };
   if (isMelee(id)) return { ...loadout, melee: id };
   const primary = PRIMARIES.find((x) => x === id);
   if (primary) return { ...loadout, primary };
   return { ...loadout, secondary: SECONDARIES.find((x) => x === id) ?? loadout.secondary };
 }
-export const carries = (loadout: Loadout, id: WeaponId) =>
-  loadout.primary === id || loadout.secondary === id || loadout.melee === id;
+export const carries = (loadout: Loadout, id: GearId) =>
+  loadout.primary === id ||
+  loadout.secondary === id ||
+  loadout.melee === id ||
+  (loadout.equips as GearId[]).includes(id);
 
 export const DEFAULT_LOADOUT: Loadout = {
   primary: "rifle",
@@ -772,6 +978,9 @@ export const PRIMARIES: PrimaryId[] = [
   "bow",
   "rocket",
   "flamer",
+  "lobber",
+  "laser",
+  "disc",
 ];
 export const SECONDARIES: SecondaryId[] = [
   "pistol",
@@ -780,8 +989,19 @@ export const SECONDARIES: SecondaryId[] = [
   "energy",
   "shorty",
   "flare",
+  "slingshot",
+  "hook",
 ];
-export const MELEE_IDS: MeleeId[] = ["knife", "fists", "katana", "axe", "scythe", "sledge"];
+export const MELEE_IDS: MeleeId[] = [
+  "knife",
+  "fists",
+  "katana",
+  "axe",
+  "scythe",
+  "sledge",
+  "spear",
+  "wall",
+];
 export const EQUIP_IDS: EquipId[] = [
   "frag",
   "smoke",

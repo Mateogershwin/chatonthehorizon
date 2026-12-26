@@ -17,7 +17,7 @@ import {
 
 type Tuned = "zoom" | "mag" | "reload" | "rpm" | "adsTime" | "swap" | "move" | "sway" | "hip";
 
-/** The owner's guns. These are meant to be unfair, so ranked never allows them. */
+/** The owner's guns. These are meant to be unfair. */
 const OWNER_GUNS = {
   supernova: {
     damage: 120,
@@ -129,6 +129,19 @@ export const TWISTS = {
   guitar: {},
   glomereaper: {},
   glomehammer: {},
+  gumball: {},
+  lighthouse: {},
+  vinyl: {},
+  bullfrog: {},
+  anchor: {},
+  glomelance: {},
+  oldshell: {},
+  polaris: {},
+  quicksilver: {},
+  moonblade: {},
+  lionheart: {},
+  sunking: {},
+  crownjewel: {},
   emberfang: {},
   stormcoil: {},
   wyrmbone: {},

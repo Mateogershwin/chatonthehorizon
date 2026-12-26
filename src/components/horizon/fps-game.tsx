@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { useHorizon } from "@/components/horizon/app-context";
 import { GlomeIcon } from "@/components/horizon/cosmetics";
 import {
-  ALL_WEAPONS,
+  ALL_GEAR,
   MapPicker,
   Picture,
   Tasks,
@@ -29,21 +29,18 @@ import {
   duskfireKey,
   useDuskfire,
 } from "@/components/horizon/fps-lobby";
+import { useGiftNews } from "@/components/horizon/fps-gift";
 import { EmoteMenu, HubScreen } from "@/components/horizon/fps-hub";
 import { LoadoutPanel } from "@/components/horizon/fps-loadout";
 import { BannedScreen, OwnerPanel } from "@/components/horizon/fps-owner";
+import { PassPage } from "@/components/horizon/fps-passes";
 import { ExtrasPicker, ShopTab } from "@/components/horizon/fps-shop";
 import { EFFECT_IDS, type EffectId, type Item, usable } from "@/lib/horizon/fps/catalog";
 import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
-import {
-  armed,
-  cleanPowers,
-  fairSkins,
-  isOverpowered,
-  type Powers,
-} from "@/lib/horizon/fps/powers";
+import { armed, cleanPowers, isOverpowered, type Powers } from "@/lib/horizon/fps/powers";
 import { finishRun, startRun, type Payout } from "@/lib/horizon/fps/rewards";
+import { passOf, type PassId } from "@/lib/horizon/fps/passes";
 import {
   LOOKS,
   OWNER_LOOKS,
@@ -72,6 +69,7 @@ import {
   Standing,
   progressKey,
   useProgress,
+  PlayerName,
 } from "@/components/horizon/fps-ranks";
 import type { PageId, QueueId } from "@/lib/horizon/fps/hub";
 import type { Card } from "@/lib/horizon/fps/hub-net";
@@ -93,6 +91,7 @@ import {
   cleanLoadout,
   gunBars,
   type EquipId,
+  type GearId,
   type Loadout,
   type WeaponId,
 } from "@/lib/horizon/fps/weapons";
@@ -241,6 +240,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
   );
   const { loadout, skins } = gear;
   const octo = !!gear.powers.octo;
+  const pass = passOf(owned);
   const card = useMemo<Card>(
     () => ({
       name,
@@ -250,9 +250,11 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
       loadout,
       skins,
       octo,
+      pass,
     }),
-    [name, progress, loadout, skins, octo],
+    [name, progress, loadout, skins, octo, pass],
   );
+  useGiftNews(uid, !playing, (item) => setPage(item.startsWith("pass:") ? "passes" : "backpack"));
   if (progress?.banned) return <BannedScreen onBack={onBack} />;
   const shown = page ?? (flat ? "play" : null);
 
@@ -305,10 +307,9 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** What you take into a match. The owner's switches and weapons stay out of ranked. */
-function gearOf(save: Save, owned: readonly string[], boss: boolean, ranked = false) {
-  const skins = ownedSkins(save.skins, owned, ALL_WEAPONS);
-  if (ranked) return { loadout: save.loadout, skins: fairSkins(skins), powers: {} as Powers };
+/** What you take into a match, with the owner's switches if you're the owner. */
+function gearOf(save: Save, owned: readonly string[], boss: boolean) {
+  const skins = ownedSkins(save.skins, owned, ALL_GEAR);
   const powers = boss ? save.powers : {};
   return { ...armed(save.loadout, skins, powers), powers };
 }
@@ -351,23 +352,24 @@ function Lobby({
   onPlay: (ranked: boolean) => void;
   onRange: () => void;
 }) {
-  const { uid, roles } = useHorizon();
+  const { uid, me, roles } = useHorizon();
+  const name = me?.display_name || me?.username || "You";
   const { progress, missing: unready } = useProgress(uid);
   // ranked needs somewhere to keep your points
   const ranked = save.ranked && !!progress;
-  const [fresh, setFresh] = useState<WeaponId>();
-  const wear = (item: Item, stay = false) => {
+  const [fresh, setFresh] = useState<GearId>();
+  const wear = (item: Pick<Item, "look" | "effect" | "emote">, stay = false) => {
     if (item.effect) update({ effect: item.effect });
     if (item.emote) update({ victory: item.emote });
     const look = item.look;
     if (look) {
-      const weapon = LOOKS[look].weapon;
-      setFresh(weapon);
+      const gear = LOOKS[look].weapon ?? LOOKS[look].gear;
+      setFresh(gear);
       update((s) => {
-        const on = (w: WeaponId): Skins => ({ ...s.skins, [w]: putOn(lookOf(s.skins, w), look) });
-        if (!weapon) return { skins: on(s.loadout.primary) };
-        // a skin comes with its weapon in hand
-        return { skins: on(weapon), loadout: carry(s.loadout, weapon) };
+        const on = (w: GearId): Skins => ({ ...s.skins, [w]: putOn(lookOf(s.skins, w), look) });
+        if (!gear) return { skins: on(s.loadout.primary) };
+        // a skin comes with whatever it goes on
+        return { skins: on(gear), loadout: carry(s.loadout, gear) };
       });
     }
     if (!stay) setTab("backpack");
@@ -417,7 +419,7 @@ function Lobby({
         </div>
 
         <nav
-          className="flex w-fit max-w-full overflow-x-auto rounded-full bg-white/10 p-1"
+          className="flex w-fit max-w-full flex-wrap rounded-3xl bg-white/10 p-1 sm:rounded-full"
           aria-label="Duskfire"
         >
           {(
@@ -426,6 +428,7 @@ function Lobby({
               ["weapons", "Weapons"],
               ["shop", "Shop"],
               ["backpack", "Backpack"],
+              ["passes", "Game Pass"],
               ["leaders", "Leaderboard"],
             ] as const
           ).map(([id, text]) => (
@@ -434,7 +437,7 @@ function Lobby({
               onClick={() => setTab(id)}
               aria-current={tab === id ? "page" : undefined}
               className={cn(
-                "rounded-full px-2.5 py-2 font-display text-xs font-extrabold transition sm:px-6 sm:text-base",
+                "whitespace-nowrap rounded-full px-2.5 py-2 font-display text-xs font-extrabold transition sm:px-6 sm:text-base",
                 tab === id ? "bg-white text-[#1a1026]" : "text-white/80 hover:text-white",
               )}
             >
@@ -442,6 +445,16 @@ function Lobby({
             </button>
           ))}
         </nav>
+        {tab === "passes" && (
+          <PassPage
+            uid={uid}
+            name={name}
+            owned={owned}
+            found={found}
+            studio={studio}
+            onWear={(look) => wear({ look })}
+          />
+        )}
         {tab === "leaders" && <Leaders uid={uid} studio={studio} />}
         {tab === "shop" && (
           <ShopTab
@@ -477,7 +490,7 @@ function Lobby({
         {boss}
         {tab === "weapons" && (
           <LoadoutPicker
-            skins={ownedSkins(save.skins, owned, ALL_WEAPONS)}
+            skins={ownedSkins(save.skins, owned, ALL_GEAR)}
             value={save.loadout}
             onChange={(loadout) => update({ loadout })}
             studio={studio}
@@ -630,7 +643,7 @@ function LoadoutPicker({
             : "border-white/10 bg-white/5 hover:border-white/30",
         )}
       >
-        <Picture studio={studio} id={id} className="h-16 md:h-20" />
+        <Picture studio={studio} id={id} look={lookOf(skins, id)} className="h-16 md:h-20" />
         <span className="mt-2 font-display font-extrabold leading-tight">
           {e ? e.name : w!.name}
         </span>
@@ -640,10 +653,6 @@ function LoadoutPicker({
         <span className="mt-1 text-xs leading-snug text-white/65">{e ? e.blurb : w!.blurb}</span>
       </button>
     );
-  };
-  const pickEquip = (id: EquipId) => {
-    if (value.equips.includes(id)) return;
-    onChange({ ...value, equips: [value.equips[1], id] });
   };
   const bars = gunBars(gunOf(skins, value.primary));
   return (
@@ -686,7 +695,9 @@ function LoadoutPicker({
       </div>
       <Group title="Equipment" note="Pick two. Choosing a third swaps out the older one.">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-          {EQUIP_IDS.map((id) => card(id, value.equips.includes(id), () => pickEquip(id)))}
+          {EQUIP_IDS.map((id) =>
+            card(id, value.equips.includes(id), () => onChange(carry(value, id))),
+          )}
         </div>
       </Group>
     </div>
@@ -765,7 +776,7 @@ function Controls() {
     ["Space", "Jump, and again in the air with fists"],
     ["C", "Crouch"],
     ["Left click", "Shoot or swing"],
-    ["Right click", "Aim, or deflect shots with the katana"],
+    ["Right click", "Aim, deflect with the katana or hold up the riot shield"],
     ["R", "Reload"],
     ["1 2 3", "Switch weapon"],
     ["F", "Quick melee"],
@@ -844,17 +855,7 @@ function Arena({
   const placeName = mode === "range" ? MODES.range.name : MAPS[place].name;
   const { uid, roles } = useHorizon();
   const boss = roles.isTrueOwner;
-  const gear = (s: Save) => gearOf(s, owned, boss, ranked);
-  const isFun = (s: Save) => {
-    const g = gear(s);
-    return isOverpowered(g.loadout, g.skins, g.powers);
-  };
-  /** Too strong to count for anything. */
-  const fun = useRef(isFun(save));
-  const [justFun, setJustFun] = useState(fun.current);
-  /** The match is running, so the server is timing it. */
-  const entered = useRef(false);
-  const settle = useRef<() => void>(() => undefined);
+  const gear = (s: Save) => gearOf(s, owned, boss);
   const first = useRef({
     save,
     gear: gear(save),
@@ -873,9 +874,7 @@ function Arena({
     // the server times the match from when you go in, and pays for it once, when it ends or you leave
     let run: Promise<string | null> | null = null;
     const enter = () => {
-      entered.current = true;
-      if (uid && mode !== "range" && !fun.current)
-        run ??= (ranked ? startRanked() : startRun()).catch(() => null);
+      if (uid && mode !== "range") run ??= (ranked ? startRanked() : startRun()).catch(() => null);
     };
     let paid = false;
     const collect = async (g: FpsGame) => {
@@ -928,7 +927,6 @@ function Arena({
           over: (r) => {
             setResult(r);
             void collect(g).then(setPayout);
-            if (fun.current) return;
             const mine = r.rows.find((x) => x.me);
             update((old) => ({
               matches: old.matches + 1,
@@ -940,7 +938,6 @@ function Arena({
         },
       );
       game.current = g;
-      settle.current = () => void collect(g);
       return () => {
         game.current = null;
         const early = !g.match.over;
@@ -997,23 +994,17 @@ function Arena({
     const next = { ...save, ...patch };
     const now = gear(save);
     const g = gear(next);
-    const op = isFun(next);
+    // the owner's things work right away, everything else from your next life
+    const op = isOverpowered(g.loadout, g.skins, g.powers);
     const it = game.current;
     if (it && JSON.stringify(g.loadout) !== JSON.stringify(now.loadout))
       it.nextLoadout(g.loadout, op);
     if (it && JSON.stringify(g.skins) !== JSON.stringify(now.skins)) it.wear(g.skins, op);
     it?.empower(g.powers);
-    // before you go in it can go either way, but a match that was ever just for fun never counts
-    if (!entered.current) fun.current = op;
-    else if (op && !fun.current) {
-      settle.current();
-      fun.current = true;
-    }
-    setJustFun(fun.current);
   };
   const panel = (
     <div className="space-y-4">
-      {boss && !ranked && (
+      {boss && (
         <OwnerPanel
           loadout={save.loadout}
           skins={save.skins}
@@ -1025,7 +1016,7 @@ function Arena({
       <LoadoutPanel
         loadout={save.loadout}
         skins={save.skins}
-        owned={ranked ? owned.filter((i) => !OWNER_LOOKS.some((l) => itemOf(l) === i)) : owned}
+        owned={owned}
         studio={studio}
         onLoadout={(loadout) => equip({ loadout })}
         onSkins={(skins) => equip({ skins })}
@@ -1078,7 +1069,7 @@ function Arena({
       )}
       {board && !result && mode !== "range" && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 p-4">
-          <Board rows={board} mode={mode} />
+          <Board rows={board} mode={mode} pass={passOf(owned)} />
         </div>
       )}
       {arming && !result && (
@@ -1110,7 +1101,7 @@ function Arena({
           before={before}
           after={after}
           mode={mode}
-          fun={justFun}
+          pass={passOf(owned)}
           onAgain={onAgain}
           onLeave={onLeave}
         />
@@ -1478,17 +1469,25 @@ function HudLayer({
             <div className="mt-1.5 text-left">
               {!touch && (
                 <p className="text-[11px] font-bold text-white/80">
-                  {hud.guard.on
-                    ? "Deflecting"
-                    : hud.guard.ready < 1
-                      ? "Deflect recharging"
-                      : "Right click to deflect"}
+                  {hud.guard.wall
+                    ? hud.guard.broken
+                      ? "Shield broken, fixing it"
+                      : hud.guard.on
+                        ? "Blocking"
+                        : "Hold right click to block"
+                    : hud.guard.on
+                      ? "Deflecting"
+                      : hud.guard.ready < 1
+                        ? "Deflect recharging"
+                        : "Right click to deflect"}
                 </p>
               )}
               <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/20">
                 <div
                   className={cn("h-full", hud.guard.on ? "bg-amber-200" : "bg-orange-400")}
-                  style={{ width: `${(hud.guard.on ? 1 : hud.guard.ready) * 100}%` }}
+                  style={{
+                    width: `${(hud.guard.on && !hud.guard.wall ? 1 : hud.guard.ready) * 100}%`,
+                  }}
                 />
               </div>
             </div>
@@ -1501,13 +1500,13 @@ function HudLayer({
         </div>
         {!touch && (
           <div className="mt-2 flex justify-end gap-2">
-            {hud.equips.map(([id, n], i) => (
+            {hud.equips.map(([id, n, name], i) => (
               <span
                 key={id}
                 className={cn(panel, "px-2.5 py-1 text-xs", n === 0 && "text-white/40")}
               >
                 <kbd className="mr-1 rounded bg-white/20 px-1 font-sans">{i ? "G" : "Q"}</kbd>
-                {EQUIPS[id].name} ×{n}
+                {name} ×{n}
               </span>
             ))}
           </div>
@@ -1900,7 +1899,16 @@ function PauseMenu({
   );
 }
 
-function Board({ rows, mode }: { rows: BoardRow[]; mode: ModeId }) {
+function Board({
+  rows,
+  mode,
+  pass,
+}: {
+  rows: BoardRow[];
+  mode: ModeId;
+  /** Yours. Bots don't have one. */
+  pass: PassId | null;
+}) {
   const mine = rows.find((r) => r.me)?.team;
   const groups =
     mode === "solo"
@@ -1926,7 +1934,7 @@ function Board({ rows, mode }: { rows: BoardRow[]; mode: ModeId }) {
             {g.rows.map((r) => (
               <tr key={r.id} className={cn("border-t border-white/10", r.me && "text-amber-300")}>
                 <td className="truncate py-1.5 font-bold">
-                  {r.name}
+                  {r.me ? <PlayerName name={r.name} pass={pass} /> : r.name}
                   {r.banned ? (
                     <span className="ml-1.5 rounded bg-rose-600 px-1 text-[10px] text-white">
                       BANNED
@@ -1954,7 +1962,7 @@ function EndScreen({
   before,
   after,
   mode,
-  fun,
+  pass,
   onAgain,
   onLeave,
 }: {
@@ -1963,8 +1971,7 @@ function EndScreen({
   before: Progress | null;
   after: Progress | null;
   mode: ModeId;
-  /** Played with the owner's powers. */
-  fun: boolean;
+  pass: PassId | null;
   onAgain: () => void;
   onLeave: () => void;
 }) {
@@ -1984,14 +1991,9 @@ function EndScreen({
               : `You finished in place ${result.place} of ${result.rows.length}`}
           </p>
         </div>
-        {fun && (
-          <p className="rounded-full bg-amber-400/20 px-4 py-1.5 text-sm font-bold text-amber-200">
-            Just for fun: owner powers were on, so this match doesn't count.
-          </p>
-        )}
         {after && <MatchProgress now={after} before={before} />}
         {payout?.counted && <Earned payout={payout} />}
-        <Board rows={result.rows} mode={mode} />
+        <Board rows={result.rows} mode={mode} pass={pass} />
         <div className="flex gap-3">
           <button
             onClick={onLeave}

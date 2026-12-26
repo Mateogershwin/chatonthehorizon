@@ -284,7 +284,7 @@ export class Studio {
     if (name) return this.crate(name as BoxId, kind === "open");
     const holder = new THREE.Group();
     if (EQUIP.includes(id)) {
-      holder.add(buildEquip(id as EquipId, this.finishes));
+      holder.add(buildEquip(id as EquipId, this.finishes, look));
       holder.rotation.set(0.35, id === "recon" ? 1.2 : 0.5, id === "medkit" ? 0 : -0.2);
       return holder;
     }
@@ -307,6 +307,9 @@ export class Studio {
       holder.add(second);
     }
     holder.rotation.set(isMelee(id) ? 0 : 0.12, Math.PI / 2 - 0.22, 0, "XYZ");
+    // these are worth seeing from the front
+    if (id === "wall") holder.rotation.set(0.08, Math.PI - 0.5, 0);
+    if (id === "slingshot") holder.rotation.set(0.1, Math.PI - 0.75, 0);
     if (id === "bow") {
       // long and thin, so it lies on its side
       const lying = new THREE.Group();

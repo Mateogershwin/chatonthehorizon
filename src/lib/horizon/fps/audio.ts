@@ -1,4 +1,5 @@
 /** Every Duskfire sound, made on the spot with noise and tones (no audio files). */
+import type { GadgetId } from "./gadgets";
 import type { V3 } from "./arena";
 import { SHOT_ART, isScope, type Bang } from "./shot-art";
 import type { ScopeId, TwistId } from "./twists";
@@ -18,7 +19,13 @@ const SHOTS: Partial<Record<WeaponId, Bang>> = {
   shorty: { thump: 70, crack: 1500, tail: 0.42, gain: 0.9 },
   rocket: { thump: 60, crack: 700, tail: 0.6, gain: 0.8 },
   flare: { thump: 120, crack: 900, tail: 0.3, gain: 0.5 },
+  lobber: { thump: 95, crack: 620, tail: 0.22, gain: 0.75 },
+  hook: { thump: 160, crack: 1400, tail: 0.14, gain: 0.5 },
 };
+
+/** Weapons that don't go bang. */
+const ODD = ["bow", "energy", "flamer", "slingshot", "laser", "disc"] as const;
+type Odd = (typeof ODD)[number];
 
 export class FpsAudio {
   private ctx: AudioContext | null = null;
@@ -143,8 +150,8 @@ export class FpsAudio {
     this.notes(twist, at);
     // a ray gun is only its notes
     if (twist === "raygun") return;
-    if (id === "bow" || id === "energy" || id === "flamer") {
-      this.oddShot(id, at);
+    if (ODD.includes(id as Odd)) {
+      this.oddShot(id as Odd, at);
       return;
     }
     const s: Bang | undefined = (twist && SHOT_ART[twist].bang) || SHOTS[id];
@@ -213,12 +220,27 @@ export class FpsAudio {
     }
   }
 
-  private oddShot(id: "bow" | "energy" | "flamer", at: V3 | null) {
+  private oddShot(id: Odd, at: V3 | null) {
     if (!this.ctx) return;
     if (id === "bow") {
       const { node } = this.spot(at, 0.6);
       this.tone(node, 190, 90, 0.9, 0.16, 0, "triangle");
       this.hiss(node, "bandpass", 2200, 0.5, 0.2, 0.01, 0.4);
+    } else if (id === "slingshot") {
+      const { node } = this.spot(at, 0.45);
+      this.tone(node, 320, 120, 0.7, 0.09, 0, "triangle");
+      this.tone(node, 540, 180, 0.3, 0.16, 0.03, "triangle");
+      this.hiss(node, "bandpass", 1800, 0.3, 0.12, 0.01, 0.5);
+    } else if (id === "laser") {
+      // many a second, so each is a short soft piece of one hum
+      const { node } = this.spot(at, 0.16);
+      this.tone(node, 620, 600, 0.5, 0.1, 0, "sawtooth");
+      this.tone(node, 1240, 1220, 0.3, 0.1);
+    } else if (id === "disc") {
+      const { node } = this.spot(at, 0.5);
+      this.tone(node, 240, 900, 0.5, 0.12, 0, "sawtooth");
+      this.tone(node, 2400, 1700, 0.25, 0.3, 0.02, "triangle");
+      this.hiss(node, "highpass", 3800, 0.3, 0.2);
     } else if (id === "energy") {
       const { node } = this.spot(at, 0.34);
       this.tone(node, 1500, 260, 0.6, 0.13, 0, "sawtooth");
@@ -232,21 +254,44 @@ export class FpsAudio {
   }
 
   /** A jump pad throwing someone up. */
-  boing(at: V3 | null) {
+  boing(at: V3 | null, skin: GadgetId | null = null) {
     if (!this.ctx) return;
     const { node } = this.spot(at, 0.5);
+    if (skin === "toaster") this.tone(node, 2093, 2060, 0.5, 0.6, 0.05, "triangle");
+    if (skin === "mushroom") this.tone(node, 90, 420, 0.7, 0.2);
     this.tone(node, 170, 760, 0.7, 0.28);
     this.hiss(node, "bandpass", 900, 0.4, 0.25, 0, 3);
   }
-  heal(at: V3 | null) {
+  heal(at: V3 | null, skin: GadgetId | null = null) {
     if (!this.ctx) return;
     const { node } = this.spot(at, 0.3);
+    if (skin === "sandwich" || skin === "icecream" || skin === "goldapple")
+      // three crunches
+      for (let i = 0; i < 3; i++) {
+        this.hiss(node, "bandpass", skin === "sandwich" ? 1700 : 2900, 1.6, 0.09, i * 0.2);
+        this.hiss(node, "bandpass", 800, 1.1, 0.07, i * 0.2 + 0.05);
+      }
+    else if (skin === "ramen" || skin === "cocoa") {
+      this.hiss(node, "bandpass", 700, 1.4, 0.42, 0, 4);
+      this.tone(node, 240, 420, 0.25, 0.1, 0.46);
+    }
     [440, 554, 659, 880].forEach((f, i) => this.tone(node, f, f, 0.5, 0.22, i * 0.06));
   }
   impact(kind: string, at: V3) {
-    if (!this.ctx || kind === "rocket") return;
+    if (!this.ctx || kind === "rocket" || kind === "shell") return;
     const { node } = this.spot(at, 0.5);
-    if (kind === "bolt") this.tone(node, 900, 200, 0.5, 0.1, 0, "sawtooth");
+    if (kind === "disc" || kind === "pebble") {
+      this.tone(
+        node,
+        kind === "disc" ? 2600 : 900,
+        kind === "disc" ? 2100 : 300,
+        0.4,
+        0.12,
+        0,
+        "triangle",
+      );
+      this.hiss(node, "highpass", 3000, 0.3, 0.05);
+    } else if (kind === "bolt") this.tone(node, 900, 200, 0.5, 0.1, 0, "sawtooth");
     else {
       this.tone(node, kind === "arrow" ? 260 : 150, 90, 0.8, 0.09, 0, "triangle");
       this.hiss(node, "bandpass", 1500, 0.5, kind === "arrow" ? 0.06 : 0.4);
@@ -347,6 +392,20 @@ export class FpsAudio {
     this.tone(node, 5270, 4900, 0.2, 0.18);
     this.hiss(node, "highpass", 3500, 0.4, 0.05);
   }
+  /** Something stopped by a riot shield. */
+  block(at: V3 | null) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.4);
+    this.tone(node, 340, 210, 0.7, 0.09, 0, "triangle");
+    this.hiss(node, "bandpass", 1500, 0.5, 0.06, 0, 1.2);
+  }
+  /** A grappling hook biting, and its winch starting up. */
+  winch(at: V3 | null) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.4);
+    this.tone(node, 1700, 1300, 0.5, 0.12, 0, "triangle");
+    this.tone(node, 90, 340, 0.4, 0.5, 0.04, "sawtooth");
+  }
   hit(head: boolean) {
     if (!this.ctx) return;
     const { node } = this.spot(null, 0.28);
@@ -371,9 +430,15 @@ export class FpsAudio {
     this.tone(node, 150, 55, 0.8, 0.14);
     this.hiss(node, "bandpass", 700, 0.4, 0.07);
   }
-  boom(at: V3) {
+  boom(at: V3, skin: GadgetId | null = null) {
     if (!this.ctx) return;
     const { node } = this.spot(at, 1.5);
+    if (skin === "alarm")
+      for (let i = 0; i < 12; i++)
+        this.tone(node, i % 2 ? 2100 : 2500, 2000, 0.3, 0.12, i * 0.055, "triangle");
+    else if (skin === "pineapple") this.hiss(node, "bandpass", 500, 0.9, 0.3, 0.03, 5);
+    else if (skin === "glomenade")
+      [1318, 1661, 1976, 2637].forEach((f, i) => this.tone(node, f, f, 0.22, 0.7, 0.05 + i * 0.07));
     this.tone(node, 110, 25, 1, 0.8);
     this.hiss(node, "lowpass", 1500, 1, 1.1, 0, 0.08);
     this.hiss(node, "highpass", 2500, 0.35, 0.12);
@@ -395,14 +460,38 @@ export class FpsAudio {
     this.tone(node, 440, 440, 0.22, 0.14, 0.18, "square");
     this.tone(node, 311, 311, 0.22, 0.3, 0.34, "square");
   }
-  bounce(at: V3) {
+  bounce(at: V3, skin: GadgetId | null = null) {
     if (!this.ctx) return;
     const { node } = this.spot(at, 0.4);
+    if (skin === "alarm") this.tone(node, 2300, 2200, 0.5, 0.35, 0, "triangle");
+    if (skin === "pineapple" || skin === "stinkcheese") {
+      this.tone(node, 240, 120, 0.7, 0.08);
+      return;
+    }
     this.tone(node, 1400, 900, 0.4, 0.05, 0, "triangle");
   }
-  pop(kind: string, at: V3) {
+  pop(kind: string, at: V3, skin: GadgetId | null = null) {
     if (!this.ctx) return;
     const { node } = this.spot(at, kind === "flash" ? 1.3 : 0.7);
+    if (skin === "camera") {
+      // the shutter, then the motor winding on
+      this.hiss(node, "highpass", 3000, 0.9, 0.03);
+      this.hiss(node, "highpass", 2200, 0.8, 0.05, 0.07);
+      this.tone(node, 210, 330, 0.18, 0.5, 0.2, "sawtooth");
+    } else if (skin === "emojismoke")
+      [392, 523, 659, 784].forEach((f, i) => this.tone(node, f, f * 1.5, 0.35, 0.12, i * 0.08));
+    else if (skin === "stinkcheese") this.tone(node, 130, 55, 0.4, 0.55, 0, "sawtooth");
+    else if (skin === "discoball")
+      for (let i = 0; i < 8; i++) {
+        this.tone(node, 130, 45, i % 2 ? 0 : 0.8, 0.12, i * 0.125);
+        this.hiss(node, "highpass", 6000, i % 2 ? 0.35 : 0.1, 0.05, i * 0.125);
+      }
+    else if (skin === "snowglobe")
+      [1568, 1318, 1046, 1318, 1568, 2093].forEach((f, i) =>
+        this.tone(node, f, f, 0.25, 0.5, i * 0.13, "triangle"),
+      );
+    else if (skin === "glomedome")
+      [523, 659, 784, 1046].forEach((f, i) => this.tone(node, f, f, 0.3, 0.8, i * 0.06));
     if (kind === "flash") {
       this.hiss(node, "highpass", 1200, 1, 0.3);
       this.tone(node, 320, 60, 0.8, 0.18);

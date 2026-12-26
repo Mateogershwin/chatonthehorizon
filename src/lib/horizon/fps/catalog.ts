@@ -4,6 +4,7 @@
  */
 import { EMOTES, EMOTE_IDS, type EmoteId } from "./emotes";
 import { EARNED } from "./progress";
+import { PASSES, PASS_IDS, passItem } from "./passes";
 import {
   CHRISTMAS_LOOKS,
   LOOKS,
@@ -97,6 +98,11 @@ export const CATALOG: Item[] = [
   }),
 ];
 export const itemInfo = (item: string) => CATALOG.find((x) => x.item === item);
+/** The name of anything that can be a gift, passes too. */
+export const itemName = (item: string) =>
+  itemInfo(item)?.name ??
+  PASS_IDS.map((id) => PASSES[id]).find((p) => passItem(p.id) === item)?.name ??
+  "a Duskfire item";
 
 export type BoxId = "skin" | "box1" | "box2" | "box3";
 export interface Box {
@@ -176,7 +182,7 @@ export const BUNDLES: Record<BundleId, Bundle> = {
   vault: {
     id: "vault",
     name: "Glome Vault",
-    blurb: "Every Glome skin there is.",
+    blurb: "Five Glome skins in one go.",
     items: [
       "skin:akglome",
       "skin:glomeagle",
@@ -200,11 +206,12 @@ export function bundleDeal(b: Bundle, found: readonly string[]) {
   return { left: n, price: n * b.each, back: n * b.back, apart };
 }
 
-/** Every item there is, with the Christmas wraps that the shop never sells. */
+/** Every item there is, with the things that the shop never sells one by one. */
 export const ALL_ITEMS: readonly string[] = [
   ...CATALOG.map((x) => x.item),
   ...CHRISTMAS_LOOKS.map(itemOf),
   ...EARNED.map((x) => itemOf(x.look)),
+  ...PASS_IDS.flatMap((id) => [passItem(id), ...PASSES[id].looks.map(itemOf)]),
 ];
 
 /** Everything, with the overpowered weapons only Horizon's owner has. */

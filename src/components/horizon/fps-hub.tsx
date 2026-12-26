@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Backpack,
   ChevronsUp,
+  Crown,
   Play,
   ShoppingBag,
   Smile,
@@ -34,6 +35,7 @@ const PAGES: { id: PageId; name: string; Icon: typeof Play }[] = [
   { id: "weapons", name: "Weapons", Icon: Swords },
   { id: "shop", name: "Shop", Icon: ShoppingBag },
   { id: "backpack", name: "Backpack", Icon: Backpack },
+  { id: "passes", name: "Game Pass", Icon: Crown },
   { id: "leaders", name: "Leaderboard", Icon: Trophy },
 ];
 const colorOf = (id: QueueId) =>
@@ -238,10 +240,11 @@ export function HubScreen({
                 key={id}
                 onClick={() => onOpen(id)}
                 className={cn(
-                  "flex min-w-0 flex-col items-center gap-0.5 rounded-2xl px-2 py-2 font-display text-[0.7rem] font-extrabold transition md:min-w-28 md:px-4 md:text-sm",
+                  "flex min-w-0 flex-col items-center gap-0.5 rounded-2xl px-1.5 py-2 font-display text-[0.65rem] font-extrabold transition md:min-w-28 md:px-4 md:text-sm",
                   id === "play"
                     ? "bg-gradient-to-r from-orange-500 to-rose-500 hover:brightness-110"
                     : "bg-[#120b1c]/80 hover:bg-[#2c1d42]",
+                  id === "passes" && "text-amber-300",
                 )}
               >
                 <Icon className="h-5 w-5 md:h-6 md:w-6" />

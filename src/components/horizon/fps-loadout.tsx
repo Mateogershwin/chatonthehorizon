@@ -2,11 +2,13 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Changes } from "@/components/horizon/fps-changes";
-import { ALL_WEAPONS, Picture, change, layerName, picked } from "@/components/horizon/fps-lobby";
+import { ALL_GEAR, Picture, change, layerName, picked } from "@/components/horizon/fps-lobby";
 import {
   LOOKS,
   LOOK_IDS,
   STANDARD,
+  fits,
+  isGadget,
   itemOf,
   lookOf,
   ownedSkins,
@@ -27,7 +29,6 @@ import {
   carry,
   gunBars,
   isMelee,
-  type EquipId,
   type Loadout,
   type WeaponId,
 } from "@/lib/horizon/fps/weapons";
@@ -62,7 +63,7 @@ export function LoadoutPanel({
   onSkins: (s: Skins) => void;
 }) {
   const [slot, setSlot] = useState<Slot>("primary");
-  const worn = ownedSkins(skins, owned, ALL_WEAPONS);
+  const worn = ownedSkins(skins, owned, ALL_GEAR);
   const weapon = slot === "equips" ? null : loadout[slot];
   const now = weapon ? lookOf(worn, weapon) : STANDARD;
   const layers = (["skin", "wrap"] as const).map((kind) => ({
@@ -75,13 +76,16 @@ export function LoadoutPanel({
           l !== STANDARD &&
           LOOKS[l].kind === kind &&
           owned.includes(itemOf(l)) &&
-          (!LOOKS[l].weapon || LOOKS[l].weapon === weapon),
+          !!weapon &&
+          fits(l, weapon),
       ),
     ],
   }));
-  const pickEquip = (id: EquipId) => {
-    if (!loadout.equips.includes(id)) onLoadout({ ...loadout, equips: [loadout.equips[1], id] });
-  };
+  const dressed = loadout.equips.map((id) => ({
+    id,
+    on: skinOf(lookOf(worn, id)),
+    looks: LOOK_IDS.filter((l) => owned.includes(itemOf(l)) && isGadget(l) && fits(l, id)),
+  }));
   return (
     <div className="space-y-4">
       <div role="group" aria-label="Slot" className="grid grid-cols-4 gap-2 md:gap-3">
@@ -108,7 +112,13 @@ export function LoadoutPanel({
               ) : (
                 <span className="flex h-9 justify-center gap-1 md:h-16 md:gap-3">
                   {loadout.equips.map((e) => (
-                    <Picture key={e} studio={studio} id={e} className="min-w-0 flex-1" />
+                    <Picture
+                      key={e}
+                      studio={studio}
+                      id={e}
+                      look={lookOf(worn, e)}
+                      className="min-w-0 flex-1"
+                    />
                   ))}
                 </span>
               )}
@@ -129,14 +139,14 @@ export function LoadoutPanel({
             {EQUIP_IDS.map((id) => (
               <button
                 key={id}
-                onClick={() => pickEquip(id)}
+                onClick={() => onLoadout(carry(loadout, id))}
                 aria-pressed={loadout.equips.includes(id)}
                 className={cn(
                   "rounded-2xl border-2 p-2.5 text-left transition",
                   picked(loadout.equips.includes(id)),
                 )}
               >
-                <Picture studio={studio} id={id} className="h-12 md:h-16" />
+                <Picture studio={studio} id={id} look={lookOf(worn, id)} className="h-12 md:h-16" />
                 <span className="mt-1 block font-display text-sm font-extrabold leading-tight">
                   {EQUIPS[id].name} ×{EQUIPS[id].count}
                 </span>
@@ -146,6 +156,36 @@ export function LoadoutPanel({
               </button>
             ))}
           </div>
+          {dressed.map(
+            ({ id, on, looks }) =>
+              looks.length > 0 && (
+                <div key={id} className="mt-3">
+                  <h3 className="mb-1.5 text-xs text-white/70">{EQUIPS[id].name} skin</h3>
+                  <div
+                    role="group"
+                    aria-label={`Skin of ${EQUIPS[id].name}`}
+                    className="-mx-1 flex touch-pan-x gap-2 overflow-x-auto px-1 pb-2"
+                  >
+                    {[STANDARD, ...looks].map((l) => (
+                      <button
+                        key={l}
+                        onClick={() => onSkins({ ...skins, [id]: l })}
+                        aria-pressed={on === l}
+                        className={cn(
+                          "w-28 shrink-0 rounded-xl border-2 p-2 text-center transition",
+                          picked(on === l),
+                        )}
+                      >
+                        <Picture studio={studio} id={id} look={l} className="h-10" />
+                        <span className="mt-1 block truncate text-xs font-bold">
+                          {LOOKS[l].name}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ),
+          )}
         </section>
       ) : (
         <>

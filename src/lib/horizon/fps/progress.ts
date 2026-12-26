@@ -176,6 +176,8 @@ export interface Leader {
   streak: number;
   best_streak: number;
   wins: number;
+  /** Which pass they have. Missing until the database knows about passes. */
+  pass?: string | null;
 }
 export async function duskfireLeaders(by: BoardBy): Promise<Leader[]> {
   const { data, error } = await db.rpc("duskfire_leaderboard", { _by: by });

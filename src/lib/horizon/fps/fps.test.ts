@@ -549,11 +549,11 @@ describe("matches", () => {
 describe("saved loadouts", () => {
   it("repairs anything odd", () => {
     expect(cleanLoadout(null)).toEqual(DEFAULT_LOADOUT);
-    const l = cleanLoadout({ primary: "laser", secondary: "revolver", equips: ["smoke", "smoke"] });
+    const l = cleanLoadout({ primary: "spoon", secondary: "revolver", equips: ["smoke", "smoke"] });
     expect(l.primary).toBe("rifle");
     expect(l.secondary).toBe("revolver");
     expect(l.equips[0]).not.toBe(l.equips[1]);
-    expect(SECONDARIES).toHaveLength(6);
+    expect(SECONDARIES).toHaveLength(8);
     expect(EQUIP_IDS).toHaveLength(8);
   });
 });

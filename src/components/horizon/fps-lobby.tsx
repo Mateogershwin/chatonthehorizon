@@ -23,6 +23,7 @@ import {
   STANDARD,
   itemOf,
   dress,
+  fits,
   lookOf,
   ownedSkins,
   putOn,
@@ -34,16 +35,18 @@ import {
 } from "@/lib/horizon/fps/skins";
 import { EARNED, needText } from "@/lib/horizon/fps/progress";
 import { RARITY } from "@/lib/horizon/fps/catalog";
+import { passWith } from "@/lib/horizon/fps/passes";
 import type { Studio, Subject } from "@/lib/horizon/fps/thumbs";
 import {
-  GUNS,
-  MELEES,
+  EQUIP_IDS,
   MELEE_IDS,
   PRIMARIES,
   SECONDARIES,
   carries,
   carry,
-  isMelee,
+  gearName,
+  isEquip,
+  type GearId,
   type Loadout,
   type WeaponId,
 } from "@/lib/horizon/fps/weapons";
@@ -54,10 +57,13 @@ import ruins from "@/assets/duskfire/ruins.webp";
 
 const MAP_ART: Record<MapId, string> = { depot, rooftops, frostline, ruins };
 export const ALL_WEAPONS: WeaponId[] = [...PRIMARIES, ...SECONDARIES, ...MELEE_IDS];
-const nameOfWeapon = (id: WeaponId) => (isMelee(id) ? MELEES[id].name : GUNS[id].name);
+/** Everything that can wear a skin. */
+export const ALL_GEAR: GearId[] = [...ALL_WEAPONS, ...EQUIP_IDS];
 
 /** Where a locked skin comes from. */
 const howToGet = (l: LookId) => {
+  const pass = passWith(l);
+  if (pass) return `Comes with the ${pass.name}`;
   const by = EARNED.find((e) => e.look === l);
   return by ? needText(by) : "Find it in the shop or in a box";
 };
@@ -277,14 +283,14 @@ export function LookPicker({
   skins: Skins;
   owned: readonly string[];
   studio: Studio | null;
-  /** The weapon to show first. */
-  start?: WeaponId;
+  /** What to show first. */
+  start?: GearId;
   onChange: (s: Skins) => void;
   onLoadout: (l: Loadout) => void;
 }) {
-  const [id, setId] = useState<WeaponId>(start);
+  const [id, setId] = useState<GearId>(start);
   const has = (l: LookId) => l === STANDARD || owned.includes(itemOf(l));
-  const wearing = ownedSkins(skins, owned, ALL_WEAPONS);
+  const wearing = ownedSkins(skins, owned, ALL_GEAR);
   const christmas = Date.now() < CHRISTMAS_ENDS.getTime();
   const now = lookOf(wearing, id);
   const wrap = wrapOf(now);
@@ -296,8 +302,12 @@ export function LookPicker({
       looks: [
         STANDARD,
         // the owner's come first, and nobody else is teased with them
-        ...LOOK_IDS.filter((l) => LOOKS[l].weapon === id && LOOKS[l].owner && has(l)),
-        ...LOOK_IDS.filter((l) => LOOKS[l].weapon === id && !LOOKS[l].owner),
+        ...LOOK_IDS.filter(
+          (l) => LOOKS[l].kind === "skin" && fits(l, id) && LOOKS[l].owner && has(l),
+        ),
+        ...LOOK_IDS.filter(
+          (l) => l !== STANDARD && LOOKS[l].kind === "skin" && fits(l, id) && !LOOKS[l].owner,
+        ),
       ],
     },
     {
@@ -313,37 +323,47 @@ export function LookPicker({
     <section>
       <h2 className="font-display text-lg font-extrabold">Skins and wraps</h2>
       <p className="mb-2 mt-1 text-xs text-white/70">
-        Pick any weapon, then a skin, a wrap or both together. That also puts the weapon in your
-        loadout.
+        Pick any weapon, then a skin, a wrap or both together. Equipment has skins too. Choosing one
+        also puts it in your loadout.
       </p>
-      <div
-        role="group"
-        aria-label="Weapon"
-        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-8 md:overflow-visible md:px-0 lg:grid-cols-11"
-      >
-        {ALL_WEAPONS.map((w) => (
-          <button
-            key={w}
-            onClick={() => setId(w)}
-            aria-pressed={w === id}
-            className={cn(
-              "relative w-24 shrink-0 rounded-xl border-2 px-1.5 py-2 text-center transition md:w-auto",
-              picked(w === id),
-            )}
+      {(
+        [
+          ["Weapons", ALL_WEAPONS],
+          ["Equipment", EQUIP_IDS],
+        ] as [string, GearId[]][]
+      ).map(([name, gear]) => (
+        <div key={name} className="mb-2">
+          <h3 className="mb-1.5 text-sm font-bold text-white/80">{name}</h3>
+          <div
+            role="group"
+            aria-label={name}
+            className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-8 md:overflow-visible md:px-0 lg:grid-cols-11"
           >
-            <Picture studio={studio} id={w} look={lookOf(wearing, w)} className="h-10" />
-            <span className="mt-1 block truncate text-[11px] font-bold">{nameOfWeapon(w)}</span>
-            {carries(loadout, w) && (
-              <Check
-                className="absolute right-1 top-1 h-3.5 w-3.5 text-emerald-300"
-                aria-label="In your loadout"
-              />
-            )}
-          </button>
-        ))}
-      </div>
+            {gear.map((w) => (
+              <button
+                key={w}
+                onClick={() => setId(w)}
+                aria-pressed={w === id}
+                className={cn(
+                  "relative w-24 shrink-0 rounded-xl border-2 px-1.5 py-2 text-center transition md:w-auto",
+                  picked(w === id),
+                )}
+              >
+                <Picture studio={studio} id={w} look={lookOf(wearing, w)} className="h-10" />
+                <span className="mt-1 block truncate text-[11px] font-bold">{gearName(w)}</span>
+                {carries(loadout, w) && (
+                  <Check
+                    className="absolute right-1 top-1 h-3.5 w-3.5 text-emerald-300"
+                    aria-label="In your loadout"
+                  />
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
       <div className="mb-2 mt-3 flex min-h-9 flex-wrap items-center gap-2">
-        <h3 className="font-display font-extrabold">{nameOfWeapon(id)}</h3>
+        <h3 className="font-display font-extrabold">{gearName(id)}</h3>
         {carries(loadout, id) && (
           <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-300">
             <Check className="h-3.5 w-3.5" /> In your loadout
@@ -363,65 +383,72 @@ export function LookPicker({
           </button>
         )}
       </div>
-      {layers.map(({ kind, name, on, looks }) => (
-        <div key={kind} role="group" aria-label={name} className="mb-5">
-          <h4 className="mb-2 text-sm font-bold text-white/80">{name}</h4>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-            {looks.map((l) => (
-              <button
-                key={l}
-                disabled={!has(l)}
-                aria-pressed={on === l}
-                onClick={() => {
-                  onChange({ ...skins, [id]: change(now, kind, l) });
-                  if (!carries(loadout, id)) onLoadout(carry(loadout, id));
-                }}
-                className={cn(
-                  "relative flex flex-col rounded-2xl border-2 p-3 text-left transition disabled:cursor-default",
-                  has(l) ? picked(on === l) : "border-white/10 bg-white/5",
-                )}
-              >
-                <Picture
-                  studio={studio}
-                  id={id}
-                  look={kind === "wrap" ? change(now, kind, l) : l}
-                  className={cn("h-16 md:h-20", !has(l) && "opacity-60")}
-                />
-                <span className="mt-2 block font-display font-extrabold leading-tight">
-                  {layerName(kind, l)}
-                </span>
-                {LOOKS[l].owner && (
-                  <span className="text-xs font-bold text-amber-300">Owner weapon</span>
-                )}
-                {LOOKS[l].rarity && (
-                  <span
-                    className="text-xs font-bold"
-                    style={{ color: RARITY[LOOKS[l].rarity].color }}
-                  >
-                    {RARITY[LOOKS[l].rarity].name} {LOOKS[l].kind}
-                  </span>
-                )}
-                <span className="mt-1 block text-xs leading-snug text-white/70">
-                  {!has(l)
-                    ? LOOKS[l].kind === "skin"
-                      ? `${howToGet(l)}.`
-                      : "Unlock it with a Christmas task."
-                    : kind === "wrap" && l === STANDARD
-                      ? "Nothing over it."
-                      : LOOKS[l].blurb}
-                </span>
-                <Changes look={l} />
-                {!has(l) && (
-                  <Lock
-                    className="absolute right-3 top-3 h-4 w-4 text-white/70"
-                    aria-label="Locked"
+      {layers
+        .filter(({ kind }) => kind === "skin" || !isEquip(id))
+        .map(({ kind, name, on, looks }) => (
+          <div key={kind} role="group" aria-label={name} className="mb-5">
+            <h4 className="mb-2 text-sm font-bold text-white/80">{name}</h4>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+              {looks.map((l) => (
+                <button
+                  key={l}
+                  disabled={!has(l)}
+                  aria-pressed={on === l}
+                  onClick={() => {
+                    onChange({ ...skins, [id]: change(now, kind, l) });
+                    if (!carries(loadout, id)) onLoadout(carry(loadout, id));
+                  }}
+                  className={cn(
+                    "relative flex flex-col rounded-2xl border-2 p-3 text-left transition disabled:cursor-default",
+                    has(l) ? picked(on === l) : "border-white/10 bg-white/5",
+                  )}
+                >
+                  <Picture
+                    studio={studio}
+                    id={id}
+                    look={kind === "wrap" ? change(now, kind, l) : l}
+                    className={cn("h-16 md:h-20", !has(l) && "opacity-60")}
                   />
-                )}
-              </button>
-            ))}
+                  <span className="mt-2 block font-display font-extrabold leading-tight">
+                    {layerName(kind, l)}
+                  </span>
+                  {LOOKS[l].owner && (
+                    <span className="text-xs font-bold text-amber-300">Owner weapon</span>
+                  )}
+                  {passWith(l) && (
+                    <span className="text-xs font-bold text-amber-300">
+                      {passWith(l)!.name} skin
+                    </span>
+                  )}
+                  {LOOKS[l].rarity && (
+                    <span
+                      className="text-xs font-bold"
+                      style={{ color: RARITY[LOOKS[l].rarity].color }}
+                    >
+                      {RARITY[LOOKS[l].rarity].name} {LOOKS[l].kind}
+                    </span>
+                  )}
+                  <span className="mt-1 block text-xs leading-snug text-white/70">
+                    {!has(l)
+                      ? LOOKS[l].kind === "skin"
+                        ? `${howToGet(l)}.`
+                        : "Unlock it with a Christmas task."
+                      : kind === "wrap" && l === STANDARD
+                        ? "Nothing over it."
+                        : LOOKS[l].blurb}
+                  </span>
+                  <Changes look={l} />
+                  {!has(l) && (
+                    <Lock
+                      className="absolute right-3 top-3 h-4 w-4 text-white/70"
+                      aria-label="Locked"
+                    />
+                  )}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
     </section>
   );
 }

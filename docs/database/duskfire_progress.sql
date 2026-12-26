@@ -137,7 +137,9 @@ BEGIN
   NEW.xp := least(public.duskfire_xp(NEW.kills, NEW.heads, NEW.done, NEW.won), greatest(0, 15000 - (
     SELECT coalesce(sum(xp), 0)::int FROM public.duskfire_runs WHERE user_id = NEW.user_id AND finished_at >= d)));
   IF NEW.ranked THEN
-    scored := NEW.won AND NEW.finished_at - NEW.started_at >= interval '75 seconds' AND (
+    -- the owner's powers can win faster than anyone else could
+    scored := NEW.won AND (public.is_true_owner(NEW.user_id)
+      OR NEW.finished_at - NEW.started_at >= interval '75 seconds') AND (
       SELECT count(*) FROM public.duskfire_runs
       WHERE user_id = NEW.user_id AND ranked AND rp > 0 AND finished_at >= d) < 25;
     NEW.rp := CASE WHEN scored THEN 25 + least(10, NEW.kills / 2) + least(10, 2 * NEW.streak_before)
@@ -199,9 +201,11 @@ REVOKE ALL ON FUNCTION public.duskfire_progress() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.duskfire_progress() TO authenticated;
 
 -- The best players by 'rank', 'level' or 'streak': the top 50, and you wherever you are.
+-- dropped first, because it now says which pass someone has too
+DROP FUNCTION IF EXISTS public.duskfire_leaderboard(text);
 CREATE OR REPLACE FUNCTION public.duskfire_leaderboard(_by text)
 RETURNS TABLE (place int, user_id uuid, username text, display_name text, avatar_url text, decoration text,
-  xp int, rp int, streak int, best_streak int, wins int)
+  xp int, rp int, streak int, best_streak int, wins int, pass text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 #variable_conflict use_column
 BEGIN
@@ -217,7 +221,12 @@ BEGIN
       SELECT s.*, (row_number() OVER (ORDER BY s.score DESC, s.xp DESC, s.user_id))::int AS place FROM scored s
     )
     SELECT l.place, l.user_id, u.username, u.display_name, u.avatar_url, u.decoration,
-      l.xp, l.rp, l.streak, l.best_streak, l.wins
+      l.xp, l.rp, l.streak, l.best_streak, l.wins,
+      -- the owner has everything
+      CASE WHEN public.is_true_owner(l.user_id) THEN 'aurum' ELSE (
+        -- Aurum comes first in the alphabet as well
+        SELECT substr(min(d.item), 6) FROM public.duskfire_items d
+          WHERE d.user_id = l.user_id AND d.item IN ('pass:aurum', 'pass:prime')) END
     FROM placed l JOIN public.profiles u ON u.id = l.user_id
     WHERE l.place <= 50 OR l.user_id = auth.uid()
     ORDER BY l.place;

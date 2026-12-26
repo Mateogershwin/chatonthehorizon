@@ -1,9 +1,8 @@
 /** Skins you can only get by playing. Each has parts that move by themselves. */
 import * as THREE from "three";
 import type { MatId } from "./finish";
-import { bore, pistolGrip, trigger, type Kit, type P3, type Pt } from "./kit";
+import { gem, bore, pistolGrip, trigger, type Kit, type P3, type Pt } from "./kit";
 import type { Bench } from "./specials";
-import { gem } from "./specials-guns";
 
 const TAU = Math.PI * 2;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));

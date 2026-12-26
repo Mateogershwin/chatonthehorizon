@@ -20,11 +20,13 @@ import {
   type Hold,
   type WeaponModel,
 } from "./kit";
-import { LOOKS, STANDARD, skinOf, wrapOf, type Worn } from "./skins";
+import { buildGadget } from "./gadgets";
+import { LOOKS, STANDARD, isGadget, skinOf, wrapOf, type Worn } from "./skins";
 import { ribbonAt, tieRibbon } from "./ribbon";
 import { SPECIALS } from "./specials";
 import { boxingGlove } from "./specials-melee";
 import { isTwist } from "./twists";
+import { MORE, blade } from "./models-more";
 import { isMelee, type EquipId, type ShotKind, type WeaponId } from "./weapons";
 
 export function buildWeapon(
@@ -70,8 +72,9 @@ export function buildWeapon(
     return out;
   };
   const skin = skinOf(look);
-  if (isTwist(skin) && LOOKS[skin].weapon === id) {
-    SPECIALS[skin]({
+  const special = isTwist(skin) && LOOKS[skin].weapon === id ? SPECIALS[skin] : MORE[id];
+  if (special) {
+    special({
       k,
       bolt: s,
       mag: g,
@@ -1817,9 +1820,14 @@ export function buildWeapon(
 }
 
 /** Things guns launch. They point along -z. */
-export function buildShot(kind: ShotKind, finishes: Finishes) {
+export function buildShot(kind: ShotKind, finishes: Finishes, skin: Worn = "standard") {
   const k = new Kit();
-  if (kind === "arrow") {
+  if (skin === "gumball" && kind === "shell") k.ball("tan", 0.034);
+  else if (skin === "vinyl" && kind === "disc") {
+    k.post("dark", 0.062, 0.062, 0.005);
+    for (const r of [0.034, 0.046, 0.055]) k.ring("poly2", r, 0.0012, 0, 0.0025, 0, Math.PI / 2);
+    k.post("orange", 0.022, 0.022, 0.007);
+  } else if (kind === "arrow") {
     k.tube("wood", 0.0036, 0.0036, 0.72, 0, 0, 0, 10);
     k.tube("steel", 0.0005, 0.0075, 0.045, 0, 0, -0.38, 4);
     k.tube("steel", 0.0048, 0.0048, 0.02, 0, 0, -0.35, 10);
@@ -1875,13 +1883,24 @@ export function buildShot(kind: ShotKind, finishes: Finishes) {
   } else if (kind === "flare") {
     k.tube("red", 0.012, 0.012, 0.05);
     k.ball("glow", 0.02, 0, 0, -0.03);
+  } else if (kind === "shell") {
+    k.tube("olive", 0.026, 0.026, 0.05);
+    k.ball("orange", 0.026, 0, 0, -0.025);
+    k.tube("brass", 0.0275, 0.0275, 0.012, 0, 0, 0.018);
+  } else if (kind === "disc") {
+    blade(k, 0.062, 0, 0, 10);
+  } else if (kind === "pebble") {
+    k.ball("steel", 0.02);
   } else {
     k.ball("ion", 0.022, 0, 0, 0, 1, 1, 5);
   }
-  return k.build((id) => finishes.get(id));
+  return k.build((id) => finishes.get(id, skin));
 }
 
-export function buildEquip(id: EquipId, finishes: Finishes) {
+export function buildEquip(id: EquipId, finishes: Finishes, look: Worn = "standard") {
+  const skin = skinOf(look);
+  if (isGadget(skin) && LOOKS[skin].gear === id)
+    return buildGadget(skin, (m) => finishes.get(m, skin));
   const k = new Kit();
   if (id === "frag") {
     k.ball("olive", 0.034, 0, 0, 0, 1, 1.22, 1);

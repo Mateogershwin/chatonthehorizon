@@ -1,8 +1,8 @@
 /**
- * Overpowered switches that only Horizon's owner gets. They work in every mode but ranked, and
- * matches with them on don't count for XP, Glomes or the leaderboard.
+ * Overpowered switches that only Horizon's owner gets. They work in every mode, ranked
+ * too, and Steve wants matches with them on to count like any other.
  */
-import { LOOKS, STANDARD, dress, lookOf, skinOf, wrapOf, type Skins } from "./skins";
+import { LOOKS, lookOf, skinOf, type Skins } from "./skins";
 import type { Loadout, WeaponId } from "./weapons";
 
 export const POWERS = [
@@ -38,16 +38,7 @@ export function armed(loadout: Loadout, skins: Skins, powers: Powers) {
   };
 }
 
-/** The skins without the owner's weapons, for ranked. */
-export const fairSkins = (skins: Skins): Skins =>
-  Object.fromEntries(
-    Object.entries(skins).flatMap(([id, worn]) => {
-      const left = LOOKS[skinOf(worn)].owner ? dress(STANDARD, wrapOf(worn)) : worn;
-      return left === STANDARD ? [] : [[id, left]];
-    }),
-  );
-
-/** Whether a match with these is only for fun. */
+/** Whether any of the owner's things are in use. */
 export const isOverpowered = (loadout: Loadout, skins: Skins, powers: Powers) =>
   Object.keys(powers).length > 0 ||
   ([loadout.primary, loadout.secondary, loadout.melee] satisfies WeaponId[]).some(

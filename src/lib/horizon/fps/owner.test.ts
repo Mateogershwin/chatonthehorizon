@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { v3 } from "./arena";
 import { ALL_ITEMS, CATALOG, OWNER_ITEMS, usable } from "./catalog";
 import { readCard } from "./hub-net";
-import { POWERS, armed, cleanPowers, fairSkins, isOverpowered, type Powers } from "./powers";
+import { POWERS, armed, cleanPowers, isOverpowered, type Powers } from "./powers";
 import { ARMS, Match, idle, type Command, type SimEvent } from "./sim";
 import { LOOKS, OWNER_LOOKS, itemOf, type Skins } from "./skins";
 import { changesOf, gunOf, meleeOf } from "./twists";
@@ -35,6 +35,7 @@ function arena(
     foes.forEach((f, i) => {
       if (f.banned) return;
       f.bot = null;
+      f.loadout = { ...DEFAULT_LOADOUT };
       f.pos = { ...spots[i]! };
       f.vel = v3(0, 0, 0);
       f.safe = 0;
@@ -75,12 +76,7 @@ describe("who gets them", () => {
     expect(cleanPowers(null)).toEqual({});
     expect(new Set(POWERS.map((p) => p.id)).size).toBe(6);
   });
-  it("stay out of ranked, but wraps stay on", () => {
-    expect(
-      fairSkins({ rifle: "supernova", sniper: "pixel", sledge: "banhammer+koi", revolver: "koi" }),
-    ).toEqual({ sniper: "pixel", sledge: "koi", revolver: "koi" });
-  });
-  it("make a match just for fun only when you carry them", () => {
+  it("are in use only when you carry them", () => {
     const l = DEFAULT_LOADOUT;
     expect(isOverpowered(l, {}, {})).toBe(false);
     expect(isOverpowered(l, {}, { moon: true })).toBe(true);

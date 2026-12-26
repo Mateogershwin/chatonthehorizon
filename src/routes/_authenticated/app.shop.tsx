@@ -714,8 +714,16 @@ function GiftsTab() {
     },
   });
   const [giftGlomes, setGiftGlomes] = useState(false);
+  // Duskfire's names come with its 3D code, so they only load for people who have such a gift
+  const duskfire = useQuery({
+    queryKey: ["duskfire-names"],
+    queryFn: async () => (await import("@/lib/horizon/fps/catalog")).itemName,
+    enabled: !!gifts.data?.some((g) => g.item_id.startsWith("duskfire:")),
+    staleTime: Infinity,
+  });
   const label = (item: string) => {
     if (item === "plus") return "HorizonPLUS (10 days)";
+    if (item.startsWith("duskfire:")) return `${duskfire.data?.(item.slice("duskfire:".length)) ?? "An item"} in Duskfire`;
     const glomes = glomeGiftAmount(item);
     if (glomes !== null) return `${glomes.toLocaleString()} Glomes`;
     if (item.startsWith("badge:")) return `${findBadge(item.slice("badge:".length))?.name ?? "Shop"} badge`;

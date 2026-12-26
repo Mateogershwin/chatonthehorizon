@@ -5,6 +5,7 @@
 import type { V3 } from "./arena";
 import { OWNER_ITEMS } from "./catalog";
 import { EMOTE_IDS, type EmoteId } from "./emotes";
+import { readPass, type PassId } from "./passes";
 import { ownedSkins, type Skins } from "./skins";
 import {
   MELEE_IDS,
@@ -29,6 +30,7 @@ export interface Card {
   skins: Skins;
   /** Seven extra arms. Only for Horizon's owner. */
   octo: boolean;
+  pass: PassId | null;
 }
 export interface Move {
   pos: V3;
@@ -52,6 +54,7 @@ export function readCard(x: unknown): Card {
     loadout: cleanLoadout(m.loadout),
     skins: ownedSkins(m.skins, OWNER_ITEMS, WEAPONS),
     octo: m.octo === true,
+    pass: readPass(m.pass),
   };
 }
 

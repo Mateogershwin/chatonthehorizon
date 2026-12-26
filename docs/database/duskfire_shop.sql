@@ -1,6 +1,6 @@
 -- Duskfire's daily shop and boxes: skins, wraps, elimination effects and emotes, bought with Glomes.
 -- Run in the Supabase SQL Editor, after duskfire.sql. Safe to run again: do that whenever new items are added.
--- Last items added: 24 skins that turn a weapon into another one (AK-47, AUG, AKGlome7 and more), and the Glome bundles.
+-- Last items added: skins for the seven new weapons, 18 skins for equipment, and the Prime and Aurum passes.
 -- Until it has run, the game says the shop is almost ready.
 --
 -- Prices: common 150, rare 300, epic 600, legendary 1200 Glomes.
@@ -13,8 +13,12 @@
 -- Glome bundles: legendary Glome skins together for less, with some Glomes back. Always for sale, paid with Glomes.
 --   Glome Rush,    2000 Glomes, 250 back: AKGlome7 and Glome Eagle
 --   Glome Breaker, 2000 Glomes, 250 back: Glome Reaper and Glome Hammer
---   Glome Vault,   3800 Glomes, 600 back: all four
+--   Glome Vault,   4750 Glomes, 750 back: all four and Glomeyrambit
 --   You only pay for (and get Glomes back for) the skins you don't have yet, so nobody can buy one twice.
+-- Passes: Prime 1500 Glomes (name tag and 3 skins), Aurum 3500 (name tag, 4 skins and everything in Prime).
+--   With Prime you pay 2000 for Aurum. A pass is paid once and kept. Its skins aren't in the shop or in boxes.
+-- Gifts: anything in today's shop, or a pass, for anyone by username. The sender pays the normal price.
+--   Horizon's owner gives for free. Gifts show in the Shop's Gifts tab as 'duskfire:<item>'.
 -- A box never gives something you own. When you have everything of one rarity, the others share its chance.
 -- Boxes never give Glomes, and Glomes can't be bought with real money.
 -- To change a price or a chance here, change it in src/lib/horizon/fps/catalog.ts too, so the app shows the same.
@@ -92,6 +96,31 @@ RETURNS TABLE (item text, kind text, rarity text) LANGUAGE sql IMMUTABLE SET sea
     ('skin:guitar', 'skin', 'epic'),
     ('skin:glomereaper', 'skin', 'legendary'),
     ('skin:glomehammer', 'skin', 'legendary'),
+    ('skin:gumball', 'skin', 'epic'),
+    ('skin:lighthouse', 'skin', 'epic'),
+    ('skin:vinyl', 'skin', 'epic'),
+    ('skin:bullfrog', 'skin', 'rare'),
+    ('skin:anchor', 'skin', 'rare'),
+    ('skin:glomelance', 'skin', 'legendary'),
+    ('skin:oldshell', 'skin', 'epic'),
+    ('skin:sandwich', 'skin', 'rare'),
+    ('skin:icecream', 'skin', 'rare'),
+    ('skin:ramen', 'skin', 'epic'),
+    ('skin:cocoa', 'skin', 'rare'),
+    ('skin:glomekit', 'skin', 'legendary'),
+    ('skin:emojismoke', 'skin', 'epic'),
+    ('skin:stinkcheese', 'skin', 'rare'),
+    ('skin:pineapple', 'skin', 'rare'),
+    ('skin:alarm', 'skin', 'epic'),
+    ('skin:glomenade', 'skin', 'legendary'),
+    ('skin:camera', 'skin', 'rare'),
+    ('skin:hotsauce', 'skin', 'rare'),
+    ('skin:paperplane', 'skin', 'common'),
+    ('skin:snowglobe', 'skin', 'epic'),
+    ('skin:discoball', 'skin', 'epic'),
+    ('skin:glomedome', 'skin', 'legendary'),
+    ('skin:toaster', 'skin', 'epic'),
+    ('skin:mushroom', 'skin', 'rare'),
     ('effect:confetti', 'effect', 'common'),
     ('effect:bubbles', 'effect', 'common'),
     ('effect:petals', 'effect', 'rare'),
@@ -217,6 +246,114 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.duskfire_buy_bundle(text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.duskfire_buy_bundle(text) TO authenticated;
+
+-- The passes: paid once with Glomes and kept forever. The Aurum Pass holds everything in the Prime Pass.
+CREATE OR REPLACE FUNCTION public.duskfire_passes()
+RETURNS TABLE (pass text, price int, items text[]) LANGUAGE sql IMMUTABLE SET search_path = public AS $$
+  SELECT * FROM (VALUES
+    ('prime', 1500, ARRAY['skin:polaris', 'skin:quicksilver', 'skin:moonblade']),
+    ('aurum', 3500, ARRAY['skin:lionheart', 'skin:sunking', 'skin:crownjewel', 'skin:goldapple'])
+  ) t(pass, price, items)
+$$;
+REVOKE ALL ON FUNCTION public.duskfire_passes() FROM PUBLIC, anon, authenticated;
+
+-- What a pass costs someone, which is less for Aurum when they have Prime. An error if they have it already.
+CREATE OR REPLACE FUNCTION public.duskfire_pass_cost(_user uuid, _pass text)
+RETURNS int LANGUAGE plpgsql STABLE SET search_path = public AS $$
+DECLARE cost int;
+BEGIN
+  SELECT p.price INTO cost FROM public.duskfire_passes() p WHERE p.pass = _pass;
+  IF cost IS NULL THEN RAISE EXCEPTION 'Unknown pass'; END IF;
+  IF EXISTS (SELECT 1 FROM public.duskfire_items WHERE user_id = _user AND item IN ('pass:' || _pass, 'pass:aurum')) THEN
+    RAISE EXCEPTION 'You already own this';
+  END IF;
+  IF _pass = 'aurum' AND EXISTS (SELECT 1 FROM public.duskfire_items WHERE user_id = _user AND item = 'pass:prime') THEN
+    cost := cost - (SELECT p.price FROM public.duskfire_passes() p WHERE p.pass = 'prime');
+  END IF;
+  RETURN cost;
+END $$;
+REVOKE ALL ON FUNCTION public.duskfire_pass_cost(uuid, text) FROM PUBLIC, anon, authenticated;
+
+-- Hands over a pass and its skins. The pass itself carries the price.
+CREATE OR REPLACE FUNCTION public.duskfire_give_pass(_user uuid, _pass text, _source text, _paid int)
+RETURNS void LANGUAGE sql SET search_path = public AS $$
+  INSERT INTO public.duskfire_items (user_id, item, source, paid)
+    SELECT _user, i, _source, CASE WHEN i = 'pass:' || _pass THEN _paid ELSE 0 END
+      FROM public.duskfire_passes() p, unnest(p.items || ('pass:' || p.pass)) i
+      WHERE p.pass = _pass OR _pass = 'aurum'
+    ON CONFLICT DO NOTHING
+$$;
+REVOKE ALL ON FUNCTION public.duskfire_give_pass(uuid, text, text, int) FROM PUBLIC, anon, authenticated;
+
+-- Buys a pass.
+CREATE OR REPLACE FUNCTION public.duskfire_buy_pass(_pass text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  me uuid := auth.uid();
+  cost int;
+BEGIN
+  IF me IS NULL THEN RAISE EXCEPTION 'Not signed in'; END IF;
+  -- one purchase or gift at a time for each person
+  PERFORM pg_advisory_xact_lock(hashtext('duskfire_items:' || me::text));
+  cost := public.duskfire_pass_cost(me, _pass);
+  UPDATE public.wallets SET glomes = glomes - cost WHERE user_id = me AND glomes >= cost;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Not enough Glomes'; END IF;
+  PERFORM public.duskfire_give_pass(me, _pass, 'pass:' || _pass, cost);
+  RETURN jsonb_build_object('pass', _pass, 'paid', cost);
+END $$;
+REVOKE ALL ON FUNCTION public.duskfire_buy_pass(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.duskfire_buy_pass(text) TO authenticated;
+
+-- Sends someone an item from today's shop, or a pass. The sender pays.
+CREATE OR REPLACE FUNCTION public.duskfire_gift(_username text, _item text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  me uuid := auth.uid();
+  target uuid;
+  _pass text := CASE WHEN _item LIKE 'pass:%' THEN substr(_item, 6) END;
+  cost int;
+BEGIN
+  IF me IS NULL THEN RAISE EXCEPTION 'Not signed in'; END IF;
+  SELECT id INTO target FROM public.profiles WHERE username = lower(trim(both '@ ' from coalesce(_username, '')));
+  IF target IS NULL THEN RAISE EXCEPTION 'No user found with that username'; END IF;
+  IF target = me THEN RAISE EXCEPTION 'You can''t gift yourself'; END IF;
+  IF to_regclass('public.user_suspensions') IS NOT NULL THEN
+    IF EXISTS (SELECT 1 FROM public.user_suspensions s WHERE s.user_id = me AND (s.until IS NULL OR s.until > now())) THEN
+      RAISE EXCEPTION 'Your account is suspended, so you can''t send gifts right now';
+    END IF;
+  END IF;
+  -- one purchase or gift at a time for whoever gets it, so nobody pays for something twice
+  PERFORM pg_advisory_xact_lock(hashtext('duskfire_items:' || target::text));
+  IF public.is_true_owner(target) OR EXISTS (
+    SELECT 1 FROM public.duskfire_items d WHERE d.user_id = target
+      AND (d.item = _item OR (_pass IS NOT NULL AND d.item = 'pass:aurum'))
+  ) THEN
+    RAISE EXCEPTION 'They already have that';
+  END IF;
+  IF _pass IS NOT NULL THEN
+    cost := public.duskfire_pass_cost(target, _pass);
+  ELSE
+    SELECT public.duskfire_price(c.rarity) INTO cost FROM public.duskfire_catalog() c
+      JOIN public.duskfire_shop_items((now() AT TIME ZONE 'utc')::date) s ON s.item = c.item WHERE c.item = _item;
+    IF cost IS NULL THEN RAISE EXCEPTION 'That isn''t in today''s shop'; END IF;
+  END IF;
+  IF public.is_true_owner(me) THEN
+    cost := 0;
+  ELSE
+    UPDATE public.wallets SET glomes = glomes - cost WHERE user_id = me AND glomes >= cost;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Not enough Glomes'; END IF;
+  END IF;
+  IF _pass IS NOT NULL THEN
+    PERFORM public.duskfire_give_pass(target, _pass, 'gift', cost);
+  ELSE
+    -- bought by them in the same moment: this fails and nobody pays
+    INSERT INTO public.duskfire_items (user_id, item, source, paid) VALUES (target, _item, 'gift', cost);
+  END IF;
+  INSERT INTO public.gifts (from_user, to_user, item_id) VALUES (me, target, 'duskfire:' || _item);
+  RETURN jsonb_build_object('item', _item, 'paid', cost);
+END $$;
+REVOKE ALL ON FUNCTION public.duskfire_gift(text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.duskfire_gift(text, text) TO authenticated;
 
 -- Opens a box. The server picks what's inside.
 CREATE OR REPLACE FUNCTION public.duskfire_open(_box text)
