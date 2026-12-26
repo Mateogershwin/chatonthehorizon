@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Backpack,
+  Bot,
   ChevronsUp,
   Crown,
   Play,
@@ -22,21 +23,18 @@ import type { Card } from "@/lib/horizon/fps/hub-net";
 import type { Progress } from "@/lib/horizon/fps/progress";
 import type { Studio } from "@/lib/horizon/fps/thumbs";
 import { useHub } from "@/lib/horizon/fps/use-hub";
+import { MODES } from "@/lib/horizon/fps/sim";
 import type { Quality } from "@/lib/horizon/fps/view";
 
-const QUEUES: Record<QueueId, string> = {
-  teams: "Team Clash",
-  ranked: "Ranked",
-  solo: "Free-for-all",
-  range: "Shooting range",
-};
-const PAGES: { id: PageId; name: string; Icon: typeof Play }[] = [
+const queueName = (id: QueueId) => (id === "ranked" ? "Ranked" : MODES[id].name);
+const PAGES: { id: PageId; name: string; short?: string; Icon: typeof Play }[] = [
   { id: "play", name: "Play", Icon: Play },
   { id: "weapons", name: "Weapons", Icon: Swords },
   { id: "shop", name: "Shop", Icon: ShoppingBag },
   { id: "backpack", name: "Backpack", Icon: Backpack },
-  { id: "passes", name: "Game Pass", Icon: Crown },
-  { id: "leaders", name: "Leaderboard", Icon: Trophy },
+  { id: "avatar", name: "Avatar", Icon: Bot },
+  { id: "passes", name: "Game Pass", short: "Pass", Icon: Crown },
+  { id: "leaders", name: "Leaderboard", short: "Ranks", Icon: Trophy },
 ];
 const colorOf = (id: QueueId) =>
   `#${SPOTS.find((s) => "queue" in s.does && s.does.queue === id)!
@@ -210,7 +208,7 @@ export function HubScreen({
           </span>
           <span>
             <span className="block whitespace-nowrap font-display text-lg font-extrabold leading-tight">
-              {QUEUES[queue.id]}
+              {queueName(queue.id)}
             </span>
             <span className="block whitespace-nowrap text-sm text-white/75">
               Step off to cancel
@@ -235,7 +233,7 @@ export function HubScreen({
             </p>
           )}
           <div className="pointer-events-auto flex max-w-full gap-1.5 md:gap-2">
-            {PAGES.map(({ id, name, Icon }) => (
+            {PAGES.map(({ id, name, short, Icon }) => (
               <button
                 key={id}
                 onClick={() => onOpen(id)}
@@ -248,7 +246,8 @@ export function HubScreen({
                 )}
               >
                 <Icon className="h-5 w-5 md:h-6 md:w-6" />
-                {name}
+                <span className={cn(short && "max-md:hidden")}>{name}</span>
+                {short && <span className="md:hidden">{short}</span>}
               </button>
             ))}
           </div>

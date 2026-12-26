@@ -1,6 +1,8 @@
 /** Little pictures of every weapon for the lobby, taken from the real 3D models. */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { cleanAvatar, type AvatarSlot } from "./avatar";
+import { dress } from "./avatar-robot";
 import { rng } from "./canvas";
 import { Finishes, type MatId } from "./finish";
 import { Kit } from "./kit";
@@ -13,10 +15,24 @@ import { isMelee, type EquipId, type WeaponId } from "./weapons";
 
 /** A weapon, a gadget, or one of the shop's other things. */
 export type Subject =
-  WeaponId | EquipId | `emote:${EmoteId}` | `effect:${EffectId}` | `box:${BoxId}` | `open:${BoxId}`;
+  | WeaponId
+  | EquipId
+  | `emote:${EmoteId}`
+  | `effect:${EffectId}`
+  | `box:${BoxId}`
+  | `open:${BoxId}`
+  | `avatar:${string}`;
 
 const W = 360;
 const H = 160;
+const CLOSE_UP: Partial<Record<AvatarSlot, readonly [number, number]>> = {
+  head: [1.68, 0.6],
+  face: [1.63, 0.4],
+  hat: [1.8, 0.74],
+  chest: [1.27, 0.62],
+  shoulders: [1.38, 0.62],
+  back: [1.2, 1.25],
+};
 const EQUIP: readonly string[] = [
   "frag",
   "smoke",
@@ -64,6 +80,10 @@ export class Studio {
     const key = `${id}:${look}`;
     let url = this.done.get(key);
     if (!url) this.done.set(key, (url = this.shoot(id, look)));
+    if (id.startsWith("avatar:") && this.done.size > 700)
+      // every colour of every part adds up, so the oldest ones go
+      for (const old of [...this.done.keys()].filter((k) => k.startsWith("avatar:")).slice(0, 200))
+        this.done.delete(old);
     return url;
   }
 
@@ -277,7 +297,22 @@ export class Studio {
     return out;
   }
 
+  /** Someone's robot, close up on the part that `slot` changes. */
+  private sitter(name: string) {
+    const [slot, ...rest] = name.split("|");
+    const { robot, dispose } = dress(cleanAvatar(JSON.parse(rest.join("|"))), this.finishes);
+    robot.hand.visible = false;
+    strike(robot, poseAt("wave", 0), slot === "back" ? -0.55 : Math.PI - 0.45, 0);
+    this.after = dispose;
+    this.frame = CLOSE_UP[slot as AvatarSlot] ?? null;
+    return robot.group;
+  }
+  private after: (() => void) | null = null;
+  /** How far up to look, and how much of it to show. */
+  private frame: readonly [y: number, tall: number] | null = null;
+
   private subject(id: Subject, look: Worn) {
+    if (id.startsWith("avatar:")) return this.sitter(id.slice(7));
     const [kind, name] = id.split(":") as [string, string | undefined];
     if (name && kind === "emote") return this.dancer(name as EmoteId);
     if (name && kind === "effect") return this.splash(name as EffectId);
@@ -328,6 +363,11 @@ export class Studio {
     const box = new THREE.Box3().setFromObject(holder);
     const mid = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
+    if (this.frame) {
+      mid.set(0, this.frame[0], mid.z);
+      size.set(0, this.frame[1], size.z);
+      this.frame = null;
+    }
     const half = Math.max(size.x / 2, (size.y / 2) * (W / H)) * 1.06;
     cam.left = -half;
     cam.right = half;
@@ -341,6 +381,8 @@ export class Studio {
     holder.traverse((o) => {
       if (o instanceof THREE.Mesh) o.geometry.dispose();
     });
+    this.after?.();
+    this.after = null;
     return url;
   }
 

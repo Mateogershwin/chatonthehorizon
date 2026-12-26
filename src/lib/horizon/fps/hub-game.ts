@@ -1,6 +1,7 @@
 /** Runs the lobby: walking, other people, and the pads that start a match. */
 import * as THREE from "three";
 import { FpsAudio } from "./audio";
+import { sameAvatar } from "./avatar";
 import { EMOTES, type EmoteId } from "./emotes";
 import { HELD, autoQuality } from "./game";
 import { QUEUE_TIME, SPOTS, STAFF, spotAt, type PageId, type QueueId, type Spot } from "./hub";
@@ -85,6 +86,7 @@ export class HubGame {
       name: card.name,
       loadout: card.loadout,
       skins: card.skins,
+      avatar: card.avatar,
     });
     this.me.yaw = 0;
     for (const s of STAFF) {
@@ -94,6 +96,7 @@ export class HubGame {
       f.yaw = s.yaw;
       f.loadout = { ...f.loadout, ...s.loadout };
       f.skins = s.skins ?? {};
+      f.avatar = s.avatar;
       if (s.emote) f.emote = { id: s.emote, t: 0, yaw: s.yaw };
       this.staff.push(this.guest(f, { name: s.name }));
     }
@@ -206,6 +209,7 @@ export class HubGame {
     const { me } = this;
     if (JSON.stringify(me.loadout) !== JSON.stringify(card.loadout)) me.loadout = card.loadout;
     me.skins = card.skins;
+    if (!sameAvatar(me.avatar, card.avatar)) me.avatar = card.avatar;
     me.powers = { octo: card.octo };
     this.mine.draw(card);
   }
@@ -225,6 +229,7 @@ export class HubGame {
     }
     g.f.loadout = card.loadout;
     g.f.skins = card.skins;
+    if (!sameAvatar(g.f.avatar, card.avatar)) g.f.avatar = card.avatar;
     g.f.powers = { octo: card.octo };
     g.tag.draw(card);
   }
@@ -287,7 +292,11 @@ export class HubGame {
     const { camera } = this.view;
     const { clientWidth: w, clientHeight: h } = this.root;
     const put = (tag: NameTag, f: Fighter) => {
-      const at = new THREE.Vector3(f.pos.x, f.pos.y + 2.05, f.pos.z);
+      const at = new THREE.Vector3(
+        f.pos.x,
+        f.pos.y + (f.avatar && f.avatar.hat !== "none" ? 2.3 : 2.05),
+        f.pos.z,
+      );
       const away = at.distanceTo(camera.position);
       const seen = f.alive && (f === this.me || clearLine(this.match.boxes, camera.position, at));
       tag.place(seen ? at.project(camera) : null, w, h, away);

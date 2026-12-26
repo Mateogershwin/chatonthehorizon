@@ -11,6 +11,8 @@ import { poseAt } from "./emotes";
 import { Finishes } from "./finish";
 import { Hands, modelStore } from "./hands";
 import { RESTING, type WeaponModel } from "./kit";
+import { COLOURS, PLAIN, type Avatar } from "./avatar";
+import { WIDTH, dress, type Dressed } from "./avatar-robot";
 import { buildEquip, buildRobot, buildShot, buildWeapon, type Robot } from "./models";
 import { Debris, Holes, Sprites, Tracers } from "./particles";
 import { aimArm, relax, strike } from "./pose";
@@ -57,6 +59,8 @@ const jitter = (n: number) => (Math.random() - 0.5) * 2 * n;
 
 interface Body {
   robot: Robot;
+  avatar: Avatar | null;
+  dressed: Dressed | null;
   weapon: string | null;
   model: WeaponModel | null;
   yaw: number;
@@ -201,6 +205,12 @@ export class FpsView {
       this.trash.push(m);
       return m;
     };
+    // your own gloves and sleeves match the robot you built
+    const mine = this.me.avatar;
+    if (mine && (mine.main !== PLAIN.main || mine.trim !== PLAIN.trim)) {
+      this.finishes.get("glove").color.set(COLOURS[mine.main][1]);
+      this.finishes.get("sleeve").color.set(COLOURS[mine.trim][1]);
+    }
     this.robotMats = {
       ally: [std(0x343b48, 0.5, 0.4), std(0x2a82cf, 0.38, 0.25), std(ALLY, 0.4, 0, 3), ghost(ALLY)],
       enemy: [
@@ -468,7 +478,8 @@ export class FpsView {
 
   private body(f: Fighter): Body {
     const got = this.bodies.get(f.id);
-    if (got) return got;
+    if (got && got.avatar === f.avatar) return got;
+    if (got) this.undress(f.id, got);
     const ally = f.team === this.me.team;
     const [b, a, g, x] = this.robotMats[ally ? "ally" : "enemy"] as [
       THREE.Material,
@@ -476,8 +487,9 @@ export class FpsView {
       THREE.Material,
       THREE.Material,
     ];
-    const robot = buildRobot(b, a, g, x, this.finishes);
-    robot.group.scale.set(1.14, 1, 1.14);
+    const dressed = f.avatar ? dress(f.avatar, this.finishes, x) : null;
+    const robot = dressed?.robot ?? buildRobot(b, a, g, x, this.finishes);
+    if (!dressed) robot.group.scale.set(WIDTH.regular, 1, WIDTH.regular);
     let marker: THREE.Mesh | null = null;
     if (ally && f.id !== this.meId && !this.behind) {
       marker = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.15, 4), g);
@@ -488,6 +500,8 @@ export class FpsView {
     this.scene.add(robot.group);
     const body: Body = {
       robot,
+      avatar: f.avatar,
+      dressed,
       weapon: null,
       model: null,
       yaw: f.yaw,
@@ -500,6 +514,21 @@ export class FpsView {
     };
     this.bodies.set(f.id, body);
     return body;
+  }
+
+  /** Takes a robot apart, to build it again as something else. Weapon models are shared, so its own stays. */
+  private undress(id: number, b: Body) {
+    if (b.model) b.robot.hand.remove(b.model.group);
+    this.octos.get(id)?.dispose();
+    this.octos.delete(id);
+    if (b.dressed) b.dressed.dispose();
+    else {
+      b.robot.group.removeFromParent();
+      b.robot.group.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.geometry.dispose();
+      });
+    }
+    this.bodies.delete(id);
   }
 
   private moveBodies(dt: number) {
@@ -2012,10 +2041,12 @@ export class FpsView {
   }
 
   dispose() {
-    for (const b of this.bodies.values())
+    for (const b of this.bodies.values()) {
       b.robot.group.traverse((o) => {
         if (o instanceof THREE.Mesh) o.geometry.dispose();
       });
+      b.dressed?.dispose();
+    }
     const drop = (g: THREE.Object3D) =>
       g.traverse((o) => {
         if (o instanceof THREE.Mesh) o.geometry.dispose();

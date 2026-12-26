@@ -1,4 +1,6 @@
 /** Original 3D models for Duskfire: guns, melee weapons, equipment, hands and the robots. */
+import { PLAIN, type Avatar } from "./avatar";
+import { drawHead, drawTorso } from "./avatar-parts";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -2172,13 +2174,14 @@ export interface Robot {
   ghosts: THREE.Mesh[];
 }
 
-/** A training robot: a chunky armoured body with a glowing visor in its team's colour. */
+/** A robot: a chunky armoured body with a glowing face. Bots are plain ones in their team's colour. */
 export function buildRobot(
   body: THREE.Material,
   armour: THREE.Material,
   glow: THREE.Material,
   ghost: THREE.Material,
   finishes: Finishes,
+  avatar: Avatar = PLAIN,
 ): Robot {
   const ghosts: THREE.Mesh[] = [];
   const swap: Partial<Record<MatId, THREE.Material>> = { dark: body, orange: armour, glow };
@@ -2212,43 +2215,23 @@ export function buildRobot(
   hips.add(torso);
   torso.add(
     finish(
-      new Kit()
-        .post("dark", 0.11, 0.12, 0.14, 0, 0.06, 0)
-        .box("dark", 0.4, 0.34, 0.25, 0, 0.29, 0)
-        .box("orange", 0.36, 0.2, 0.09, 0, 0.33, -0.11, -0.12)
-        .box("orange", 0.24, 0.1, 0.07, 0, 0.17, -0.115, 0.1)
-        .box("metal", 0.26, 0.28, 0.12, 0, 0.3, 0.16)
-        .box("glow", 0.05, 0.05, 0.02, 0, 0.335, -0.162)
-        .box("glow", 0.03, 0.16, 0.02, 0.07, 0.3, 0.222)
-        .box("glow", 0.03, 0.16, 0.02, -0.07, 0.3, 0.222)
-        // shoulders: a joint through the chest, with a plate hugging each side
-        .pin("metal", 0.05, 0.5, 0.385, 0)
-        .ball("dark", 0.082, -0.245, 0.385, 0)
-        .ball("dark", 0.082, 0.245, 0.385, 0)
-        .box("orange", 0.13, 0.1, 0.2, -0.252, 0.44, 0, 0, 0, 0.3)
-        .box("orange", 0.13, 0.1, 0.2, 0.252, 0.44, 0, 0, 0, -0.3)
-        .box("dark", 0.15, 0.035, 0.17, -0.225, 0.475, 0, 0, 0, 0.3)
-        .box("dark", 0.15, 0.035, 0.17, 0.225, 0.475, 0, 0, 0, -0.3)
-        .post("metal", 0.05, 0.06, 0.08, 0, 0.49, 0),
+      drawTorso(
+        new Kit()
+          .post("dark", 0.11, 0.12, 0.14, 0, 0.06, 0)
+          .box("dark", 0.4, 0.34, 0.25, 0, 0.29, 0)
+          // shoulders: a joint through the chest, with a plate hugging each side
+          .pin("metal", 0.05, 0.5, 0.385, 0)
+          .ball("dark", 0.082, -0.245, 0.385, 0)
+          .ball("dark", 0.082, 0.245, 0.385, 0)
+          .post("metal", 0.05, 0.06, 0.08, 0, 0.49, 0),
+        avatar,
+      ),
     ),
   );
   const head = new THREE.Group();
   head.position.set(0, 0.64, 0);
   torso.add(head);
-  head.add(
-    finish(
-      new Kit()
-        .ball("dark", 0.15, 0, 0.01, 0.01, 0.88, 1, 1)
-        .box("orange", 0.09, 0.07, 0.27, 0, 0.125, 0.01)
-        .box("dark", 0.24, 0.13, 0.12, 0, -0.01, -0.09)
-        .box("glow", 0.2, 0.055, 0.03, 0, 0.01, -0.145)
-        .box("metal", 0.12, 0.05, 0.06, 0, -0.085, -0.115)
-        .tube("metal", 0.04, 0.04, 0.05, 0, 0, 0.14)
-        .ball("metal", 0.045, -0.135, 0, 0.01, 0.5, 1, 1)
-        .ball("metal", 0.045, 0.135, 0, 0.01, 0.5, 1, 1)
-        .post("metal", 0.005, 0.007, 0.13, 0.135, 0.1, 0.03),
-    ),
-  );
+  head.add(finish(drawHead(avatar)));
   const legs = [-1, 1].map((x) => {
     const hip = new THREE.Group();
     hip.position.set(0.1 * x, -0.05, 0);

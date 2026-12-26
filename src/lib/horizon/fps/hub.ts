@@ -1,12 +1,14 @@
 /** The lobby you walk around in: where everything stands, and the pads you step on. */
+import { PLAIN, type Avatar } from "./avatar";
 import type { EmoteId } from "./emotes";
 import { MAPS, type MapDef } from "./maps";
 import type { Loadout } from "./weapons";
+import type { MatchId } from "./sim";
 import type { Skins } from "./skins";
 
 export const HUB_START = { x: 0, z: 12 };
-export type QueueId = "teams" | "ranked" | "solo" | "range";
-export type PageId = "play" | "weapons" | "shop" | "backpack" | "leaders" | "passes";
+export type QueueId = MatchId | "ranked" | "range";
+export type PageId = "play" | "weapons" | "shop" | "backpack" | "leaders" | "passes" | "avatar";
 export interface Spot {
   x: number;
   z: number;
@@ -18,14 +20,28 @@ export interface Spot {
 }
 /** Seconds on a pad before the match starts. */
 export const QUEUE_TIME = 3;
+/** The pads that start a match stand in a row, with the busiest one right ahead. */
+const queues: [QueueId, string, number][] = [
+  ["ranked", "RANKED", 0xffb52e],
+  ["1v1", "1V1", 0xff8fd8],
+  ["2v2", "2V2", 0xb48cff],
+  ["3v3", "3V3", 0x7d9bff],
+  ["teams", "4V4", 0x4cc3ff],
+  ["5v5", "5V5", 0x3fe0c5],
+  ["1v1v1", "1V1V1", 0xff9a5a],
+  ["solo", "FREE-FOR-ALL", 0xff5a6a],
+  ["range", "RANGE", 0x6aff9a],
+];
+const row = queues.map(([queue, name, color], i): Spot => {
+  const at = i - (queues.length - 1) / 2;
+  return { x: at * 4.4, z: -12.6 + Math.abs(at) * 0.35, r: 1.6, color, name, does: { queue } };
+});
 export const SPOTS: Spot[] = [
-  { x: -12, z: -10.5, r: 2.1, color: 0x4cc3ff, name: "TEAM CLASH", does: { queue: "teams" } },
-  { x: -4, z: -12, r: 2.1, color: 0xffb52e, name: "RANKED", does: { queue: "ranked" } },
-  { x: 4, z: -12, r: 2.1, color: 0xff5a6a, name: "FREE-FOR-ALL", does: { queue: "solo" } },
-  { x: 12, z: -10.5, r: 2.1, color: 0x6aff9a, name: "SHOOTING RANGE", does: { queue: "range" } },
+  ...row,
   { x: -15.5, z: 0.5, r: 1.6, color: 0xffd34a, name: "SHOP", does: { open: "shop" } },
   { x: -15.5, z: 9, r: 1.6, color: 0xc07aff, name: "BACKPACK", does: { open: "backpack" } },
   { x: -16.6, z: -5.6, r: 1.5, color: 0xffcf4a, name: "GAME PASS", does: { open: "passes" } },
+  { x: 16.6, z: -5.6, r: 1.5, color: 0xff7ad0, name: "AVATAR", does: { open: "avatar" } },
   { x: 15.5, z: 0.5, r: 1.6, color: 0xff8a3c, name: "WEAPONS", does: { open: "weapons" } },
   { x: 15.5, z: 9, r: 1.6, color: 0x5ad8ff, name: "LEADERBOARD", does: { open: "leaders" } },
 ];
@@ -39,8 +55,27 @@ export const STAFF: {
   emote: EmoteId | null;
   loadout?: Partial<Loadout>;
   skins?: Skins;
+  avatar: Avatar;
 }[] = [
-  { name: "Shopkeeper", x: -18.4, z: 0.5, yaw: -Math.PI / 2, emote: null, skins: { rifle: "aug" } },
+  {
+    name: "Shopkeeper",
+    x: -18.4,
+    z: 0.5,
+    yaw: -Math.PI / 2,
+    emote: null,
+    skins: { rifle: "aug" },
+    avatar: {
+      ...PLAIN,
+      head: "tv",
+      face: "happy",
+      hat: "cap",
+      chest: "vest",
+      shoulders: "bare",
+      main: "sand",
+      trim: "teal",
+      light: "gold",
+    },
+  },
   {
     name: "Armourer",
     x: 18.4,
@@ -48,8 +83,38 @@ export const STAFF: {
     yaw: Math.PI / 2,
     emote: null,
     loadout: { primary: "minigun" },
+    avatar: {
+      ...PLAIN,
+      head: "knight",
+      face: "angry",
+      chest: "heavy",
+      shoulders: "domes",
+      build: "heavy",
+      main: "cocoa",
+      trim: "dusk",
+      light: "dusk",
+      coat: "metal",
+    },
   },
-  { name: "DJ", x: 0, z: 1.5, yaw: Math.PI, emote: "drums" },
+  {
+    name: "DJ",
+    x: 0,
+    z: 1.5,
+    yaw: Math.PI,
+    emote: "drums",
+    avatar: {
+      ...PLAIN,
+      head: "scout",
+      face: "wink",
+      hat: "phones",
+      chest: "reactor",
+      shoulders: "fins",
+      back: "none",
+      main: "night",
+      trim: "violet",
+      light: "pink",
+    },
+  },
 ];
 
 const stall = (x: number, z: number): MapDef["whole"] => {
@@ -70,15 +135,16 @@ export const HUB: MapDef = {
   whole: [
     // gates behind the pads
     ...SPOTS.filter((s) => "queue" in s.does).flatMap((s): MapDef["whole"] => [
-      ["pillar", s.x - 2.5, 0, s.z - 2.9, 0.7, 4.4, 0.7],
-      ["pillar", s.x + 2.5, 0, s.z - 2.9, 0.7, 4.4, 0.7],
-      ["roof", s.x, 4.4, s.z - 2.9, 6.2, 0.35, 1],
+      ["pillar", s.x - 1.85, 0, s.z - 2.3, 0.5, 4.2, 0.5],
+      ["pillar", s.x + 1.85, 0, s.z - 2.3, 0.5, 4.2, 0.5],
+      ["roof", s.x, 4.2, s.z - 2.3, 4.2, 0.35, 0.9],
     ]),
     ...stall(18, 0.5),
     ...stall(-18, 0.5),
     ["container", 19.4, 0, 9, 2.4, 2.6, 6],
     ["container", -19.4, 0, 9, 2.4, 2.6, 6],
     ["container", -19.6, 0, -5.6, 2.2, 2.6, 4.6],
+    ["container", 19.6, 0, -5.6, 2.2, 2.6, 4.6],
     // a stage in the middle, with steps on two sides
     ["platform", 0, 0, 0, 7, 0.8, 7],
     ["platform", 0, 0, 4, 4, 0.4, 1],
@@ -101,9 +167,9 @@ export const HUB: MapDef = {
       text: s.name,
       color: s.color,
       x: wall ? s.x + wall * (s.z > 5 ? 2.6 : s.z < 0 ? 1.82 : 0.2) : s.x,
-      y: wall ? (s.z > 5 || s.z < 0 ? 2 : 3.9) : 3.75,
-      z: wall ? s.z : s.z - 2.5,
-      w: wall ? 4.4 : 4.6,
+      y: wall ? (s.z > 5 || s.z < 0 ? 2 : 3.9) : 3.5,
+      z: wall ? s.z : s.z - 1.8,
+      w: wall ? 4.4 : 3.5,
       turn: wall ? (-wall * Math.PI) / 2 : 0,
     };
   }),

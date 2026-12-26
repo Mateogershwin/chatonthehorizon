@@ -38,6 +38,7 @@ import {
   type ShotKind,
   type WeaponId,
 } from "./weapons";
+import type { Avatar } from "./avatar";
 import type { EffectId } from "./catalog";
 import { EMOTES, type EmoteId } from "./emotes";
 import { randomLook, type Skins } from "./skins";
@@ -47,35 +48,87 @@ import { HUB, HUB_START } from "./hub";
 import { DRILLS, RANGE, START, drillCommand, type Drill } from "./range";
 import { botCommand, newBrain, type Brain, type Difficulty } from "./bots";
 
-export type ModeId = "teams" | "solo" | "range" | "hub";
-/** The ones with a winner. The range is only for practice. */
-export const MATCH_MODES = ["teams", "solo"] as const satisfies ModeId[];
-export const MODES: Record<ModeId, { name: string; blurb: string; goal: number; time: number }> = {
+export type ModeId = MatchId | "range" | "hub";
+/** The ones with a winner. The range is only for practice. "teams" is 4v4, and what ranked plays. */
+export const MATCH_MODES = ["1v1", "2v2", "3v3", "teams", "5v5", "1v1v1", "solo"] as const;
+export type MatchId = (typeof MATCH_MODES)[number];
+interface Mode {
+  name: string;
+  blurb: string;
+  goal: number;
+  time: number;
+  /** How many fight on each side. You're on the first. */
+  sides: number[];
+}
+export const MODES: Record<ModeId, Mode> = {
+  "1v1": {
+    name: "1v1",
+    blurb: "You against one bot. First to 10 wins.",
+    goal: 10,
+    time: 240,
+    sides: [1, 1],
+  },
+  "2v2": {
+    name: "2v2",
+    blurb: "You and a bot against 2. First team to 16 wins.",
+    goal: 16,
+    time: 240,
+    sides: [2, 2],
+  },
+  "3v3": {
+    name: "3v3",
+    blurb: "You and 2 bots against 3. First team to 26 wins.",
+    goal: 26,
+    time: 270,
+    sides: [3, 3],
+  },
   teams: {
-    name: "Team Clash",
+    name: "4v4",
     blurb: "You and 3 bots against 4. First team to 40 wins.",
     goal: 40,
     time: 300,
+    sides: [4, 4],
+  },
+  "5v5": {
+    name: "5v5",
+    blurb: "You and 4 bots against 5. First team to 50 wins.",
+    goal: 50,
+    time: 330,
+    sides: [5, 5],
+  },
+  "1v1v1": {
+    name: "1v1v1",
+    blurb: "You against 2 bots who also fight each other. First to 12 wins.",
+    goal: 12,
+    time: 240,
+    sides: [1, 1, 1],
   },
   solo: {
     name: "Free-for-all",
     blurb: "Everyone for themselves. First to 20 wins.",
     goal: 20,
     time: 300,
+    sides: [1, 1, 1, 1, 1, 1, 1, 1],
   },
   range: {
     name: "Shooting range",
     blurb: "Try any weapon or skin on practice robots. No clock, and you can't get hurt.",
     goal: Infinity,
     time: Infinity,
+    sides: [1],
   },
   hub: {
     name: "Lobby",
     blurb: "Walk around, meet people and step on a pad to play.",
     goal: Infinity,
     time: Infinity,
+    sides: [1],
   },
 };
+/** Two sides against each other, not everyone for themselves. */
+export const twoSided = (mode: ModeId) => MODES[mode].sides.length === 2;
+/** Few enough fighters that they'd lose each other on a big map. */
+export const isSmall = (mode: ModeId) => MODES[mode].sides.reduce((a, b) => a + b, 0) <= 4;
 
 export const RAD = Math.PI / 180;
 export const STAND = 1.8;
@@ -143,6 +196,8 @@ export interface Fighter {
   next: Loadout | null;
   /** How their weapons are painted. */
   skins: Skins;
+  /** The robot they built. Without one they wear their team's colours. */
+  avatar: Avatar | null;
   /** What happens where they eliminate someone. */
   effect: EffectId | null;
   /** The emote they do when they win. */
@@ -374,6 +429,7 @@ export class Match {
       name: string;
       loadout: Loadout;
       skins?: Skins;
+      avatar?: Avatar;
       effect?: EffectId | null;
       victory?: EmoteId;
       powers?: Powers;
@@ -391,13 +447,14 @@ export class Match {
     this.left = MODES[mode].time;
     if (alone) this.countdown = 0;
     const names = [...BOT_NAMES].sort(() => rand() - 0.5);
-    for (let i = 0; i < (alone ? 1 : 8); i++) {
+    const teams = MODES[mode].sides.flatMap((n, side) => Array<number>(n).fill(side));
+    teams.forEach((team, i) => {
       const isMe = i === 0 && me !== null;
-      const team = mode === "solo" ? i : i < 4 ? 0 : 1;
       const f = this.makeFighter(i, isMe ? me.name : (names[i] ?? `Bot ${i}`), team);
       if (isMe) {
         f.loadout = me.loadout;
         f.skins = me.skins ?? {};
+        f.avatar = me.avatar ?? null;
         f.effect = me.effect ?? null;
         f.victory = me.victory ?? "cheer";
         f.powers = me.powers ?? {};
@@ -409,7 +466,7 @@ export class Match {
         );
       }
       this.fighters.push(f);
-    }
+    });
     if (mode === "range")
       DRILLS.forEach((d, i) => {
         const f = this.makeFighter(i + 1, d.name, 1);
@@ -444,6 +501,7 @@ export class Match {
       loadout: { primary: "rifle", secondary: "pistol", melee: "knife", equips: ["frag", "smoke"] },
       next: null,
       skins: {},
+      avatar: null,
       effect: null,
       victory: (["wave", "cheer", "bow"] as const)[id % 3]!,
       emote: null,
@@ -565,7 +623,8 @@ export class Match {
     let bestScore = -Infinity;
     for (const s of spots) {
       const p = v3(s.x, 1.6, s.z);
-      let near = 60;
+      // in a small match, coming back a map away would only mean a long walk
+      let near = isSmall(this.mode) ? 26 : 60;
       for (const o of this.fighters) {
         if (!o.alive || o === f) continue;
         const d = Math.hypot(o.pos.x - s.x, o.pos.z - s.z);
@@ -573,7 +632,7 @@ export class Match {
         if (o.team !== f.team) near = Math.min(near, d);
       }
       const seen = foes.some((o) => clearLine(this.boxes, p, eyeOf(o))) ? 18 : 0;
-      const home = this.mode === "teams" && s.side === f.team ? 14 : 0;
+      const home = twoSided(this.mode) && s.side === f.team ? 14 : 0;
       const score = near - seen + home + this.rand() * 6;
       if (score > bestScore) {
         bestScore = score;
