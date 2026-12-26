@@ -23,7 +23,6 @@ import {
   GUNS,
   MEDKIT_HEAL,
   MELEE_IDS,
-  MELEES,
   PLACED,
   PRIMARIES,
   SECONDARIES,
@@ -41,7 +40,8 @@ import {
 import type { EffectId } from "./catalog";
 import { EMOTES, type EmoteId } from "./emotes";
 import { randomLook, type Skins } from "./skins";
-import { gunOf } from "./twists";
+import { gunOf, meleeOf } from "./twists";
+import type { Powers } from "./powers";
 import { HUB, HUB_START } from "./hub";
 import { DRILLS, RANGE, START, drillCommand, type Drill } from "./range";
 import { botCommand, newBrain, type Brain, type Difficulty } from "./bots";
@@ -81,6 +81,8 @@ export const STAND = 1.8;
 export const CROUCH = 1.25;
 const GRAVITY = 16;
 const RESPAWN = 3;
+/** Octo Mode, counting your own. */
+export const ARMS = 8;
 export const COUNTDOWN = 3;
 
 /** What a fighter wants to do this moment. */
@@ -126,6 +128,10 @@ export interface Fighter {
   bot: Brain | null;
   /** Moved by something else: another person in the lobby, or someone who works there. */
   puppet: boolean;
+  /** The owner's switches. */
+  powers: Powers;
+  /** Hit by the Ban Hammer: out until the match is over. */
+  banned: boolean;
   /** What it does in the shooting range, which way it's walking, and how long it has aimed. */
   drill: Drill | null;
   lane: 1 | -1;
@@ -209,6 +215,8 @@ export interface Projectile {
   kind: EquipId | ShotKind;
   /** The gun that launched it, if it wasn't thrown. */
   gun: GunId | null;
+  /** That gun as its owner had it. */
+  made?: Gun;
   damage: number;
   bounces: number;
   owner: number;
@@ -221,14 +229,14 @@ export interface Projectile {
 /** Smoke, fire, recon, shield domes and jump pads on the map. */
 export interface Zone {
   id: number;
-  kind: "smoke" | "molotov" | "recon" | "bubble" | "jumppad";
+  kind: "smoke" | "molotov" | "recon" | "bubble" | "jumppad" | "hole";
   owner: number;
   pos: V3;
   left: number;
   total: number;
   radius: number;
   tick: number;
-  /** What a bubble shield can still take. */
+  /** What a bubble shield can still take, or how hard a black hole hits. */
   hp: number;
 }
 
@@ -239,7 +247,13 @@ export type SimEvent =
       gun: WeaponId;
       from: V3;
       ends: { at: V3; n: V3 | null; body: boolean }[];
+      /** Which of the arms of Octo Mode fired it. */
+      arm?: number;
     }
+  /** What the owner's weapons do: a small star, lightning from one to the next, and a ban. */
+  | { type: "nova"; at: V3; radius: number }
+  | { type: "arc"; from: V3; to: V3 }
+  | { type: "ban"; who: number; by: number; at: V3 }
   | { type: "dry" | "reload" | "jump" | "throw" | "swap" | "respawn"; by: number }
   | { type: "airJump" | "heal" | "bounced"; by: number; at: V3 }
   | { type: "impact"; kind: ShotKind; at: V3; n: V3; body: boolean }
@@ -352,6 +366,7 @@ export class Match {
       skins?: Skins;
       effect?: EffectId | null;
       victory?: EmoteId;
+      powers?: Powers;
     } | null,
     public rand: () => number = Math.random,
     map: MapId = "depot",
@@ -375,6 +390,7 @@ export class Match {
         f.skins = me.skins ?? {};
         f.effect = me.effect ?? null;
         f.victory = me.victory ?? "cheer";
+        f.powers = me.powers ?? {};
       } else {
         f.bot = newBrain(this, i);
         const look = randomLook(rand);
@@ -410,6 +426,8 @@ export class Match {
       team,
       bot: null,
       puppet: false,
+      powers: {},
+      banned: false,
       drill: null,
       lane: 1,
       waited: 0,
@@ -600,6 +618,7 @@ export class Match {
     for (const f of this.fighters) {
       if (f.puppet) continue;
       if (!f.alive) {
+        if (f.banned) continue;
         f.respawn -= dt;
         if (f.respawn <= 0) this.spawn(f);
         continue;
@@ -633,10 +652,13 @@ export class Match {
     const teams = [...new Set(this.fighters.map((f) => f.team))];
     const scores = teams.map((t) => this.teamScore(t));
     const top = Math.max(...scores);
-    if (top < MODES[this.mode].goal && this.left > 0) return;
+    const left = new Set(this.fighters.filter((f) => !f.banned).map((f) => f.team));
+    const swept = left.size === 1 && this.fighters.some((f) => f.banned);
+    if (top < MODES[this.mode].goal && this.left > 0 && !swept) return;
     this.over = true;
     this.left = Math.max(0, this.left);
-    const leaders = teams.filter((_, i) => scores[i] === top);
+    // when everyone else is banned, whoever is left wins
+    const leaders = swept ? [...left] : teams.filter((_, i) => scores[i] === top);
     this.winner = leaders.length === 1 ? leaders[0]! : -1;
     if (this.winner >= 0)
       for (const f of this.fighters)
@@ -691,8 +713,9 @@ export class Match {
     const sprint =
       cmd.sprint && cmd.mz > 0.3 && !cmd.ads && !cmd.fire && !wantLow && !busy && f.ads < 0.2;
     f.sprinting = sprint && moving;
-    let speed = 4.7 * (isMelee(wid) ? MELEES[wid].move : gunOf(f.skins, wid).move);
+    let speed = 4.7 * (isMelee(wid) ? meleeOf(f.skins, wid).move : gunOf(f.skins, wid).move);
     if (sprint) speed *= 1.45;
+    if (f.powers.speed) speed *= 1.8;
     speed *= 1 - f.low * 0.5;
     speed *= 1 - f.ads * 0.38;
     if (f.blind > 0.6) speed *= 0.65;
@@ -714,9 +737,7 @@ export class Match {
       cmd.jump &&
       !f.jumpHeld &&
       !f.onGround &&
-      f.airJumps < 1 &&
-      isMelee(wid) &&
-      MELEES[wid].doubleJump
+      (f.powers.moon || (f.airJumps < 1 && isMelee(wid) && meleeOf(f.skins, wid).doubleJump))
     ) {
       f.airJumps++;
       f.vel.y = 6.4;
@@ -725,7 +746,7 @@ export class Match {
     f.jumpHeld = cmd.jump;
     this.burning(f, dt);
     if (!f.alive) return;
-    f.vel.y -= GRAVITY * dt;
+    f.vel.y -= GRAVITY * (f.powers.moon ? 0.4 : 1) * dt;
     moveBody(this.boxes, f, dt, tallness(f));
     // nobody leaves the map, however fast they were going
     const { halfX, halfZ } = this.map;
@@ -787,7 +808,7 @@ export class Match {
     f.burstLeft = 0;
     f.charge = 0;
     const id = weaponOf(f);
-    f.swapping = isMelee(id) ? MELEES[id].swap : gunOf(f.skins, id).swap;
+    f.swapping = isMelee(id) ? meleeOf(f.skins, id).swap : gunOf(f.skins, id).swap;
     f.cooldown = 0;
     this.events.push({ type: "swap", by: f.id });
   }
@@ -831,7 +852,7 @@ export class Match {
     const wants = cmd.equip === null ? null : f.loadout.equips[cmd.equip];
     const wasted = wants === "medkit" && f.hp >= 100;
     if (cmd.equip !== null && f.equips[cmd.equip] > 0 && !wasted) {
-      f.equips[cmd.equip]--;
+      if (!f.powers.ammo) f.equips[cmd.equip]--;
       f.throwing = { slot: cmd.equip, t: 0.32 };
       f.reloading = 0;
       this.events.push({ type: "throw", by: f.id });
@@ -850,7 +871,7 @@ export class Match {
     const id = weaponOf(f);
     if (isMelee(id)) {
       f.ads = 0;
-      const { deflect } = MELEES[id];
+      const { deflect } = meleeOf(f.skins, id);
       const ready = f.swapping <= 0 && f.cooldown <= 0;
       if (cmd.fire && ready) this.startSwing(f);
       else if (cmd.ads && deflect && ready && f.guardWait <= 0) {
@@ -975,7 +996,7 @@ export class Match {
     const id = weaponOf(f);
     if (isMelee(id)) return;
     const gun = gunOf(f.skins, id);
-    f.ammo[slot]--;
+    if (!f.powers.ammo) f.ammo[slot]--;
     f.cooldown = 60 / gun.rpm;
     f.safe = 0;
     const spread =
@@ -986,19 +1007,67 @@ export class Match {
         inAir: !f.onGround,
         bloom: f.bloom + f.suppressed * 1.5,
       }) * RAD;
+    this.fireFrom(f, id, gun, aimYaw(f), aimPitch(f), spread);
+    if (f.powers.octo) this.otherArms(f, id, gun);
+    const calm = (1 - f.ads * 0.25) * (1 - f.low * 0.18);
+    f.kickP = Math.min(14 * RAD, f.kickP + gun.climb * calm * RAD);
+    f.kickY += (this.rand() * 2 - 1) * gun.wobble * calm * RAD;
+    f.bloom = Math.min(3, f.bloom + (gun.auto ? 0.32 : 0.8));
+    for (const e of this.enemies(f)) e.bot?.hear(this, e, f);
+  }
+
+  /** Octo Mode: every other arm shoots at someone you can hit from here, or fans out. */
+  private otherArms(f: Fighter, id: GunId, gun: Gun) {
+    const o = eyeOf(f);
+    const inReach = this.enemies(f)
+      .map((e) => ({ at: chestOf(e), d: dist(chestOf(e), o) }))
+      .filter((e) => gun.pierce || clearLine(this.boxes, o, e.at))
+      .sort((a, b) => a.d - b.d);
+    for (let arm = 1; arm < ARMS; arm++) {
+      const to = inReach.length ? inReach[(arm - 1) % inReach.length]! : null;
+      const yaw = to
+        ? Math.atan2(o.x - to.at.x, o.z - to.at.z)
+        : aimYaw(f) + (arm % 2 ? 1 : -1) * Math.ceil(arm / 2) * 7 * RAD;
+      const pitch = to ? Math.asin((to.at.y - o.y) / (to.d || 1)) : aimPitch(f);
+      this.fireFrom(f, id, gun, yaw, pitch, to ? 0.4 * RAD : RAD, arm);
+    }
+  }
+
+  /** One pull of a trigger, in one direction. */
+  private fireFrom(
+    f: Fighter,
+    id: GunId,
+    gun: Gun,
+    yaw: number,
+    pitch: number,
+    spread: number,
+    arm?: number,
+  ) {
     const o = eyeOf(f);
     const ends: { at: V3; n: V3 | null; body: boolean }[] = [];
     const hits = new Map<Fighter, { amount: number; head: boolean; at: V3 }>();
     const back = new Map<Fighter, { amount: number; at: V3 }>();
     const shaken = new Set<Fighter>();
-    const yaw = aimYaw(f);
-    const pitch = aimPitch(f);
     if (gun.launch) this.launch(f, gun, o, yaw, pitch, spread);
     const reach = gun.flame ? gun.far : 140;
     for (let i = 0; i < (gun.launch ? 0 : gun.pellets); i++) {
       const a = this.rand() * Math.PI * 2;
       const r = Math.sqrt(this.rand()) * spread;
       const d = dirOf(yaw + Math.cos(a) * r, pitch + Math.sin(a) * r);
+      if (gun.pierce) {
+        for (const e of this.enemies(f)) {
+          const h = rayFighter(o, d, e);
+          if (!h) continue;
+          const at = v3(o.x + d.x * h.t, o.y + d.y * h.t, o.z + d.z * h.t);
+          hits.set(e, { amount: damageAt(gun, h.t, h.head), head: h.head, at });
+        }
+        ends.push({
+          at: v3(o.x + d.x * reach, o.y + d.y * reach, o.z + d.z * reach),
+          n: null,
+          body: false,
+        });
+        continue;
+      }
       const wall = rayBoxes(this.boxes, o, d, reach);
       let t = wall?.t ?? reach;
       const dome = this.domeOnRay(o, d, t);
@@ -1048,14 +1117,29 @@ export class Match {
         }
       }
     }
-    this.events.push({ type: "shot", by: f.id, gun: id, from: o, ends });
+    this.events.push({ type: "shot", by: f.id, gun: id, from: o, ends, ...(arm ? { arm } : {}) });
     for (const [e, h] of hits) this.hurt(e, f, h.amount, id, h.head, h.at);
     for (const [e, h] of back) this.sendBack(e, f, h.amount, h.at);
-    const calm = (1 - f.ads * 0.25) * (1 - f.low * 0.18);
-    f.kickP = Math.min(14 * RAD, f.kickP + gun.climb * calm * RAD);
-    f.kickY += (this.rand() * 2 - 1) * gun.wobble * calm * RAD;
-    f.bloom = Math.min(3, f.bloom + (gun.auto ? 0.32 : 0.8));
-    for (const e of this.enemies(f)) e.bot?.hear(this, e, f);
+    if (gun.boom)
+      for (const { at } of ends) this.explode(at, gun.boom.radius, gun.boom.damage, f, id, true);
+    if (gun.chain) for (const e of hits.keys()) this.chain(f, e, id, gun.chain);
+  }
+
+  /** Lightning that jumps from one robot to the next closest. */
+  private chain(f: Fighter, first: Fighter, how: GunId, c: NonNullable<Gun["chain"]>) {
+    const done = new Set([first]);
+    let from = chestOf(first);
+    for (let i = 0; i < c.to; i++) {
+      const next = this.enemies(f)
+        .filter((e) => !done.has(e) && dist(chestOf(e), from) < c.reach)
+        .sort((a, b) => dist(chestOf(a), from) - dist(chestOf(b), from))[0];
+      if (!next) return;
+      done.add(next);
+      const to = chestOf(next);
+      this.events.push({ type: "arc", from, to });
+      this.hurt(next, f, c.damage, how, false, to);
+      from = to;
+    }
   }
 
   /** Whether someone's raised blade stops a shot flying along `d`. Fire goes round it. */
@@ -1103,6 +1187,7 @@ export class Match {
       id: this.nextId++,
       kind: l.kind,
       gun: gun.id,
+      made: gun,
       damage: gun.damage * pull,
       bounces: l.bounces ?? 0,
       owner: f.id,
@@ -1114,7 +1199,7 @@ export class Match {
   }
 
   private startSwing(f: Fighter) {
-    const m = MELEES[f.loadout.melee];
+    const m = meleeOf(f.skins, f.loadout.melee);
     f.swing = m.windup;
     f.swingId++;
     f.cooldown = m.windup + m.recover;
@@ -1128,7 +1213,7 @@ export class Match {
   }
 
   private dashOn(f: Fighter, dt: number) {
-    const m = MELEES[f.loadout.melee];
+    const m = meleeOf(f.skins, f.loadout.melee);
     const x = -Math.sin(f.yaw);
     const z = -Math.cos(f.yaw);
     // pull up in front of an enemy, so that the swing lands instead of flying past
@@ -1162,7 +1247,11 @@ export class Match {
   }
 
   private landMelee(f: Fighter) {
-    const m = MELEES[f.loadout.melee];
+    const plain = meleeOf(f.skins, f.loadout.melee);
+    // eight arms reach further, and all the way round
+    const m = f.powers.octo
+      ? { ...plain, reach: plain.reach * 1.6, arc: 180, sweeps: true }
+      : plain;
     f.swing = 0;
     const o = eyeOf(f);
     const look = dirOf(aimYaw(f), aimPitch(f));
@@ -1179,6 +1268,7 @@ export class Match {
       struck = true;
       this.events.push({ type: "meleeHit", by: f.id, at: c, body: true });
       this.hurt(e, f, m.damage, m.id, false, c);
+      if (m.bans && !e.alive) this.ban(e, f, c);
       if (!m.sweeps) break;
     }
     const wall = rayBoxes(this.boxes, o, look, m.reach);
@@ -1188,6 +1278,14 @@ export class Match {
       if (wall.box && (m.breaksCover || wall.box.kind === "barrel"))
         this.hurtBox(wall.box, m.breaksCover ? 100 : 20, f);
     }
+  }
+
+  private ban(e: Fighter, by: Fighter, at: V3) {
+    // practice robots come back, so there's always one to swing at
+    if (e.drill) e.respawn = 3;
+    else e.banned = true;
+    this.events.push({ type: "ban", who: e.id, by: by.id, at });
+    if (!e.drill) this.events.push({ type: "medal", who: by.id, text: `${e.name} was banned` });
   }
 
   private hurtBox(b: Box, amount: number, by: Fighter) {
@@ -1226,6 +1324,7 @@ export class Match {
     at: V3,
   ) {
     if (!e.alive || e.safe > 0 || (e.team === by.team && e !== by)) return;
+    if (e.powers.shield) return;
     if (this.mode === "range" && !e.drill) {
       // you feel it, but nothing can hurt you here
       if (by !== e) this.events.push({ type: "hurt", who: e.id, by: by.id, amount: 0, head, at });
@@ -1316,7 +1415,7 @@ export class Match {
 
   /** Moves an arrow, rocket, flare or bolt. Returns false when it's done. */
   private flyShot(p: Projectile, dt: number): boolean {
-    const gun = GUNS[p.gun!];
+    const gun = p.made ?? GUNS[p.gun!];
     const kind = p.kind as ShotKind;
     const owner = this.fighters[p.owner]!;
     if (p.fuse <= 0) return false;
@@ -1349,6 +1448,12 @@ export class Match {
     }
     const n = struck || dome ? v3(-d.x, -d.y, -d.z) : wall!.n;
     this.events.push({ type: "impact", kind, at: { ...p.pos }, n, body: struck !== null });
+    if (gun.hole) {
+      const z = this.zone("hole", owner.id, { ...p.pos }, gun.hole, gun.launch!.blast!);
+      z.hp = p.damage;
+      this.zones.push(z);
+      return false;
+    }
     if (gun.launch!.blast) {
       if (dome && !struck) this.hurtDome(dome.zone, p.damage * 1.5, p.pos);
       const back = v3(p.pos.x + n.x * 0.15, p.pos.y + n.y * 0.15, p.pos.z + n.z * 0.15);
@@ -1482,11 +1587,13 @@ export class Match {
     power: number,
     by: Fighter,
     how: WeaponId | "frag" | "barrel",
+    /** Leaves whoever did it alone. */
+    kind = false,
   ) {
     const from = v3(at.x, at.y + 0.15, at.z);
-    this.events.push({ type: "boom", at: { ...at }, radius });
+    this.events.push({ type: kind ? "nova" : "boom", at: { ...at }, radius });
     for (const f of this.fighters) {
-      if (!f.alive) continue;
+      if (!f.alive || (kind && f === by)) continue;
       const d = dist(chestOf(f), from);
       if (d > radius) continue;
       if (!clearLine(this.boxes, from, chestOf(f)) && !clearLine(this.boxes, from, eyeOf(f)))
@@ -1530,6 +1637,22 @@ export class Match {
       }
       if (z.kind === "bubble") continue;
       const owner = this.fighters[z.owner]!;
+      if (z.kind === "hole") {
+        // no wall is in the way of a black hole
+        for (const f of this.enemies(owner)) {
+          const c = chestOf(f);
+          const d = dist(c, z.pos) || 1;
+          if (d > z.radius) continue;
+          if (z.left <= 0) {
+            this.hurt(f, owner, z.hp, "rocket", false, c);
+            continue;
+          }
+          const pull = Math.min(16, d * 7) / d;
+          f.vel = v3((z.pos.x - c.x) * pull, (z.pos.y - c.y) * pull, (z.pos.z - c.z) * pull);
+          f.onGround = false;
+        }
+        if (z.left <= 0) this.events.push({ type: "nova", at: { ...z.pos }, radius: z.radius });
+      }
       if (z.kind === "molotov" && z.tick <= 0) {
         z.tick = 0.25;
         for (const f of this.fighters) {

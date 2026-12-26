@@ -31,15 +31,39 @@ import {
 } from "@/components/horizon/fps-lobby";
 import { EmoteMenu, HubScreen } from "@/components/horizon/fps-hub";
 import { LoadoutPanel } from "@/components/horizon/fps-loadout";
+import { BannedScreen, OwnerPanel } from "@/components/horizon/fps-owner";
 import { ExtrasPicker, ShopTab } from "@/components/horizon/fps-shop";
 import { EFFECT_IDS, type EffectId, type Item, usable } from "@/lib/horizon/fps/catalog";
 import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
+import {
+  armed,
+  cleanPowers,
+  fairSkins,
+  isOverpowered,
+  type Powers,
+} from "@/lib/horizon/fps/powers";
 import { finishRun, startRun, type Payout } from "@/lib/horizon/fps/rewards";
-import { LOOKS, lookOf, ownedSkins, putOn, type LookId, type Skins } from "@/lib/horizon/fps/skins";
+import {
+  LOOKS,
+  OWNER_LOOKS,
+  itemOf,
+  lookOf,
+  ownedSkins,
+  putOn,
+  type LookId,
+  type Skins,
+} from "@/lib/horizon/fps/skins";
 import { gunOf, type ScopeId, type TwistId } from "@/lib/horizon/fps/twists";
 import { isScope } from "@/lib/horizon/fps/shot-art";
-import { FpsGame, nameOf, type BoardRow, type Hud, type Result } from "@/lib/horizon/fps/game";
+import {
+  FpsGame,
+  nameOf,
+  twistName,
+  type BoardRow,
+  type Hud,
+  type Result,
+} from "@/lib/horizon/fps/game";
 import {
   EarnedTrack,
   Leaders,
@@ -77,6 +101,8 @@ interface Save {
   loadout: Loadout;
   /** The wrap or skin on each weapon. */
   skins: Skins;
+  /** Switches that only do something for Horizon's owner. */
+  powers: Powers;
   effect: EffectId | null;
   /** The emote you do when you win. */
   victory: EmoteId;
@@ -95,6 +121,7 @@ interface Save {
 const FRESH: Save = {
   loadout: DEFAULT_LOADOUT,
   skins: {},
+  powers: {},
   effect: null,
   victory: "cheer",
   map: "random",
@@ -119,6 +146,7 @@ function loadSave(uid: string | null | undefined): Save {
     return {
       loadout: cleanLoadout(raw.loadout),
       skins: raw.skins && typeof raw.skins === "object" ? raw.skins : {},
+      powers: cleanPowers(raw.powers),
       effect: EFFECT_IDS.find((x) => x === raw.effect) ?? null,
       victory: EMOTE_IDS.find((x) => x === raw.victory) ?? "cheer",
       map: MAP_IDS.find((m) => m === raw.map) ?? "random",
@@ -207,7 +235,12 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
     update({ mode: id, ranked: false });
     start("match");
   };
-  const { loadout, skins } = save;
+  const gear = useMemo(
+    () => gearOf(save, owned, roles.isTrueOwner),
+    [save, owned, roles.isTrueOwner],
+  );
+  const { loadout, skins } = gear;
+  const octo = !!gear.powers.octo;
   const card = useMemo<Card>(
     () => ({
       name,
@@ -215,10 +248,12 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
       rp: progress?.rp ?? 0,
       streak: progress?.streak ?? 0,
       loadout,
-      skins: ownedSkins(skins, owned, ALL_WEAPONS),
+      skins,
+      octo,
     }),
-    [name, progress, loadout, skins, owned],
+    [name, progress, loadout, skins, octo],
   );
+  if (progress?.banned) return <BannedScreen onBack={onBack} />;
   const shown = page ?? (flat ? "play" : null);
 
   return (
@@ -270,6 +305,14 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
   );
 }
 
+/** What you take into a match. The owner's switches and weapons stay out of ranked. */
+function gearOf(save: Save, owned: readonly string[], boss: boolean, ranked = false) {
+  const skins = ownedSkins(save.skins, owned, ALL_WEAPONS);
+  if (ranked) return { loadout: save.loadout, skins: fairSkins(skins), powers: {} as Powers };
+  const powers = boss ? save.powers : {};
+  return { ...armed(save.loadout, skins, powers), powers };
+}
+
 /** The effect and emotes from a save that someone really owns. */
 function ownedExtras(save: Save, owned: readonly string[]) {
   const emotes = EMOTE_IDS.filter((id) => !EMOTES[id].rarity || owned.includes(`emote:${id}`));
@@ -308,7 +351,7 @@ function Lobby({
   onPlay: (ranked: boolean) => void;
   onRange: () => void;
 }) {
-  const { uid } = useHorizon();
+  const { uid, roles } = useHorizon();
   const { progress, missing: unready } = useProgress(uid);
   // ranked needs somewhere to keep your points
   const ranked = save.ranked && !!progress;
@@ -329,6 +372,15 @@ function Lobby({
     }
     if (!stay) setTab("backpack");
   };
+  const boss = roles.isTrueOwner && (tab === "play" || tab === "weapons") && (
+    <OwnerPanel
+      loadout={save.loadout}
+      skins={save.skins}
+      powers={save.powers}
+      studio={studio}
+      onChange={update}
+    />
+  );
   return (
     <div className="absolute inset-0 overflow-y-auto bg-[#120b1c] bg-[radial-gradient(120%_70%_at_50%_0%,#ff8a3c55,#7a2f6a55_45%,transparent_75%)]">
       <div className="mx-auto max-w-6xl space-y-5 p-4 pb-28 md:p-8 md:pb-28">
@@ -390,7 +442,7 @@ function Lobby({
             </button>
           ))}
         </nav>
-        {tab === "leaders" && <Leaders uid={uid} />}
+        {tab === "leaders" && <Leaders uid={uid} studio={studio} />}
         {tab === "shop" && (
           <ShopTab
             uid={uid}
@@ -422,6 +474,7 @@ function Lobby({
             />
           </>
         )}
+        {boss}
         {tab === "weapons" && (
           <LoadoutPicker
             skins={ownedSkins(save.skins, owned, ALL_WEAPONS)}
@@ -496,7 +549,7 @@ function Lobby({
           </>
         )}
       </div>
-      <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 border-t border-white/10 bg-[#120b1c]/90 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 border-t border-white/10 bg-[#120b1c]/90 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
         {!ranked && (
           <Choice
             label="Bots"
@@ -789,12 +842,24 @@ function Arena({
   const [mode] = useState<ModeId>(practice ? "range" : ranked ? "teams" : save.mode);
   const modeName = ranked ? "Ranked" : MODES[mode].name;
   const placeName = mode === "range" ? MODES.range.name : MAPS[place].name;
+  const { uid, roles } = useHorizon();
+  const boss = roles.isTrueOwner;
+  const gear = (s: Save) => gearOf(s, owned, boss, ranked);
+  const isFun = (s: Save) => {
+    const g = gear(s);
+    return isOverpowered(g.loadout, g.skins, g.powers);
+  };
+  /** Too strong to count for anything. */
+  const fun = useRef(isFun(save));
+  const [justFun, setJustFun] = useState(fun.current);
+  /** The match is running, so the server is timing it. */
+  const entered = useRef(false);
+  const settle = useRef<() => void>(() => undefined);
   const first = useRef({
     save,
-    skins: ownedSkins(save.skins, owned, ALL_WEAPONS),
+    gear: gear(save),
     ...ownedExtras(save, owned),
   });
-  const { uid } = useHorizon();
   const qc = useQueryClient();
   // how things were before the match, to show what changed
   const [before] = useState(() => qc.getQueryData<Progress>(progressKey(uid)) ?? null);
@@ -804,11 +869,13 @@ function Arena({
   const [after, setAfter] = useState<Progress | null>(null);
 
   useEffect(() => {
-    const { save: s, skins, effect, victory, emotes } = first.current;
+    const { save: s, gear: g0, effect, victory, emotes } = first.current;
     // the server times the match from when you go in, and pays for it once, when it ends or you leave
     let run: Promise<string | null> | null = null;
     const enter = () => {
-      if (uid && mode !== "range") run ??= (ranked ? startRanked() : startRun()).catch(() => null);
+      entered.current = true;
+      if (uid && mode !== "range" && !fun.current)
+        run ??= (ranked ? startRanked() : startRun()).catch(() => null);
     };
     let paid = false;
     const collect = async (g: FpsGame) => {
@@ -840,8 +907,9 @@ function Arena({
           difficulty,
           name,
           map: place,
-          loadout: s.loadout,
-          skins,
+          loadout: g0.loadout,
+          skins: g0.skins,
+          powers: g0.powers,
           effect,
           victory,
           emotes,
@@ -860,6 +928,7 @@ function Arena({
           over: (r) => {
             setResult(r);
             void collect(g).then(setPayout);
+            if (fun.current) return;
             const mine = r.rows.find((x) => x.me);
             update((old) => ({
               matches: old.matches + 1,
@@ -871,6 +940,7 @@ function Arena({
         },
       );
       game.current = g;
+      settle.current = () => void collect(g);
       return () => {
         game.current = null;
         const early = !g.match.over;
@@ -922,21 +992,45 @@ function Arena({
       </div>
     );
 
+  const equip = (patch: Partial<Pick<Save, "loadout" | "skins" | "powers">>) => {
+    update(patch);
+    const next = { ...save, ...patch };
+    const now = gear(save);
+    const g = gear(next);
+    const op = isFun(next);
+    const it = game.current;
+    if (it && JSON.stringify(g.loadout) !== JSON.stringify(now.loadout))
+      it.nextLoadout(g.loadout, op);
+    if (it && JSON.stringify(g.skins) !== JSON.stringify(now.skins)) it.wear(g.skins, op);
+    it?.empower(g.powers);
+    // before you go in it can go either way, but a match that was ever just for fun never counts
+    if (!entered.current) fun.current = op;
+    else if (op && !fun.current) {
+      settle.current();
+      fun.current = true;
+    }
+    setJustFun(fun.current);
+  };
   const panel = (
-    <LoadoutPanel
-      loadout={save.loadout}
-      skins={save.skins}
-      owned={owned}
-      studio={studio}
-      onLoadout={(l) => {
-        update({ loadout: l });
-        game.current?.nextLoadout(l);
-      }}
-      onSkins={(skins) => {
-        update({ skins });
-        game.current?.wear(ownedSkins(skins, owned, ALL_WEAPONS));
-      }}
-    />
+    <div className="space-y-4">
+      {boss && !ranked && (
+        <OwnerPanel
+          loadout={save.loadout}
+          skins={save.skins}
+          powers={save.powers}
+          studio={studio}
+          onChange={equip}
+        />
+      )}
+      <LoadoutPanel
+        loadout={save.loadout}
+        skins={save.skins}
+        owned={ranked ? owned.filter((i) => !OWNER_LOOKS.some((l) => itemOf(l) === i)) : owned}
+        studio={studio}
+        onLoadout={(loadout) => equip({ loadout })}
+        onSkins={(skins) => equip({ skins })}
+      />
+    </div>
   );
   return (
     <div ref={root} className="relative h-full w-full touch-none overflow-hidden">
@@ -1016,6 +1110,7 @@ function Arena({
           before={before}
           after={after}
           mode={mode}
+          fun={justFun}
           onAgain={onAgain}
           onLeave={onLeave}
         />
@@ -1316,7 +1411,7 @@ function HudLayer({
             )}
           >
             {!f.self && <span className={f.byAlly ? "text-sky-300" : "text-rose-300"}>{f.by}</span>}
-            <span className="font-normal text-white/85">{nameOf(f.how)}</span>
+            <span className="font-normal text-white/85">{f.title}</span>
             {f.head && <Target className="h-3.5 w-3.5 text-amber-300" aria-label="Headshot" />}
             <span className={f.whoAlly ? "text-sky-300" : "text-rose-300"}>{f.who}</span>
           </li>
@@ -1361,15 +1456,18 @@ function HudLayer({
         <div className={cn("[text-shadow:0_1px_4px_#000]", touch ? "px-3 py-1" : "px-1 py-2")}>
           {!touch && (
             <p className="text-xs text-white/75">
-              {hud.twist
-                ? `${LOOKS[hud.twist].name}${isScope(hud.twist) ? ` ${nameOf(hud.weapon)}` : ""}`
-                : nameOf(hud.weapon)}
+              {hud.twist ? twistName(hud.twist, hud.weapon) : nameOf(hud.weapon)}
             </p>
           )}
           {gun ? (
             <p className="font-display font-black tabular-nums leading-none">
-              <span className={cn("text-3xl", hud.ammo <= hud.mag * 0.25 && "text-rose-400")}>
-                {hud.ammo}
+              <span
+                className={cn(
+                  "text-3xl",
+                  !hud.endless && hud.ammo <= hud.mag * 0.25 && "text-rose-400",
+                )}
+              >
+                {hud.endless ? "∞" : hud.ammo}
               </span>
               <span className="ml-1 text-base text-white/60">/ {hud.mag}</span>
             </p>
@@ -1829,7 +1927,13 @@ function Board({ rows, mode }: { rows: BoardRow[]; mode: ModeId }) {
               <tr key={r.id} className={cn("border-t border-white/10", r.me && "text-amber-300")}>
                 <td className="truncate py-1.5 font-bold">
                   {r.name}
-                  {!r.me && <span className="ml-1.5 text-[10px] text-white/50">BOT</span>}
+                  {r.banned ? (
+                    <span className="ml-1.5 rounded bg-rose-600 px-1 text-[10px] text-white">
+                      BANNED
+                    </span>
+                  ) : (
+                    !r.me && <span className="ml-1.5 text-[10px] text-white/50">BOT</span>
+                  )}
                 </td>
                 <td className="text-right">{r.kills}</td>
                 <td className="text-right">{r.assists}</td>
@@ -1850,6 +1954,7 @@ function EndScreen({
   before,
   after,
   mode,
+  fun,
   onAgain,
   onLeave,
 }: {
@@ -1858,6 +1963,8 @@ function EndScreen({
   before: Progress | null;
   after: Progress | null;
   mode: ModeId;
+  /** Played with the owner's powers. */
+  fun: boolean;
   onAgain: () => void;
   onLeave: () => void;
 }) {
@@ -1877,6 +1984,11 @@ function EndScreen({
               : `You finished in place ${result.place} of ${result.rows.length}`}
           </p>
         </div>
+        {fun && (
+          <p className="rounded-full bg-amber-400/20 px-4 py-1.5 text-sm font-bold text-amber-200">
+            Just for fun: owner powers were on, so this match doesn't count.
+          </p>
+        )}
         {after && <MatchProgress now={after} before={before} />}
         {payout?.counted && <Earned payout={payout} />}
         <Board rows={result.rows} mode={mode} />

@@ -4,9 +4,93 @@
  * something else.
  */
 import { LOOKS, lookOf, skinOf, type LookId, type Skins } from "./skins";
-import { GUNS, isMelee, type Gun, type GunId, type WeaponId } from "./weapons";
+import {
+  GUNS,
+  MELEES,
+  isMelee,
+  type Gun,
+  type GunId,
+  type Melee,
+  type MeleeId,
+  type WeaponId,
+} from "./weapons";
 
 type Tuned = "zoom" | "mag" | "reload" | "rpm" | "adsTime" | "swap" | "move" | "sway" | "hip";
+
+/** The owner's guns. These are meant to be unfair, so ranked never allows them. */
+const OWNER_GUNS = {
+  supernova: {
+    damage: 120,
+    farDamage: 120,
+    rpm: 420,
+    mag: 120,
+    reload: 0.8,
+    hip: 0.15,
+    aimed: 0,
+    climb: 0.12,
+    wobble: 0.1,
+    adsTime: 0.12,
+    move: 1.15,
+    boom: { radius: 3.4, damage: 110 },
+  },
+  judgement: {
+    damage: 500,
+    farDamage: 500,
+    rpm: 200,
+    auto: true,
+    mag: 40,
+    reload: 0.8,
+    hip: 0,
+    sway: 0,
+    climb: 0.4,
+    wobble: 0,
+    adsTime: 0.1,
+    swap: 0.2,
+    move: 1.15,
+    pierce: true,
+  },
+  singularity: {
+    damage: 900,
+    farDamage: 900,
+    rpm: 60,
+    auto: true,
+    mag: 12,
+    reload: 1,
+    hip: 0.2,
+    aimed: 0,
+    adsTime: 0.15,
+    move: 1.1,
+    hole: 1.5,
+    launch: { kind: "rocket", speed: 46, gravity: 0, blast: 11 },
+  },
+  thunderclap: {
+    damage: 300,
+    farDamage: 300,
+    rpm: 300,
+    auto: true,
+    mag: 30,
+    reload: 0.7,
+    hip: 0.2,
+    climb: 0.5,
+    wobble: 0.3,
+    adsTime: 0.12,
+    move: 1.15,
+    chain: { to: 6, reach: 16, damage: 200 },
+  },
+} satisfies Partial<Record<LookId, Partial<Gun>>>;
+const OWNER_MELEES: Partial<Record<LookId, Partial<Melee>>> = {
+  banhammer: {
+    damage: 99999,
+    reach: 5,
+    arc: 100,
+    windup: 0.3,
+    recover: 0.3,
+    swap: 0.25,
+    move: 1.2,
+    sweeps: true,
+    bans: true,
+  },
+};
 
 const AK = { mag: 35, adsTime: 0.29 };
 
@@ -53,6 +137,11 @@ export const TWISTS = {
   prism: {},
   eclipse: {},
   hotstreak: {},
+  supernova: {},
+  judgement: {},
+  singularity: {},
+  thunderclap: {},
+  banhammer: {},
 } satisfies Partial<Record<LookId, Partial<Pick<Gun, Tuned>>>>;
 
 /** The ones with a scope picture and a shot unlike any bullet. */
@@ -63,7 +152,9 @@ export const isTwist = (look: LookId): look is TwistId => look in TWISTS;
 const TUNED = Object.fromEntries(
   (Object.keys(TWISTS) as TwistId[]).flatMap((id) => {
     const weapon = LOOKS[id].weapon!;
-    return isMelee(weapon) ? [] : [[id, { ...GUNS[weapon], ...TWISTS[id] }]];
+    return isMelee(weapon)
+      ? []
+      : [[id, { ...GUNS[weapon], ...TWISTS[id], ...OWNER_GUNS[id as keyof typeof OWNER_GUNS] }]];
   }),
 ) as Partial<Record<TwistId, Gun>>;
 
@@ -71,6 +162,11 @@ const TUNED = Object.fromEntries(
 export function gunOf(skins: Skins, id: GunId): Gun {
   const look = skinOf(lookOf(skins, id));
   return (isTwist(look) && LOOKS[look].weapon === id && TUNED[look]) || GUNS[id];
+}
+/** A melee weapon as someone carries it. Only the Ban Hammer is different. */
+export function meleeOf(skins: Skins, id: MeleeId): Melee {
+  const change = OWNER_MELEES[skinOf(lookOf(skins, id))];
+  return change ? { ...MELEES[id], ...change } : MELEES[id];
 }
 /** The look, when it's one with shots and sounds of its own. */
 export function twistOf(skins: Skins, id: WeaponId): TwistId | null {
@@ -80,7 +176,7 @@ export function twistOf(skins: Skins, id: WeaponId): TwistId | null {
 
 /** What a skin changes, in words, worked out from the numbers. Good things come first. */
 export function changesOf(look: LookId): { text: string; good: boolean }[] {
-  if (!isTwist(look)) return [];
+  if (!isTwist(look) || LOOKS[look].owner) return [];
   const was = GUNS[LOOKS[look].weapon as GunId];
   const now = TUNED[look];
   if (!now) return [];

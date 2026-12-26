@@ -3,7 +3,7 @@
  * Everything that arrives was made in someone else's browser, so all of it is checked first.
  */
 import type { V3 } from "./arena";
-import { ALL_ITEMS } from "./catalog";
+import { OWNER_ITEMS } from "./catalog";
 import { EMOTE_IDS, type EmoteId } from "./emotes";
 import { ownedSkins, type Skins } from "./skins";
 import {
@@ -27,6 +27,8 @@ export interface Card {
   streak: number;
   loadout: Loadout;
   skins: Skins;
+  /** Seven extra arms. Only for Horizon's owner. */
+  octo: boolean;
 }
 export interface Move {
   pos: V3;
@@ -48,7 +50,8 @@ export function readCard(x: unknown): Card {
     rp: count(m.rp, 1e5),
     streak: count(m.streak, 9999),
     loadout: cleanLoadout(m.loadout),
-    skins: ownedSkins(m.skins, ALL_ITEMS, WEAPONS),
+    skins: ownedSkins(m.skins, OWNER_ITEMS, WEAPONS),
+    octo: m.octo === true,
   };
 }
 

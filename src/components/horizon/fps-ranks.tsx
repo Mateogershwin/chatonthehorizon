@@ -1,11 +1,12 @@
 /** Duskfire's levels, ranked badges, win streaks and leaderboard. */
 import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Flame, Lock } from "lucide-react";
+import { Check, Flame, Hammer, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/horizon/cosmetics";
 import { useHorizon } from "@/components/horizon/app-context";
 import { Picture } from "@/components/horizon/fps-lobby";
+import { Bans, type Target } from "@/components/horizon/fps-owner";
 import {
   EARNED,
   TIERS,
@@ -320,9 +321,16 @@ const BOARDS: { id: BoardBy; name: string }[] = [
 ];
 const PLACES = ["text-amber-300", "text-slate-200", "text-orange-400"];
 
-export function Leaders({ uid }: { uid: string | null | undefined }) {
-  const { openProfile } = useHorizon();
+export function Leaders({
+  uid,
+  studio,
+}: {
+  uid: string | null | undefined;
+  studio: Studio | null;
+}) {
+  const { openProfile, roles } = useHorizon();
   const [by, setBy] = useState<BoardBy>("rank");
+  const [smash, setSmash] = useState<Target | null>(null);
   const q = useQuery({
     queryKey: ["duskfire-leaders", by],
     queryFn: () => duskfireLeaders(by),
@@ -366,11 +374,11 @@ export function Leaders({ uid }: { uid: string | null | undefined }) {
       ) : (
         <ol className="space-y-1.5">
           {q.data.map((r) => (
-            <li key={r.user_id}>
+            <li key={r.user_id} className="flex items-center gap-2">
               <button
                 onClick={() => openProfile(r.user_id)}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-2xl bg-white/5 px-3 py-2 text-left transition hover:bg-white/10",
+                  "flex min-w-0 flex-1 items-center gap-3 rounded-2xl bg-white/5 px-3 py-2 text-left transition hover:bg-white/10",
                   r.user_id === uid && "ring-2 ring-orange-400",
                 )}
               >
@@ -409,10 +417,22 @@ export function Leaders({ uid }: { uid: string | null | undefined }) {
                   </span>
                 )}
               </button>
+              {roles.isTrueOwner && r.user_id !== uid && (
+                <button
+                  onClick={() =>
+                    setSmash({ id: r.user_id, name: r.display_name || r.username || "" })
+                  }
+                  className="flex shrink-0 items-center gap-1.5 rounded-2xl bg-rose-600/80 px-3 py-3 text-sm font-extrabold hover:bg-rose-500"
+                >
+                  <Hammer className="h-4 w-4" />
+                  <span className="sr-only sm:not-sr-only">Ban</span>
+                </button>
+              )}
             </li>
           ))}
         </ol>
       )}
+      {roles.isTrueOwner && <Bans studio={studio} target={smash} onDone={() => setSmash(null)} />}
       <h3 className="mb-2 mt-6 font-display text-lg font-extrabold">The ranks</h3>
       <ul className="grid grid-cols-4 gap-2 md:grid-cols-7">
         {TIERS.map((t, i) => (

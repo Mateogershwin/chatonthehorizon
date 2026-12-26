@@ -17,6 +17,10 @@
 --   * A ranked win needs a match of at least 75 seconds, and only 25 ranked wins a day give points.
 --   * At most 15,000 XP a day.
 --   * Matches are against bots in the player's own browser, so someone could still pretend to win slowly.
+--
+-- The Ban Hammer: only Horizon's owner can ban someone from Duskfire, or let them back in. A banned
+-- player can't start matches and isn't on the leaderboard. The rest of Horizon still works for them.
+--
 -- To change a number here, change it in src/lib/horizon/fps/progress.ts too, so the app shows the same.
 
 DO $$ BEGIN
@@ -43,6 +47,14 @@ CREATE INDEX IF NOT EXISTS duskfire_players_xp_idx ON public.duskfire_players (x
 ALTER TABLE public.duskfire_players ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.duskfire_players FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.duskfire_players TO service_role;
+
+CREATE TABLE IF NOT EXISTS public.duskfire_bans (
+  user_id uuid PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
+  banned_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.duskfire_bans ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.duskfire_bans FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.duskfire_bans TO service_role;
 
 ALTER TABLE public.duskfire_runs
   ADD COLUMN IF NOT EXISTS ranked boolean NOT NULL DEFAULT false,
@@ -101,6 +113,9 @@ REVOKE ALL ON FUNCTION public.duskfire_xp(int, int, boolean, boolean), public.du
 CREATE OR REPLACE FUNCTION public.duskfire_run_starts()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
+  IF EXISTS (SELECT 1 FROM public.duskfire_bans WHERE user_id = NEW.user_id) THEN
+    RAISE EXCEPTION 'You are banned from Duskfire';
+  END IF;
   INSERT INTO public.duskfire_players (user_id) VALUES (NEW.user_id) ON CONFLICT DO NOTHING;
   SELECT streak INTO NEW.streak_before FROM public.duskfire_players WHERE user_id = NEW.user_id FOR UPDATE;
   UPDATE public.duskfire_players SET streak = 0 WHERE user_id = NEW.user_id;
@@ -174,7 +189,8 @@ BEGIN
     (SELECT to_jsonb(p) - 'user_id' FROM public.duskfire_players p WHERE p.user_id = me),
     jsonb_build_object('xp', 0, 'rp', 0, 'best_rp', 0, 'streak', 0, 'best_streak', 0, 'matches', 0,
       'wins', 0, 'kills', 0, 'ranked_wins', 0, 'ranked_losses', 0)
-  ) || jsonb_build_object('last', (
+  ) || jsonb_build_object('banned', EXISTS (SELECT 1 FROM public.duskfire_bans b WHERE b.user_id = me))
+  || jsonb_build_object('last', (
     SELECT jsonb_build_object('run', r.id, 'xp', r.xp, 'rp', r.rp, 'ranked', r.ranked, 'won', r.won)
     FROM public.duskfire_runs r WHERE r.user_id = me AND r.finished_at IS NOT NULL
     ORDER BY r.finished_at DESC LIMIT 1));
@@ -196,6 +212,7 @@ BEGIN
       FROM public.duskfire_players p
       WHERE CASE _by WHEN 'rank' THEN p.ranked_wins + p.ranked_losses > 0
                      WHEN 'streak' THEN p.best_streak > 0 ELSE p.xp > 0 END
+        AND NOT EXISTS (SELECT 1 FROM public.duskfire_bans b WHERE b.user_id = p.user_id)
     ), placed AS (
       SELECT s.*, (row_number() OVER (ORDER BY s.score DESC, s.xp DESC, s.user_id))::int AS place FROM scored s
     )
@@ -207,6 +224,38 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.duskfire_leaderboard(text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.duskfire_leaderboard(text) TO authenticated;
+
+-- Bans someone from Duskfire, or lets them back in. A match they're in the middle of stops counting.
+CREATE OR REPLACE FUNCTION public.duskfire_ban(_user uuid, _on boolean)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_true_owner(auth.uid()) THEN
+    RAISE EXCEPTION 'Only the owner can do this';
+  END IF;
+  IF _user = auth.uid() THEN RAISE EXCEPTION 'You can''t ban yourself'; END IF;
+  IF _on THEN
+    INSERT INTO public.duskfire_bans (user_id) VALUES (_user) ON CONFLICT DO NOTHING;
+    DELETE FROM public.duskfire_runs WHERE user_id = _user AND finished_at IS NULL;
+  ELSE
+    DELETE FROM public.duskfire_bans WHERE user_id = _user;
+  END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.duskfire_ban(uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.duskfire_ban(uuid, boolean) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.duskfire_bans_list()
+RETURNS TABLE (user_id uuid, username text, display_name text, banned_at timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+#variable_conflict use_column
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_true_owner(auth.uid()) THEN
+    RAISE EXCEPTION 'Only the owner can do this';
+  END IF;
+  RETURN QUERY SELECT b.user_id, u.username, u.display_name, b.banned_at
+    FROM public.duskfire_bans b JOIN public.profiles u ON u.id = b.user_id ORDER BY b.banned_at DESC;
+END $$;
+REVOKE ALL ON FUNCTION public.duskfire_bans_list() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.duskfire_bans_list() TO authenticated;
 
 -- Matches from before this file count towards your level.
 INSERT INTO public.duskfire_players (user_id, xp, matches, wins, kills)

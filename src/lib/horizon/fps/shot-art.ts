@@ -214,6 +214,43 @@ export const SHOT_ART: Record<Exclude<TwistId, ScopeId>, ShotArt> = {
     bang: { thump: 110, crack: 1900, tail: 0.2, gain: 0.55 },
     notes: [[180, 90, 0.3, 0.14, 0, "sawtooth"]],
   },
+  supernova: {
+    flash: 0xffd070,
+    tracer: [0xffe8a0, 0xffa040],
+    wide: 2.4,
+    bang: { thump: 90, crack: 2400, tail: 0.3, gain: 0.5 },
+    notes: [[880, 220, 0.12, 0.2, 0, "sine"]],
+  },
+  judgement: {
+    flash: 0xffe090,
+    tracer: [0xffd860],
+    wide: 6,
+    bang: { thump: 48, crack: 1700, tail: 0.9, gain: 0.8 },
+    notes: [
+      [523, 523, 0.14, 0.9, 0.02, "sine"],
+      [784, 784, 0.12, 0.9, 0.04, "sine"],
+      [1047, 1047, 0.1, 1, 0.06, "sine"],
+    ],
+  },
+  singularity: {
+    flash: 0xa060ff,
+    trail: 0x9a4dff,
+    bang: { thump: 38, crack: 500, tail: 0.8, gain: 0.8 },
+    notes: [[220, 40, 0.4, 0.9, 0, "sine"]],
+  },
+  thunderclap: {
+    flash: 0x8ad8ff,
+    tracer: [0x6ad0ff, 0xfff2a0],
+    wide: 3,
+    bang: { thump: 60, crack: 3200, tail: 0.7, gain: 0.7 },
+    notes: [[2400, 120, 0.12, 0.18, 0, "sawtooth"]],
+  },
+  banhammer: {
+    notes: [
+      [98, 49, 0.6, 0.6, 0.05, "square"],
+      [147, 73, 0.4, 0.6, 0.05, "sawtooth"],
+    ],
+  },
   glomehammer: { notes: [[196, 392, 0.4, 0.4, 0.2, "triangle"], ...CHIME] },
 };
 

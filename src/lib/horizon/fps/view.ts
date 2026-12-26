@@ -26,6 +26,8 @@ import {
   type SimEvent,
   type Zone,
 } from "./sim";
+import { Octo } from "./octo";
+import { Beams, BlackHoles, Stamps } from "./owner-fx";
 import { isGlome, lookOf, skinOf } from "./skins";
 import { bakeSky, bubbleTex, glowTex, puffTex } from "./textures";
 import { artOf, flashOf, isScope, type ShotArt } from "./shot-art";
@@ -78,6 +80,12 @@ export class FpsView {
   private glow: Sprites;
   private tracers = new Tracers();
   private holes = new Holes();
+  private blackHoles = new BlackHoles();
+  private stamps = new Stamps();
+  private beams = new Beams();
+  /** The extra arms of Octo Mode: yours at the edges of the view, and on the backs of robots. */
+  private octo: Octo | null = null;
+  private octos = new Map<number, Octo>();
   private debris = new Debris();
   private thrown = new Map<number, THREE.Group>();
   private shapes = new Map<string, THREE.Group>();
@@ -203,6 +211,9 @@ export class FpsView {
       this.tracers.mesh,
       this.holes.mesh,
       this.debris.mesh,
+      this.blackHoles.group,
+      this.stamps.group,
+      this.beams.mesh,
     );
 
     // paint every look now, so nothing stutters when it first shows up
@@ -345,6 +356,9 @@ export class FpsView {
     this.glow.update(dt, this.camera);
     this.tracers.update(dt);
     this.debris.update(dt);
+    this.stamps.update(dt);
+    this.beams.update(dt);
+    this.blackHoles.update(this.match.zones.filter((z) => z.kind === "hole"));
     this.flashLight.intensity *= Math.exp(-dt * 26);
     this.boomLight.intensity *= Math.exp(-dt * 7);
   }
@@ -477,6 +491,7 @@ export class FpsView {
       const { robot } = b;
       robot.group.visible = f.alive && (!self || this.behind || !!f.emote);
       if (!robot.group.visible) continue;
+      this.moveOcto(f, b, dt);
       robot.hand.visible = !f.emote;
       if (f.emote) {
         robot.group.position.set(f.pos.x, 0, f.pos.z);
@@ -569,6 +584,23 @@ export class FpsView {
     }
   }
 
+  /** Someone in Octo Mode, seen from the outside. */
+  private moveOcto(f: Fighter, b: Body, dt: number) {
+    let o = this.octos.get(f.id);
+    if (!f.powers.octo) {
+      if (o) o.group.visible = false;
+      return;
+    }
+    if (!o) {
+      o = new Octo(false, 0.075);
+      this.octos.set(f.id, o);
+      b.robot.group.add(o.group);
+    }
+    o.group.visible = true;
+    if (b.model && b.weapon) o.carry(b.weapon, b.model.group, 0.95);
+    o.update(dt, this.clock + f.id);
+  }
+
   private shape(kind: EquipId | ShotKind) {
     let m = this.shapes.get(kind);
     if (!m) {
@@ -587,7 +619,22 @@ export class FpsView {
     this.hands.rig.quaternion.copy(this.camera.quaternion);
     this.gunCamera.position.set(0, 0, 0);
     const scoped = weaponOf(me) === "sniper" && me.ads > 0.86;
-    this.hands.update(dt, me, this.sprint, scoped || !!me.emote || this.match.countdown > 2.9);
+    const away = scoped || !!me.emote || this.match.countdown > 2.9;
+    this.hands.update(dt, me, this.sprint, away);
+    if (!me.powers.octo || this.behind) {
+      if (this.octo) this.octo.group.visible = false;
+      return;
+    }
+    if (!this.octo) {
+      this.octo = new Octo(true, 0.036);
+      this.gunScene.add(this.octo.group);
+    }
+    const o = this.octo;
+    o.group.visible = me.alive && !away;
+    o.group.quaternion.copy(this.camera.quaternion);
+    const held = this.hands.inHand;
+    if (held) o.carry(held.key, held.model.group, isMelee(weaponOf(me)) ? 0.42 : 0.62);
+    o.update(dt, this.clock, Math.tan((56 / 2) * (Math.PI / 180)) * 0.92 * this.gunCamera.aspect);
   }
 
   private moveThings(dt: number) {
@@ -1286,8 +1333,57 @@ export class FpsView {
     if (end.n) this.holes.add(end.at, end.n, 2);
   }
 
+  /** A small star goes off: bright, quick, and it hardly shakes you. */
+  private nova(at: V3, radius: number) {
+    const k = radius / 4;
+    const big = radius > 8;
+    this.boomLight.color.set(big ? 0xa060ff : 0xffc060);
+    this.boomLight.position.set(at.x, at.y + 0.5, at.z);
+    this.boomLight.intensity = 90 * k;
+    this.glow.add({ at, life: 0.2, from: 0.6 * k, to: 3.4 * k, color: 0xfff0c8, bright: 2.2 });
+    const n = big ? 90 : 26;
+    for (let i = 0; i < n; i++) {
+      const d = new THREE.Vector3().randomDirection();
+      if (i % 2) d.y *= 0.08;
+      d.normalize().multiplyScalar((big ? 13 : 7) * (0.7 + Math.random() * 0.4));
+      this.glow.add({
+        at,
+        vel: d,
+        life: 0.3 + Math.random() * 0.25,
+        from: big ? 0.5 : 0.24,
+        to: 0.03,
+        color: big
+          ? [0xa050ff, 0xff8a3a, 0xffffff][i % 3]!
+          : [0xffc850, 0xff8a2a, 0xffffff][i % 3]!,
+        bright: 2.4,
+        drag: 3,
+      });
+    }
+    const d = Math.hypot(at.x - this.camera.position.x, at.z - this.camera.position.z);
+    this.shake = Math.max(this.shake, clamp((big ? 0.9 : 0.16) - d / 60, 0, 1));
+  }
+
+  /** Lightning between two points. */
+  private zap(from: V3, to: V3) {
+    const a = new THREE.Vector3(from.x, from.y, from.z);
+    const b = new THREE.Vector3(to.x, to.y, to.z);
+    const steps = Math.max(4, Math.ceil(a.distanceTo(b) / 0.7));
+    for (let strand = 0; strand < 2; strand++) {
+      let last = a.clone();
+      for (let i = 1; i <= steps; i++) {
+        const next = a.clone().lerp(b, i / steps);
+        if (i < steps) next.add(new THREE.Vector3(jitter(0.45), jitter(0.45), jitter(0.45)));
+        this.beams.add(last, next, strand ? 0xfff2a0 : 0x4ab8ff, strand ? 0.012 : 0.03, 0.28);
+        last = next;
+      }
+    }
+    this.sparks(to, v(0, 0.8, 0), 14, 0x9ae0ff, 1.5);
+    this.glow.add({ at: to, life: 0.2, from: 1.4, to: 0.2, color: 0x5ac8ff, bright: 2.4 });
+  }
+
   private explode(at: V3, radius: number) {
     const k = radius / 6;
+    this.boomLight.color.set(0xff8030);
     this.boomLight.position.set(at.x, at.y + 1, at.z);
     this.boomLight.intensity = 260 * k;
     this.glow.add({ at, life: 0.16, from: 3 * k, to: 8 * k, color: 0xffc070, bright: 2.4 });
@@ -1325,6 +1421,17 @@ export class FpsView {
     this.shake = Math.min(1.4, this.shake + clamp(1.5 - d / 14, 0, 1.3));
   }
 
+  /** Where one of your extra arms fires from, after pointing it at what it hits. */
+  private fromArm(o: Octo, i: number, to: V3 | undefined) {
+    const { position, quaternion } = this.camera;
+    const from = o.arms[i]!.hold.position.clone().applyQuaternion(quaternion).add(position);
+    if (!to) return from;
+    const way = new THREE.Vector3(to.x, to.y, to.z).sub(from).normalize();
+    from.addScaledVector(way, 0.45);
+    o.fired(i, way.applyQuaternion(quaternion.clone().invert()));
+    return from;
+  }
+
   private react(e: SimEvent) {
     const a = this.audio;
     const mine = "by" in e && e.by === this.meId;
@@ -1333,9 +1440,11 @@ export class FpsView {
     switch (e.type) {
       case "shot": {
         const twist = who ? twistOf(who.skins, e.gun) : null;
-        a.shot(e.gun, at, twist);
+        // eight guns at once would be deafening
+        if (!e.arm) a.shot(e.gun, at, twist);
         let from: THREE.Vector3;
-        if (mine) {
+        if (mine && e.arm && this.octo) from = this.fromArm(this.octo, e.arm - 1, e.ends[0]?.at);
+        else if (mine) {
           const g = isMelee(e.gun) || !who ? null : gunOf(who.skins, e.gun);
           if (g) this.hands.fired(g, twist);
           from = this.hands.muzzle(this.camera);
@@ -1377,6 +1486,14 @@ export class FpsView {
           for (const end of e.ends) this.flame(from, end.at);
           break;
         }
+        if (twist === "judgement") {
+          for (const { at: to } of e.ends) {
+            this.beams.add(from, to, 0xffc840, 0.05, 0.4, 1.4);
+            this.beams.add(from, to, 0xffffff, 0.016, 0.3, 2.4);
+          }
+          break;
+        }
+        if (twist === "thunderclap") for (const end of e.ends) this.zap(from, end.at);
         if (twist && isScope(twist)) {
           for (const end of e.ends) this.twistShot(twist, from, end);
           break;
@@ -1583,6 +1700,21 @@ export class FpsView {
         a.boom(e.at);
         this.explode(e.at, e.radius);
         break;
+      case "nova":
+        if (e.radius > 8) a.boom(e.at);
+        else a.nova(e.at);
+        this.nova(e.at, e.radius);
+        break;
+      case "arc":
+        this.zap(e.from, e.to);
+        break;
+      case "ban":
+        a.gavel(e.at);
+        this.stamps.add(e.at);
+        this.puff(v(e.at.x, e.at.y - 1.1, e.at.z), 40, 0xff4050, 9);
+        this.sparks(e.at, v(0, 1, 0), 40, 0xffd060, 2.4);
+        this.shake = Math.max(this.shake, 0.9);
+        break;
       case "pop":
         a.pop(e.kind, e.at);
         if (e.kind === "flash") {
@@ -1670,6 +1802,11 @@ export class FpsView {
     for (const m of this.own) drop(m.group);
     for (const m of [...this.shapes.values(), ...this.domes.values()]) drop(m);
     this.store.dispose();
+    this.octo?.dispose();
+    for (const o of this.octos.values()) o.dispose();
+    this.blackHoles.dispose();
+    this.stamps.dispose();
+    this.beams.dispose();
     this.hands.dispose();
     for (const { mesh } of this.rings) {
       mesh.geometry.dispose();

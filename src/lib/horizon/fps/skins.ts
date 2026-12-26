@@ -14,6 +14,8 @@ interface LookInfo {
   rarity?: Rarity;
   /** The only weapon a skin fits. */
   weapon?: WeaponId;
+  /** Overpowered on purpose, and only for Horizon's owner. */
+  owner?: true;
 }
 const wrap = (name: string, blurb: string, rarity?: Rarity): LookInfo => ({
   kind: "wrap",
@@ -134,6 +136,25 @@ const ALL = {
   prism: prize("sniper", "Prism", "Drifting crystal that locks together as you aim."),
   eclipse: prize("scythe", "Total Eclipse", "A black sun that burns at the edges."),
   hotstreak: prize("pistol", "Hot Streak", "Every shot fans the flames."),
+
+  // only for Horizon's owner: see OWNER_GUNS in twists.ts for what they do
+  supernova: { ...prize("rifle", "Supernova", "Every bullet is an exploding star."), owner: true },
+  judgement: {
+    ...prize("sniper", "Judgement", "Goes through walls, and through everyone behind them."),
+    owner: true,
+  },
+  singularity: {
+    ...prize("rocket", "Singularity", "Fires a black hole that swallows the whole room."),
+    owner: true,
+  },
+  thunderclap: {
+    ...prize("revolver", "Thunderclap", "Hit one robot and the lightning finds the rest."),
+    owner: true,
+  },
+  banhammer: {
+    ...prize("sledge", "Ban Hammer", "One hit and they're out of the match."),
+    owner: true,
+  },
 } satisfies Record<string, LookInfo>;
 
 export type LookId = keyof typeof ALL;
@@ -145,6 +166,7 @@ export const LOOKS = Object.fromEntries(LOOK_IDS.map((id) => [id, { id, ...ALL[i
   LookId,
   Look
 >;
+export const OWNER_LOOKS = LOOK_IDS.filter((id) => LOOKS[id].owner);
 export const STANDARD: LookId = "standard";
 export const CHRISTMAS_LOOKS: LookId[] = ["candycane", "gingerbread", "knit", "lights"];
 /** What owning a look is called in the database. */

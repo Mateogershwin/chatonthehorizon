@@ -117,6 +117,8 @@ export interface Progress {
   kills: number;
   ranked_wins: number;
   ranked_losses: number;
+  /** Set when Horizon's owner has banned you from Duskfire. */
+  banned?: boolean;
   last: { run: string; xp: number; rp: number; ranked: boolean; won: boolean } | null;
 }
 
@@ -179,4 +181,22 @@ export async function duskfireLeaders(by: BoardBy): Promise<Leader[]> {
   const { data, error } = await db.rpc("duskfire_leaderboard", { _by: by });
   if (error) throw error;
   return (data ?? []) as Leader[];
+}
+
+export interface BannedPlayer {
+  user_id: string;
+  username: string | null;
+  display_name: string;
+  banned_at: string;
+}
+/** Who can't play Duskfire. Only Horizon's owner gets an answer. */
+export async function duskfireBans(): Promise<BannedPlayer[]> {
+  const { data, error } = await db.rpc("duskfire_bans_list");
+  if (error) throw error;
+  return (data ?? []) as BannedPlayer[];
+}
+/** Bans someone from Duskfire, or lets them back in. The database checks that you're the owner. */
+export async function duskfireBan(user: string, on: boolean) {
+  const { error } = await db.rpc("duskfire_ban", { _user: user, _on: on });
+  if (error) throw error;
 }

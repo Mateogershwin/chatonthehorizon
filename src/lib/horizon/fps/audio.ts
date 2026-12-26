@@ -378,6 +378,23 @@ export class FpsAudio {
     this.hiss(node, "lowpass", 1500, 1, 1.1, 0, 0.08);
     this.hiss(node, "highpass", 2500, 0.35, 0.12);
   }
+  /** A small star going off. Quiet, because there are many. */
+  nova(at: V3) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.5);
+    this.tone(node, 260, 50, 0.6, 0.25);
+    this.hiss(node, "lowpass", 2600, 0.4, 0.22);
+    this.tone(node, 1760, 880, 0.12, 0.2, 0, "triangle");
+  }
+  /** The Ban Hammer coming down: a slam, then an old alarm. */
+  gavel(at: V3) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 1.4);
+    this.tone(node, 160, 28, 1, 0.5);
+    this.hiss(node, "lowpass", 900, 0.8, 0.4);
+    this.tone(node, 440, 440, 0.22, 0.14, 0.18, "square");
+    this.tone(node, 311, 311, 0.22, 0.3, 0.34, "square");
+  }
   bounce(at: V3) {
     if (!this.ctx) return;
     const { node } = this.spot(at, 0.4);
