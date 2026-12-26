@@ -1,5 +1,8 @@
-/** The name over someone's head in the lobby, with their level, rank and streak. */
-import * as THREE from "three";
+/**
+ * The name over someone's head in the lobby, with their level, rank and streak. It's part of the
+ * page and not of the 3D picture, so the letters stay sharp on every screen.
+ */
+import type * as THREE from "three";
 import { levelOf, rankOf } from "./progress";
 
 export interface TagInfo {
@@ -10,82 +13,57 @@ export interface TagInfo {
   streak?: number;
 }
 
-const FONT = "'Outfit', 'Inter', system-ui, sans-serif";
+const OUTLINE = "0 0 3px #150c20, 0 0 3px #150c20, 0 1px 3px #150c20, 0 2px 5px #150c20b0";
 
 export class NameTag {
-  private canvas = document.createElement("canvas");
-  private texture: THREE.CanvasTexture;
-  readonly sprite: THREE.Sprite;
+  readonly el = document.createElement("div");
   private key = "";
-  constructor(size = 1) {
-    this.canvas.width = 768;
-    this.canvas.height = 192;
-    this.texture = new THREE.CanvasTexture(this.canvas);
-    this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.sprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: this.texture, transparent: true, depthWrite: false }),
-    );
-    this.sprite.material.toneMapped = false;
-    this.sprite.material.fog = false;
-    this.sprite.scale.set(2.2 * size, 0.55 * size, 1);
-    this.sprite.center.set(0.5, 0);
+  constructor(private size = 1) {
+    this.el.className =
+      "absolute left-0 top-0 flex flex-col items-center whitespace-nowrap rounded-xl bg-[#150c20]/55 px-2.5 py-1 font-display leading-tight";
+    this.el.style.transformOrigin = "50% 100%";
+    this.el.style.textShadow = OUTLINE;
+    this.el.style.visibility = "hidden";
   }
   draw(info: TagInfo) {
     const key = JSON.stringify(info);
     if (key === this.key) return;
     this.key = key;
-    const c = this.canvas.getContext("2d");
-    if (!c) return;
-    c.clearRect(0, 0, 768, 192);
-    c.textBaseline = "middle";
-    c.lineJoin = "round";
-    const write = (text: string, x: number, y: number, size: number, fill: string) => {
-      c.font = `900 ${size}px ${FONT}`;
-      c.lineWidth = size * 0.2;
-      c.strokeStyle = "#150c20";
-      c.strokeText(text, x, y);
-      c.fillStyle = fill;
-      c.fillText(text, x, y);
+    const add = (to: HTMLElement, text: string, look: string) => {
+      const s = document.createElement("span");
+      s.className = look;
+      s.textContent = text;
+      to.append(s);
+      return s;
     };
-    const level = info.xp === undefined ? "" : String(levelOf(info.xp).level);
-    c.font = `900 62px ${FONT}`;
-    const nameW = Math.min(520, c.measureText(info.name).width);
-    c.font = `900 46px ${FONT}`;
-    const chip = level ? Math.max(66, c.measureText(level).width + 30) : 0;
-    let x = 384 - (nameW + (chip ? chip + 18 : 0)) / 2;
-    c.textAlign = "left";
-    if (chip) {
-      const g = c.createLinearGradient(0, 20, 0, 86);
-      g.addColorStop(0, "#ff9a3c");
-      g.addColorStop(1, "#ff3d6e");
-      c.fillStyle = g;
-      c.beginPath();
-      c.roundRect(x, 20, chip, 66, 18);
-      c.fill();
-      c.lineWidth = 6;
-      c.strokeStyle = "#150c20";
-      c.stroke();
-      c.fillStyle = "#fff";
-      c.textAlign = "center";
-      c.fillText(level, x + chip / 2, 56);
-      c.textAlign = "left";
-      x += chip + 18;
+    this.el.replaceChildren();
+    const top = add(this.el, "", "flex items-center gap-1.5");
+    if (info.xp !== undefined) {
+      const chip = add(
+        top,
+        String(levelOf(info.xp).level),
+        "rounded-md bg-gradient-to-b from-orange-400 to-rose-500 px-1.5 text-base font-black tabular-nums",
+      );
+      chip.style.textShadow = "none";
     }
-    let shown = info.name;
-    c.font = `900 62px ${FONT}`;
-    while (shown.length > 3 && c.measureText(shown).width > 520) shown = shown.slice(0, -1);
-    if (shown !== info.name) shown = `${shown.slice(0, -1)}…`;
-    write(shown, x, 54, 62, "#ffffff");
-    c.textAlign = "center";
-    if (info.rp !== undefined) {
-      const rank = rankOf(info.rp);
-      const streak = info.streak && info.streak > 1 ? `  ·  ${info.streak} wins in a row` : "";
-      write(rank.name + streak, 384, 134, 42, rank.tier.colors[0]);
-    }
-    this.texture.needsUpdate = true;
+    add(top, info.name, "max-w-64 truncate text-xl font-black");
+    if (info.rp === undefined) return;
+    const rank = rankOf(info.rp);
+    const streak = info.streak && info.streak > 1 ? ` · ${info.streak} wins in a row` : "";
+    add(this.el, rank.name + streak, "text-sm font-extrabold").style.color = rank.tier.colors[0];
+  }
+  /** Puts it over a spot, given in parts of the screen, or hides it. */
+  place(at: THREE.Vector3 | null, w: number, h: number, away: number) {
+    const on = at !== null && at.z < 1 && Math.abs(at.x) < 1.3 && Math.abs(at.y) < 1.3;
+    this.el.style.visibility = on ? "visible" : "hidden";
+    if (!on) return;
+    const x = ((at.x + 1) / 2) * w;
+    const y = ((1 - at.y) / 2) * h;
+    const scale = this.size * Math.max(0.55, Math.min(1.15, 6 / away));
+    this.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+    this.el.style.zIndex = String(1000 - Math.round(away * 10));
   }
   dispose() {
-    this.texture.dispose();
-    this.sprite.material.dispose();
+    this.el.remove();
   }
 }

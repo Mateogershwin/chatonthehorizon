@@ -496,7 +496,8 @@ export class FpsGame {
   private loop = (now: number) => {
     if (this.stopped) return;
     this.raf = requestAnimationFrame(this.loop);
-    const real = (now - this.last) / 1000;
+    // a frame can be stamped a little before the moment you unpaused
+    const real = Math.max(0, (now - this.last) / 1000);
     this.last = now;
     this.frame(Math.min(0.1, real));
     this.watchSpeed(real);

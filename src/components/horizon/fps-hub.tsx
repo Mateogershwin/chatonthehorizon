@@ -68,6 +68,7 @@ export function HubScreen({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const tags = useRef<HTMLDivElement>(null);
   const game = useRef<HubGame | null>(null);
   const [ready, setReady] = useState(false);
   const [queue, setQueue] = useState<{ id: QueueId; left: number } | null>(null);
@@ -84,12 +85,13 @@ export function HubScreen({
   useEffect(() => {
     // let the screen appear before the heavy work
     const t = setTimeout(() => {
-      if (!canvas.current || !root.current) return;
+      if (!canvas.current || !root.current || !tags.current) return;
       const l = live.current;
       try {
         game.current = new HubGame(
           canvas.current,
           root.current,
+          tags.current,
           l.card,
           { sensitivity: l.sensitivity, volume: l.volume, quality: l.quality, touch },
           {
@@ -149,6 +151,11 @@ export function HubScreen({
   return (
     <div ref={root} className="absolute inset-0 touch-none" inert={paused}>
       <canvas ref={canvas} className="absolute inset-0 h-full w-full cursor-grab touch-none" />
+      <div
+        ref={tags}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 isolate overflow-hidden"
+      />
       {!ready && (
         <p className="absolute inset-0 flex items-center justify-center font-display text-xl font-extrabold">
           Opening the lobby

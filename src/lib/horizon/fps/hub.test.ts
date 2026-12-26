@@ -78,3 +78,19 @@ describe("what other people send", () => {
     expect(ALL_ITEMS).toContain("skin:prism");
   });
 });
+
+describe("staying on the map", () => {
+  it("holds you in, even at a silly speed", () => {
+    for (const mode of ["hub", "teams"] as const) {
+      const m = new Match(mode, "easy", { name: "Me", loadout: DEFAULT_LOADOUT }, () => 0.5);
+      m.countdown = 0;
+      const me = m.fighters[0]!;
+      for (const x of [4000, -4000]) {
+        me.vel = { x, y: 0, z: x };
+        m.step(0.1, idle());
+        expect(Math.abs(me.pos.x)).toBeLessThan(m.map.halfX);
+        expect(Math.abs(me.pos.z)).toBeLessThan(m.map.halfZ);
+      }
+    }
+  });
+});

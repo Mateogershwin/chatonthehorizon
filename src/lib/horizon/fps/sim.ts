@@ -727,6 +727,10 @@ export class Match {
     if (!f.alive) return;
     f.vel.y -= GRAVITY * dt;
     moveBody(this.boxes, f, dt, tallness(f));
+    // nobody leaves the map, however fast they were going
+    const { halfX, halfZ } = this.map;
+    f.pos.x = Math.max(BODY_R - halfX, Math.min(halfX - BODY_R, f.pos.x));
+    f.pos.z = Math.max(BODY_R - halfZ, Math.min(halfZ - BODY_R, f.pos.z));
     const ground = Math.hypot(f.vel.x, f.vel.z);
     if (f.onGround && ground > 1) {
       f.stride += ground * dt;
