@@ -158,6 +158,11 @@ export interface Fighter {
   swingId: number;
   /** Metres left of a dash that comes with the swing. */
   dash: number;
+  /** How steeply the dash goes up, in radians. */
+  dashUp: number;
+  /** Seconds left of sending shots back, and until that can be done again. */
+  guard: number;
+  guardWait: number;
   returnSlot: 0 | 1 | null;
   equips: [number, number];
   throwing: { slot: 0 | 1; t: number } | null;
@@ -220,6 +225,8 @@ export type SimEvent =
   | { type: "domeBreak"; at: V3; radius: number }
   | { type: "step"; by: number; at: V3 }
   | { type: "swing"; by: number; melee: MeleeId }
+  | { type: "guard"; by: number }
+  | { type: "deflect"; by: number; at: V3; to: V3 | null }
   | { type: "meleeHit"; by: number; at: V3; body: boolean }
   | {
       type: "hurt";
@@ -400,6 +407,9 @@ export class Match {
       swing: 0,
       swingId: 0,
       dash: 0,
+      dashUp: 0,
+      guard: 0,
+      guardWait: 0,
       returnSlot: null,
       equips: [0, 0],
       throwing: null,
@@ -487,6 +497,8 @@ export class Match {
       ads: 0,
       bloom: 0,
       cooldown: 0,
+      guard: 0,
+      guardWait: 0,
       swapping: 0.3,
       reloading: 0,
       swing: 0,
@@ -683,6 +695,7 @@ export class Match {
     f.ads = 0;
     f.swing = 0;
     f.dash = 0;
+    f.guard = 0;
     f.burstLeft = 0;
     f.charge = 0;
     const id = weaponOf(f);
@@ -700,6 +713,8 @@ export class Match {
   ) {
     f.cooldown = Math.max(0, f.cooldown - dt);
     f.swapping = Math.max(0, f.swapping - dt);
+    f.guard = Math.max(0, f.guard - dt);
+    if (f.guard <= 0) f.guardWait = Math.max(0, f.guardWait - dt);
     const press = cmd.fire && !f.triggerHeld;
     f.triggerHeld = cmd.fire;
 
@@ -747,7 +762,15 @@ export class Match {
     const id = weaponOf(f);
     if (isMelee(id)) {
       f.ads = 0;
-      if (cmd.fire && f.swapping <= 0 && f.cooldown <= 0) this.startSwing(f);
+      const { deflect } = MELEES[id];
+      const ready = f.swapping <= 0 && f.cooldown <= 0;
+      if (cmd.fire && ready) this.startSwing(f);
+      else if (cmd.ads && deflect && ready && f.guardWait <= 0) {
+        f.guard = deflect.time;
+        f.guardWait = deflect.cooldown;
+        f.safe = 0;
+        this.events.push({ type: "guard", by: f.id });
+      }
       return;
     }
 
@@ -810,7 +833,8 @@ export class Match {
       f.charge = 0;
       if (f.ammo[slot] > 0) return;
     }
-    if (!(gun.auto ? cmd.fire : press)) return;
+    // holding fire keeps an automatic gun going, and a burst rifle fires burst after burst
+    if (!(gun.auto || gun.burst ? cmd.fire : press)) return;
     if (f.swapping > 0 || f.reloading > 0 || f.cooldown > 0) {
       // clicking a touch early still counts
       if (press && !gun.auto && f.cooldown > 0 && f.cooldown < 0.12) f.triggerHeld = false;
@@ -877,6 +901,7 @@ export class Match {
     const o = eyeOf(f);
     const ends: { at: V3; n: V3 | null; body: boolean }[] = [];
     const hits = new Map<Fighter, { amount: number; head: boolean; at: V3 }>();
+    const back = new Map<Fighter, { amount: number; at: V3 }>();
     const shaken = new Set<Fighter>();
     const yaw = aimYaw(f);
     const pitch = aimPitch(f);
@@ -905,9 +930,13 @@ export class Match {
       ends.push({
         at,
         n: struck || dome ? null : (wall?.n ?? null),
-        body: struck !== null,
+        body: struck !== null && !this.blocks(struck, d, gun),
       });
-      if (struck) {
+      if (struck && this.blocks(struck, d, gun)) {
+        const sum = back.get(struck) ?? { amount: 0, at };
+        sum.amount += damageAt(gun, t, false);
+        back.set(struck, sum);
+      } else if (struck) {
         const sum = hits.get(struck) ?? { amount: 0, head: false, at };
         sum.amount += damageAt(gun, t, head);
         sum.head ||= head;
@@ -933,11 +962,46 @@ export class Match {
     }
     this.events.push({ type: "shot", by: f.id, gun: id, from: o, ends });
     for (const [e, h] of hits) this.hurt(e, f, h.amount, id, h.head, h.at);
+    for (const [e, h] of back) this.sendBack(e, f, h.amount, h.at);
     const calm = (1 - f.ads * 0.25) * (1 - f.low * 0.18);
     f.kickP = Math.min(14 * RAD, f.kickP + gun.climb * calm * RAD);
     f.kickY += (this.rand() * 2 - 1) * gun.wobble * calm * RAD;
     f.bloom = Math.min(3, f.bloom + (gun.auto ? 0.32 : 0.8));
     for (const e of this.enemies(f)) e.bot?.hear(this, e, f);
+  }
+
+  /** Whether someone's raised blade stops a shot flying along `d`. Fire goes round it. */
+  private blocks(e: Fighter, d: V3, gun: Gun) {
+    if (e.guard <= 0 || gun.flame) return false;
+    return -(d.x * -Math.sin(e.yaw) + d.z * -Math.cos(e.yaw)) > 0.35;
+  }
+  /** Which way a blocked shot goes: where you look, or right at the shooter if that's close. */
+  private returnTo(e: Fighter, shooter: Fighter, at: V3): V3 {
+    const look = dirOf(aimYaw(e), aimPitch(e));
+    const c = chestOf(shooter);
+    const l = dist(c, at) || 1;
+    const to = v3((c.x - at.x) / l, (c.y - at.y) / l, (c.z - at.z) / l);
+    return look.x * to.x + look.y * to.y + look.z * to.z > Math.cos(16 * RAD) ? to : look;
+  }
+  private sendBack(e: Fighter, shooter: Fighter, amount: number, at: V3) {
+    const d = this.returnTo(e, shooter, at);
+    const wall = rayBoxes(this.boxes, at, d, 140);
+    let t = wall?.t ?? 140;
+    const dome = this.domeOnRay(at, d, t);
+    if (dome) t = dome.t;
+    let struck: Fighter | null = null;
+    for (const o of this.enemies(e)) {
+      const h = rayFighter(at, d, o);
+      if (h && h.t < t) {
+        t = h.t;
+        struck = o;
+      }
+    }
+    const to = v3(at.x + d.x * t, at.y + d.y * t, at.z + d.z * t);
+    this.events.push({ type: "deflect", by: e.id, at, to });
+    // a little harder than it came, so a sniper falls to their own shot
+    if (struck) this.hurt(struck, e, amount * 1.25, e.loadout.melee, false, to);
+    else if (dome) this.hurtDome(dome.zone, amount, to);
   }
 
   private launch(f: Fighter, gun: Gun, o: V3, yaw: number, pitch: number, spread: number) {
@@ -968,7 +1032,10 @@ export class Match {
     f.cooldown = m.windup + m.recover;
     f.reloading = 0;
     f.safe = 0;
+    f.guard = 0;
     f.dash = m.dash ?? 0;
+    // aiming level, or a touch above it, stays on the ground
+    f.dashUp = Math.min(1.1, Math.max(0, f.pitch - 0.16) * 1.25);
     this.events.push({ type: "swing", by: f.id, melee: m.id });
   }
 
@@ -993,11 +1060,16 @@ export class Match {
       f.dash = 0;
       f.vel.x = x * 4;
       f.vel.z = z * 4;
+      if (f.dashUp > 0) f.vel.y = Math.min(f.vel.y, 3);
       return;
     }
     const speed = Math.min(m.dash / m.windup, f.dash / dt);
-    f.vel.x = x * speed;
-    f.vel.z = z * speed;
+    f.vel.x = x * speed * Math.cos(f.dashUp);
+    f.vel.z = z * speed * Math.cos(f.dashUp);
+    if (f.dashUp > 0) {
+      f.vel.y = speed * Math.sin(f.dashUp);
+      f.onGround = false;
+    }
     f.dash = Math.max(0.001, f.dash - speed * dt);
   }
 
@@ -1175,6 +1247,13 @@ export class Match {
     }
     p.pos = v3(p.pos.x + d.x * t, p.pos.y + d.y * t, p.pos.z + d.z * t);
     if (!struck && !dome && !wall) return true;
+    if (struck && this.blocks(struck, d, gun)) {
+      const to = this.returnTo(struck, owner, p.pos);
+      this.events.push({ type: "deflect", by: struck.id, at: { ...p.pos }, to: null });
+      p.owner = struck.id;
+      p.vel = v3(to.x * speed, to.y * speed, to.z * speed);
+      return true;
+    }
     const n = struck || dome ? v3(-d.x, -d.y, -d.z) : wall!.n;
     this.events.push({ type: "impact", kind, at: { ...p.pos }, n, body: struck !== null });
     if (gun.launch!.blast) {

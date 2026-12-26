@@ -120,7 +120,10 @@ describe("skins that change the weapon", () => {
       const plain = sizeOf(buildWeapon(weapon, finishes));
       const m = buildWeapon(weapon, finishes, id);
       for (const t of [0, 0.4, 2.7])
-        for (const act of [RESTING, { ads: 1, reload: 0.5, charge: 1, up: 0, swing: 1 }]) {
+        for (const act of [
+          RESTING,
+          { ads: 1, reload: 0.5, charge: 1, up: 0, swing: 1, open: 0.5, play: 0.5 },
+        ]) {
           m.idle?.(t, t, act);
           const size = sizeOf(m);
           expect(size.z, id).toBeGreaterThan(plain.z * 0.6);

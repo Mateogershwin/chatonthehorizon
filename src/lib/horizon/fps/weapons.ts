@@ -218,7 +218,7 @@ export const GUNS: Record<GunId, Gun> = {
     id: "burst",
     name: "Trident",
     kind: "Burst rifle",
-    blurb: "Three quick shots for each click. Accurate, so land all three.",
+    blurb: "Three quick, accurate shots for each click. Hold to keep the bursts coming.",
     damage: 27,
     farDamage: 21,
     near: 28,
@@ -536,8 +536,10 @@ export interface Melee {
   sweeps?: boolean;
   /** Jump again in the air while you hold this. */
   doubleJump?: boolean;
-  /** How many metres each swing carries you forward, during its wind-up. */
+  /** How many metres each swing carries you where you look, during its wind-up. Never downwards. */
   dash?: number;
+  /** Aiming holds it up to send shots back: for how many seconds, and how long until the next time. */
+  deflect?: { time: number; cooldown: number };
 }
 
 export const MELEES: Record<MeleeId, Melee> = {
@@ -574,7 +576,8 @@ export const MELEES: Record<MeleeId, Melee> = {
     id: "katana",
     name: "Katana",
     kind: "Wide melee",
-    blurb: "A wide sweep with longer reach that can hit several enemies. Slower to recover.",
+    blurb:
+      "A wide sweep that can hit several enemies. Aim to send shots back where they came from, even a sniper's.",
     damage: 75,
     reach: 2.9,
     arc: 72,
@@ -584,6 +587,7 @@ export const MELEES: Record<MeleeId, Melee> = {
     move: 1.06,
     breaksCover: false,
     sweeps: true,
+    deflect: { time: 1.2, cooldown: 5 },
   },
   axe: {
     id: "axe",
@@ -603,7 +607,8 @@ export const MELEES: Record<MeleeId, Melee> = {
     id: "scythe",
     name: "Scythe",
     kind: "Dashing melee",
-    blurb: "Each swing dashes you 5 metres forward and sweeps through everyone in front.",
+    blurb:
+      "Each swing dashes you 6.5 metres, upwards too if you look up, and sweeps through everyone in front.",
     damage: 62,
     reach: 2.8,
     arc: 65,
@@ -613,7 +618,7 @@ export const MELEES: Record<MeleeId, Melee> = {
     move: 1.06,
     breaksCover: false,
     sweeps: true,
-    dash: 5,
+    dash: 6.5,
   },
   sledge: {
     id: "sledge",

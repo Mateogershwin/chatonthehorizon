@@ -22,9 +22,15 @@ import {
   LOOK_IDS,
   STANDARD,
   itemOf,
+  dress,
   lookOf,
+  ownedSkins,
+  putOn,
+  skinOf,
+  wrapOf,
   type LookId,
   type Skins,
+  type Worn,
 } from "@/lib/horizon/fps/skins";
 import { RARITY } from "@/lib/horizon/fps/catalog";
 import type { Studio, Subject } from "@/lib/horizon/fps/thumbs";
@@ -71,7 +77,7 @@ export function Picture({
 }: {
   studio: Studio | null;
   id: Subject;
-  look?: LookId;
+  look?: Worn;
   className?: string;
 }) {
   const [src, setSrc] = useState<string | null>(null);
@@ -244,7 +250,13 @@ export function Tasks({ uid, studio }: { uid: string | null | undefined; studio:
   );
 }
 
-/** Every weapon, with the skin made for it and the wraps it can wear. */
+/** Swaps the skin or the wrap. "Standard" takes that one off and leaves the other. */
+export const change = (now: Worn, kind: "skin" | "wrap", look: LookId): Worn =>
+  kind === "skin" ? dress(look, wrapOf(now)) : dress(skinOf(now), look);
+export const layerName = (kind: "skin" | "wrap", look: LookId) =>
+  kind === "wrap" && look === STANDARD ? "No wrap" : LOOKS[look].name;
+
+/** Every weapon, with the skins made for it and the wraps it can wear. */
 export function LookPicker({
   loadout,
   skins,
@@ -265,25 +277,32 @@ export function LookPicker({
 }) {
   const [id, setId] = useState<WeaponId>(start);
   const has = (l: LookId) => l === STANDARD || owned.includes(itemOf(l));
-  const wearing = (w: WeaponId) => (has(lookOf(skins, w)) ? lookOf(skins, w) : STANDARD);
+  const wearing = ownedSkins(skins, owned, ALL_WEAPONS);
   const christmas = Date.now() < CHRISTMAS_ENDS.getTime();
-  const made = LOOK_IDS.filter((l) => LOOKS[l].weapon === id);
-  const shown = [
-    STANDARD,
-    ...made,
-    ...LOOK_IDS.filter(
-      (l) =>
-        l !== STANDARD &&
-        !LOOKS[l].weapon &&
-        (has(l) || (christmas && CHRISTMAS_LOOKS.includes(l))),
-    ),
+  const now = lookOf(wearing, id);
+  const wrap = wrapOf(now);
+  const layers = [
+    {
+      kind: "skin" as const,
+      name: "Skin",
+      on: skinOf(now),
+      looks: [STANDARD, ...LOOK_IDS.filter((l) => LOOKS[l].weapon === id)],
+    },
+    {
+      kind: "wrap" as const,
+      name: "Wrapping paper",
+      on: wrap,
+      looks: LOOK_IDS.filter(
+        (l) => LOOKS[l].kind === "wrap" && (has(l) || (christmas && CHRISTMAS_LOOKS.includes(l))),
+      ),
+    },
   ];
-  const now = wearing(id);
   return (
     <section>
       <h2 className="font-display text-lg font-extrabold">Skins and wraps</h2>
       <p className="mb-2 mt-1 text-xs text-white/70">
-        Pick any weapon, then its look. That also puts the weapon in your loadout.
+        Pick any weapon, then a skin, a wrap or both together. That also puts the weapon in your
+        loadout.
       </p>
       <div
         role="group"
@@ -300,7 +319,7 @@ export function LookPicker({
               picked(w === id),
             )}
           >
-            <Picture studio={studio} id={w} look={wearing(w)} className="h-10" />
+            <Picture studio={studio} id={w} look={lookOf(wearing, w)} className="h-10" />
             <span className="mt-1 block truncate text-[11px] font-bold">{nameOfWeapon(w)}</span>
             {carries(loadout, w) && (
               <Check
@@ -318,59 +337,76 @@ export function LookPicker({
             <Check className="h-3.5 w-3.5" /> In your loadout
           </span>
         )}
-        {LOOKS[now].kind === "wrap" && (
+        {wrap !== STANDARD && (
           <button
-            onClick={() => onChange(Object.fromEntries(ALL_WEAPONS.map((w) => [w, now])) as Skins)}
+            onClick={() =>
+              onChange({
+                ...skins,
+                ...Object.fromEntries(ALL_WEAPONS.map((w) => [w, putOn(lookOf(wearing, w), wrap)])),
+              })
+            }
             className="ml-auto rounded-full bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/20"
           >
-            Use {LOOKS[now].name} on every weapon
+            Wrap every weapon in {LOOKS[wrap].name}
           </button>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-        {shown.map((l) => (
-          <button
-            key={l}
-            disabled={!has(l)}
-            aria-pressed={now === l}
-            onClick={() => {
-              onChange({ ...skins, [id]: l });
-              if (!carries(loadout, id)) onLoadout(carry(loadout, id));
-            }}
-            className={cn(
-              "relative flex flex-col rounded-2xl border-2 p-3 text-left transition disabled:cursor-default",
-              has(l) ? picked(now === l) : "border-white/10 bg-white/5",
-            )}
-          >
-            <Picture
-              studio={studio}
-              id={id}
-              look={l}
-              className={cn("h-16 md:h-20", !has(l) && "opacity-60")}
-            />
-            <span className="mt-2 block font-display font-extrabold leading-tight">
-              {LOOKS[l].name}
-            </span>
-            {LOOKS[l].rarity && (
-              <span className="text-xs font-bold" style={{ color: RARITY[LOOKS[l].rarity].color }}>
-                {RARITY[LOOKS[l].rarity].name} {LOOKS[l].kind}
-                {LOOKS[l].weapon && ` for ${nameOfWeapon(LOOKS[l].weapon)}`}
-              </span>
-            )}
-            <span className="mt-1 block text-xs leading-snug text-white/70">
-              {has(l)
-                ? LOOKS[l].blurb
-                : LOOKS[l].kind === "skin"
-                  ? "Find it in the shop or in a box."
-                  : "Unlock it with a Christmas task."}
-            </span>
-            <Changes look={l} />
-            {!has(l) && (
-              <Lock className="absolute right-3 top-3 h-4 w-4 text-white/70" aria-label="Locked" />
-            )}
-          </button>
-        ))}
-      </div>
+      {layers.map(({ kind, name, on, looks }) => (
+        <div key={kind} role="group" aria-label={name} className="mb-5">
+          <h4 className="mb-2 text-sm font-bold text-white/80">{name}</h4>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+            {looks.map((l) => (
+              <button
+                key={l}
+                disabled={!has(l)}
+                aria-pressed={on === l}
+                onClick={() => {
+                  onChange({ ...skins, [id]: change(now, kind, l) });
+                  if (!carries(loadout, id)) onLoadout(carry(loadout, id));
+                }}
+                className={cn(
+                  "relative flex flex-col rounded-2xl border-2 p-3 text-left transition disabled:cursor-default",
+                  has(l) ? picked(on === l) : "border-white/10 bg-white/5",
+                )}
+              >
+                <Picture
+                  studio={studio}
+                  id={id}
+                  look={kind === "wrap" ? change(now, kind, l) : l}
+                  className={cn("h-16 md:h-20", !has(l) && "opacity-60")}
+                />
+                <span className="mt-2 block font-display font-extrabold leading-tight">
+                  {layerName(kind, l)}
+                </span>
+                {LOOKS[l].rarity && (
+                  <span
+                    className="text-xs font-bold"
+                    style={{ color: RARITY[LOOKS[l].rarity].color }}
+                  >
+                    {RARITY[LOOKS[l].rarity].name} {LOOKS[l].kind}
+                  </span>
+                )}
+                <span className="mt-1 block text-xs leading-snug text-white/70">
+                  {!has(l)
+                    ? LOOKS[l].kind === "skin"
+                      ? "Find it in the shop or in a box."
+                      : "Unlock it with a Christmas task."
+                    : kind === "wrap" && l === STANDARD
+                      ? "Nothing over it."
+                      : LOOKS[l].blurb}
+                </span>
+                <Changes look={l} />
+                {!has(l) && (
+                  <Lock
+                    className="absolute right-3 top-3 h-4 w-4 text-white/70"
+                    aria-label="Locked"
+                  />
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
     </section>
   );
 }

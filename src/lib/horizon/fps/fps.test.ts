@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MAPS, MAP_IDS } from "./maps";
-import { CHRISTMAS_LOOKS, ownedSkins } from "./skins";
+import { CHRISTMAS_LOOKS, dress, ownedSkins, putOn, skinOf, wrapOf } from "./skins";
+import { gunOf } from "./twists";
 import { CHRISTMAS_ENDS, KO_DAY_CAP, TASK_GLOMES, taskText } from "./rewards";
 import { NavGrid, spawnsOf, clearLine, isFree, makeBoxes, v3 } from "./arena";
 import { COUNTDOWN, Match, eyeOf, idle, weaponOf, type Command, type Fighter } from "./sim";
@@ -111,13 +112,13 @@ describe("guns behave as described", () => {
     expect(foe.alive).toBe(true);
     expect(damageAt(GUNS.revolver, 8, true)).toBeGreaterThan(100);
   });
-  it("only automatic guns keep firing while the trigger is held", () => {
+  it("only automatic guns and the burst rifle keep firing while the trigger is held", () => {
     for (const id of PRIMARIES) {
       const { me, run } = duel({ primary: id }, 30);
       run(1.8, { fire: true });
       const used = GUNS[id].mag - me.ammo[0];
       if (GUNS[id].auto) expect(used).toBeGreaterThan(10);
-      else if (GUNS[id].burst) expect(used).toBe(3);
+      else if (GUNS[id].burst) expect(used).toBeGreaterThan(9);
       else expect(used).toBe(GUNS[id].draw ? 0 : 1);
     }
   });
@@ -248,6 +249,21 @@ describe("round two", () => {
     expect(GUNS.burst.mag - me.ammo[0]).toBe(3);
     expect(foe.hp).toBeLessThan(50);
   });
+  it("burst rifle keeps to bursts of three, with a gap, while you hold fire", () => {
+    const { m, me, run } = duel({ primary: "burst" }, 60);
+    const at: number[] = [];
+    for (let i = 0; i < 90; i++) {
+      const had = me.ammo[0];
+      run(1 / 60, { fire: true });
+      if (me.ammo[0] < had) at.push(m.time);
+    }
+    expect(at.length).toBeGreaterThanOrEqual(9);
+    at.slice(1).forEach((t, i) => {
+      const gap = t - at[i]!;
+      if (i % 3 === 2) expect(gap).toBeGreaterThan(0.3);
+      else expect(gap).toBeLessThan(0.1);
+    });
+  });
   it("energy pistols recharge, and their bolts bounce once", () => {
     const { m, me, run } = duel({ secondary: "energy" }, 60);
     me.slot = 1;
@@ -372,9 +388,72 @@ describe("round two", () => {
     const from = d.me.pos.x;
     d.run(0.6, (t) => ({ quickMelee: t === 0 }));
     expect(d.me.pos.x - from).toBeGreaterThan(4.8);
-    expect(d.me.pos.x - from).toBeLessThan(7.5);
+    expect(d.me.pos.x - from).toBeLessThan(8.5);
     for (const f of d.m.fighters)
       expect(isFree(d.m.boxes, f.pos.x, f.pos.y, f.pos.z, 0.3, 1.8)).toBe(true);
+  });
+  it("scythe carries you up when you look up, and only then", () => {
+    const top = (pitch: number) => {
+      const d = duel({ melee: "scythe" }, 38);
+      d.me.pitch = pitch;
+      let high = 0;
+      d.run(1.5, (t) => {
+        high = Math.max(high, d.me.pos.y);
+        return { quickMelee: t === 0 };
+      });
+      expect(d.me.pos.y).toBeLessThan(0.1);
+      return high;
+    };
+    expect(top(0)).toBe(0);
+    expect(top(0.8)).toBeGreaterThan(3);
+    expect(top(1.5)).toBeGreaterThan(5);
+    expect(top(1.5)).toBeLessThan(8);
+  });
+  it("katana sends a sniper's shot back, then has to recharge", () => {
+    const go = (turned: number, before = 0) => {
+      const d = duel({ melee: "katana" }, 14);
+      const { me, foe, m } = d;
+      me.slot = 2;
+      me.yaw += turned;
+      foe.loadout = { ...foe.loadout, primary: "sniper", secondary: "flare" };
+      foe.ammo = [5, 1];
+      foe.yaw = Math.PI / 2;
+      foe.pitch = Math.atan2(-0.45, 14);
+      foe.swapping = 0;
+      const guns = m as unknown as { shoot: (f: Fighter, slot: 0, moving: boolean) => void };
+      if (before) d.run(before, (t) => ({ ads: t < 0.1 }));
+      d.run(0.1, { ads: true });
+      foe.ads = 1;
+      guns.shoot(foe, 0, false);
+      return d;
+    };
+    const front = go(0);
+    expect(front.me.hp).toBe(100);
+    expect(front.foe.alive).toBe(false);
+    expect(front.me.kills).toBe(1);
+    expect(go(Math.PI).me.hp).toBeLessThan(10);
+    // straight after one it can't be done again
+    expect(go(0, 3).me.hp).toBeLessThan(10);
+    expect(go(0, 6.4).me.hp).toBe(100);
+  });
+  it("katana turns a rocket round", () => {
+    const d = duel({ melee: "katana" }, 14);
+    d.me.slot = 2;
+    d.m.projectiles.push({
+      id: 999,
+      kind: "rocket",
+      gun: "rocket",
+      damage: 100,
+      bounces: 0,
+      owner: d.foe.id,
+      pos: v3(-4, 1.2, -22.8),
+      vel: v3(-30, 0, 0),
+      fuse: 6,
+      stuck: false,
+    });
+    d.run(1.1, { ads: true });
+    expect(d.me.hp).toBe(100);
+    expect(d.foe.hp).toBeLessThan(40);
   });
   it("medkit heals, jump pad launches, scythe dashes", () => {
     const { me, run } = duel({ equips: ["medkit", "jumppad"], melee: "scythe" }, 40);
@@ -397,6 +476,21 @@ describe("round two", () => {
 });
 
 describe("looks and rewards", () => {
+  it("wears a skin and a wrap together", () => {
+    const both = putOn(putOn("standard", "ak47"), "koi");
+    expect(both).toBe("ak47+koi");
+    expect([skinOf(both), wrapOf(both)]).toEqual(["ak47", "koi"]);
+    expect(putOn(both, "aug")).toBe("aug+koi");
+    expect(putOn("koi", "ak47")).toBe("ak47+koi");
+    expect(dress("standard", wrapOf(both))).toBe("koi");
+    expect(gunOf({ rifle: both }, "rifle")).toBe(gunOf({ rifle: "ak47" }, "rifle"));
+    // each half has to be yours
+    expect(ownedSkins({ rifle: both }, ["skin:ak47", "wrap:koi"], ["rifle"])).toEqual({
+      rifle: both,
+    });
+    expect(ownedSkins({ rifle: both }, ["wrap:koi"], ["rifle"])).toEqual({ rifle: "koi" });
+    expect(ownedSkins({ rifle: both }, ["skin:ak47"], ["rifle"])).toEqual({ rifle: "ak47" });
+  });
   it("only keeps wraps you own", () => {
     const raw = { rifle: "knit", smg: "lights", bow: "nope" };
     expect(ownedSkins(raw, ["wrap:knit"], ["rifle", "smg", "bow"])).toEqual({ rifle: "knit" });

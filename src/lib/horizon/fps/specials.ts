@@ -22,7 +22,15 @@ import {
   uzi,
   xmasak,
 } from "./specials-guns";
-import { glomehammer, glomereaper, guitar, karambit, laserblade } from "./specials-melee";
+import {
+  balisong,
+  glomehammer,
+  glomereaper,
+  glomeyrambit,
+  guitar,
+  karambit,
+  laserblade,
+} from "./specials-melee";
 import type { TwistId } from "./twists";
 
 const guns = {
@@ -746,6 +754,8 @@ export const SPECIALS: Record<TwistId, (b: Bench) => void> = {
   void: voidGun,
   ...guns,
   karambit,
+  balisong,
+  glomeyrambit,
   laserblade,
   guitar,
   glomereaper,

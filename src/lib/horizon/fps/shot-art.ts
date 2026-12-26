@@ -129,6 +129,13 @@ export const SHOT_ART: Record<Exclude<TwistId, ScopeId>, ShotArt> = {
     ],
   },
   karambit: {},
+  balisong: {
+    notes: [
+      [2600, 2500, 0.1, 0.05, 0.0, "triangle"],
+      [3100, 2900, 0.09, 0.05, 0.07, "triangle"],
+    ],
+  },
+  glomeyrambit: { notes: CHIME },
   boxing: {},
   laserblade: {
     notes: [

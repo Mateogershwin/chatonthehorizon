@@ -329,6 +329,24 @@ export class FpsAudio {
     this.tone(node, body ? 210 : 320, 60, 0.8, 0.13);
     this.hiss(node, "bandpass", body ? 900 : 2400, 0.6, 0.09);
   }
+  /** A Glome skin arriving in your hands. */
+  entrance() {
+    if (!this.ctx) return;
+    const { node } = this.spot(null, 0.24);
+    [1047, 1319, 1568, 2093, 2637, 3136].forEach((f, i) =>
+      this.tone(node, f, f * 1.004, 0.42 - i * 0.04, 0.34, i * 0.055, "triangle"),
+    );
+    this.hiss(node, "highpass", 6500, 0.1, 0.5, 0.05);
+  }
+  /** A shot ringing off a blade. */
+  clang(at: V3 | null) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.5);
+    this.tone(node, 2350, 2200, 0.6, 0.5, 0, "triangle");
+    this.tone(node, 3710, 3500, 0.35, 0.34, 0, "triangle");
+    this.tone(node, 5270, 4900, 0.2, 0.18);
+    this.hiss(node, "highpass", 3500, 0.4, 0.05);
+  }
   hit(head: boolean) {
     if (!this.ctx) return;
     const { node } = this.spot(null, 0.28);

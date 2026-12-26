@@ -26,7 +26,7 @@ import {
   type SimEvent,
   type Zone,
 } from "./sim";
-import { lookOf } from "./skins";
+import { isGlome, lookOf, skinOf } from "./skins";
 import { bakeSky, bubbleTex, glowTex, puffTex } from "./textures";
 import { artOf, flashOf, isScope, type ShotArt } from "./shot-art";
 import { gunOf, isTwist, twistOf, type ScopeId } from "./twists";
@@ -96,6 +96,7 @@ export class FpsView {
   private own: WeaponModel[] = [];
   private gunSun: THREE.DirectionalLight;
   private sprint = 0;
+  private rush = 0;
   private eyeY = 0;
   private land = 0;
   private wasAir = false;
@@ -302,6 +303,10 @@ export class FpsView {
     this.hands.turned(dx, dy);
   }
 
+  inspect() {
+    this.hands.inspect();
+  }
+
   update(dt: number, events: SimEvent[]) {
     this.clock += dt;
     for (const e of events) this.react(e);
@@ -383,7 +388,9 @@ export class FpsView {
     this.sprint += ((me.sprinting ? 1 : 0) - this.sprint) * (1 - Math.exp(-dt * 9));
     // keep a wide view on tall phone screens
     const tall = cam.aspect < 1 ? 1.25 : 1;
-    cam.fov = (FOV * tall + this.sprint * 4) / zoom;
+    // a dash stretches the view for a moment
+    this.rush += ((me.dash > 0 ? 1 : 0) - this.rush) * (1 - Math.exp(-dt * (me.dash > 0 ? 18 : 7)));
+    cam.fov = (FOV * tall + this.sprint * 4 + this.rush * 9) / zoom;
     cam.updateProjectionMatrix();
     this.audio.listen(cam.position, cam.rotation.y);
   }
@@ -446,7 +453,7 @@ export class FpsView {
       if (b.weapon !== `${id}:${look}`) {
         if (b.model) robot.hand.remove(b.model.group);
         b.weapon = `${id}:${look}`;
-        if (id === "bow" || isTwist(look)) {
+        if (id === "bow" || isTwist(skinOf(look))) {
           // every bow bends by itself, and living parts move by themselves
           b.model = buildWeapon(id, this.finishes, look);
           this.own.push(b.model);
@@ -1375,6 +1382,13 @@ export class FpsView {
         break;
       case "swap":
         if (mine) a.swap();
+        if (who && isGlome(lookOf(who.skins, weaponOf(who)))) {
+          if (mine) a.entrance();
+          else {
+            const c = chestOf(who);
+            this.sparks(v(c.x, c.y + 0.1, c.z), v(0, 1, 0), 22, 0xffc04a, 1.1);
+          }
+        }
         break;
       case "throw":
         a.whoosh(at, false);
@@ -1455,6 +1469,18 @@ export class FpsView {
         else {
           const b = this.bodies.get(e.by);
           if (b) b.swing = 1;
+        }
+        break;
+      case "guard":
+        a.whoosh(at, false);
+        break;
+      case "deflect":
+        a.clang(e.at);
+        this.sparks(e.at, v(0, 0.6, 0), 26, 0xfff0b0, 1.6);
+        if (e.to) this.tracers.add(new THREE.Vector3(e.at.x, e.at.y, e.at.z), e.to, 0xffe08a, 2);
+        if (mine) {
+          this.hands.deflected();
+          this.shake = Math.max(this.shake, 0.4);
         }
         break;
       case "meleeHit":

@@ -5,10 +5,11 @@ import { type Hold, type WeaponModel } from "./kit";
 import { buildArm, buildEquip, buildWeapon } from "./models";
 import type { Fighter } from "./sim";
 import { weaponOf } from "./sim";
-import { lookOf, type LookId } from "./skins";
+import { isGlome, lookOf, type Worn } from "./skins";
 import { flashTex } from "./textures";
 import { flashOf } from "./shot-art";
 import { gunOf, type TwistId } from "./twists";
+import { Sparkles, Trail } from "./flourish";
 import {
   GUNS,
   MELEES,
@@ -22,6 +23,37 @@ import {
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
 const small = (id: WeaponId) => (SECONDARIES as string[]).includes(id);
+
+const TMP = new THREE.Object3D();
+const TURN = new THREE.Quaternion();
+/** The share of the wind-up that goes into drawing the scythe back. */
+const REAP = 0.6;
+
+/**
+ * The scythe's swing: drawn back over the shoulder, one long reap across the view with the blade
+ * leading, and an easy way home. `flip` is 1 from right to left, and -1 the other way.
+ */
+function reap(t: number, hitAt: number, flip: 1 | -1, pos: THREE.Vector3, rot: THREE.Euler) {
+  // x, y, z, then pitch, yaw and roll
+  const rest = [0.17, -0.2, -0.42, 0.6, 0.75, -0.2];
+  const drawn =
+    flip > 0 ? [0.26, -0.12, -0.36, 0.95, -0.55, -1.0] : [-0.08, -0.14, -0.38, 0.9, 1.1, 1.0];
+  const done =
+    flip > 0 ? [-0.08, -0.24, -0.44, 0.02, 1.2, -1.2] : [0.28, -0.24, -0.42, 0.05, -0.75, 1.2];
+  const [a, b, c] = [hitAt * REAP, hitAt + 0.2, 0.5];
+  const pull = 1 - (1 - clamp(t / a)) ** 3;
+  const sweep = smooth(clamp((t - a) / (b - a)));
+  const home = smooth(clamp((t - c) / (1 - c)));
+  const p = rest.map((r, i) => {
+    const to = r + (drawn[i]! - r) * pull;
+    const far = to + (done[i]! - to) * sweep;
+    return far + (r - far) * home;
+  });
+  // it swings through an arc, closest to the middle of the view halfway
+  const arc = Math.sin(sweep * Math.PI);
+  pos.set(p[0]!, p[1]! + arc * 0.05, p[2]! - arc * 0.14);
+  rot.set(p[3]!, p[4]!, p[5]!);
+}
 
 export class Hands {
   /** Turns with your view. Add this to the scene that's drawn over the world. */
@@ -53,11 +85,22 @@ export class Hands {
   /** How much of its spin a weapon still has to make, 1..0. */
   private twirlT = 0;
 
+  /** How far a look at your weapon has got. 1 when you aren't. */
+  private inspectT = 1;
+  /** How far up a blade is held to send shots back, and how hard the last one knocked it. */
+  private guard = 0;
+  private knock = 0;
+  private trail = new Trail();
+  private sparkles = new Sparkles();
+  /** How long the weapon is, for the sparkles. */
+  private span = [0, -0.3] as [number, number];
+  private finger: THREE.Group | null = null;
+
   constructor(
     private finishes: Finishes,
-    private models: (id: WeaponId, look: LookId) => WeaponModel,
+    private models: (id: WeaponId, look: Worn) => WeaponModel,
   ) {
-    this.rig.add(this.hand, this.off, this.throwArm);
+    this.rig.add(this.hand, this.off, this.throwArm, this.trail.mesh, this.sparkles.mesh);
     this.flashMap = flashTex();
     this.flashMat = new THREE.MeshBasicMaterial({
       map: this.flashMap,
@@ -96,22 +139,31 @@ export class Hands {
   swung() {
     this.swingT = 0;
   }
+  /** Turns the weapon over in your hands. */
+  inspect() {
+    if (this.inspectT >= 1) this.inspectT = 0;
+  }
+  deflected() {
+    this.knock = 1;
+  }
 
-  private arm(right: boolean, hold: Hold, look: LookId = "standard") {
+  private arm(right: boolean, hold: Hold, look: Worn = "standard") {
     const key = `${right}:${hold}:${look}`;
     let a = this.arms.get(key);
     if (!a) this.arms.set(key, (a = buildArm(right, hold, this.finishes, look)));
     // weapons share arms, and the bow turns them, so each weapon starts with a straight one
     a.position.set(0, 0, 0);
     a.rotation.set(0, 0, 0);
+    a.visible = true;
     return a;
   }
 
-  private equip(id: WeaponId, look: LookId) {
+  private equip(id: WeaponId, look: Worn) {
     const key = `${id}:${look}`;
     if (this.worn === key) return;
     this.worn = key;
     this.twirlT = 1;
+    this.inspectT = 1;
     this.hand.clear();
     this.off.clear();
     const m = this.models(id, look);
@@ -128,6 +180,14 @@ export class Hands {
       return;
     }
     this.hand.add(m.group, this.flash);
+    m.group.position.set(0, 0, 0);
+    m.group.rotation.set(0, 0, 0);
+    if (isGlome(look)) {
+      const box = new THREE.Box3().setFromObject(m.group.clone());
+      this.span = [Math.min(0.12, box.max.z), Math.max(-0.75, box.min.z)];
+    }
+    this.finger = m.ring ? this.arm(true, "ring") : null;
+    if (this.finger) this.hand.add(this.finger);
     if (id === "bow") {
       this.left = this.arm(false, "grip");
       this.right = this.arm(true, "grip");
@@ -174,6 +234,8 @@ export class Hands {
     else if (gun) this.poseGun(dt, me, m, gun, bx, by, ads, sprint);
     else this.poseMelee(dt, me, m, bx, by);
 
+    this.poseInspect(dt, me);
+
     // bringing a weapon up
     const swapTime = isMelee(id) ? MELEES[id].swap : gunOf(me.skins, id).swap;
     const down = clamp(me.swapping / swapTime);
@@ -201,28 +263,65 @@ export class Hands {
       up,
       swing: gun || this.swingT >= 1 ? 0 : Math.sin(this.swingT * Math.PI),
     };
-    m.idle?.(this.clock, this.slideT, act);
-    if (m.twirl) {
-      // shooting, aiming or swinging cuts it short, so it never gets in your way
-      const busy = me.ads > 0 || this.slideT < 1 || me.reloading > 0 || this.swingT < 1;
-      this.twirlT = busy ? 0 : Math.max(0, this.twirlT - dt / 0.7);
-      this.twirl(m, id, this.twirlT);
+    const glome = isGlome(this.worn.slice(id.length + 1) as Worn);
+    // shooting, aiming or swinging cuts the show short, so it never gets in your way
+    const busy = me.ads > 0 || this.slideT < 1 || me.reloading > 0 || this.swingT < 1;
+    this.twirlT = busy ? 0 : Math.max(0, this.twirlT - dt / (m.flair ?? (glome ? 1 : 0.7)));
+    m.idle?.(this.clock, this.slideT, { ...act, open: 1 - this.twirlT, play: this.inspectT });
+    if (m.twirl) this.twirl(m, id, this.twirlT);
+    else if (m.flair) this.sideOn(1 - this.twirlT);
+    else if (glome) {
+      // too long to spin on a finger, so it rolls over in the air
+      const a = smooth(1 - this.twirlT) * Math.PI * 2;
+      m.group.rotation.z = a;
+      m.group.position.set(0.045 * Math.sin(a), 0.045 * (1 - Math.cos(a)), 0);
     }
+    if (glome && ads < 0.3 && me.alive) {
+      this.hand.updateMatrix();
+      this.sparkles.update(dt, 1 - this.twirlT, this.hand.matrix, ...this.span);
+    } else this.sparkles.move(dt);
     this.poseThrow(me);
     this.rig.visible = me.alive && !hidden;
   }
 
+  /** Turns a knife side on while it shows off, so you see it go round. */
+  private sideOn(t: number) {
+    const on = smooth(clamp(t / 0.12)) * smooth(clamp((1 - t) / 0.14));
+    const pos = this.hand.position;
+    const rot = this.hand.rotation;
+    pos.x += (0.05 - pos.x) * on;
+    pos.y += (-0.085 - pos.y) * on;
+    pos.z += (-0.58 - pos.z) * on;
+    rot.x += (0.1 - rot.x) * on;
+    rot.y += (0.95 - rot.y) * on;
+    rot.z += (0.05 - rot.z) * on;
+  }
+
   /** Spins a weapon around your finger while you take it out. */
   private twirl(m: WeaponModel, id: WeaponId, left: number) {
-    const a = -smooth(left) * Math.PI * 2 * m.twirl!;
+    const ringed = m.ring !== undefined;
+    // one with a ring keeps spinning for as long as you inspect it
+    const show = ringed && this.inspectT < 1 ? this.inspectT : null;
+    const a =
+      show === null
+        ? -smooth(left) * Math.PI * 2 * m.twirl!
+        : -smooth(clamp((show - 0.08) / 0.84)) * Math.PI * 2 * 7;
     // around the ring of a knife, or a gun's trigger
-    const [y, z] = isMelee(id) ? [-0.004, 0.094] : [0.012, -0.03];
+    const [y, z] = ringed ? [-0.004, m.ring!] : [0.012, -0.03];
     m.group.rotation.x = a;
     m.group.position.set(
       0,
       y - (y * Math.cos(a) - z * Math.sin(a)),
       z - (y * Math.sin(a) + z * Math.cos(a)),
     );
+    if (this.finger) {
+      const t = show ?? 1 - left;
+      const spinning = t > 0.02 && t < 0.95;
+      this.finger.visible = spinning;
+      if (this.right) this.right.visible = !spinning;
+      this.finger.position.set(0, y, z);
+      this.sideOn(t);
+    }
     if (id === "energy") {
       const pair = this.off.children[0]!;
       pair.rotation.x = a;
@@ -404,7 +503,7 @@ export class Hands {
     const def = MELEES[id];
     const pos = this.hand.position;
     const rot = this.hand.rotation;
-    const total = def.windup + Math.min(0.3, def.recover);
+    const total = def.windup + Math.min(id === "scythe" ? 0.6 : 0.3, def.recover);
     this.swingT = Math.min(1, this.swingT + dt / total);
     const hitAt = def.windup / total;
     const t = this.swingT;
@@ -412,6 +511,7 @@ export class Hands {
     const back = me.swing > 0 ? smooth(clamp(t / hitAt)) : 0;
     const through = me.swing > 0 ? 0 : t < 1 ? 1 - clamp((t - hitAt) / (1 - hitAt)) : 0;
     const flip = me.swingId % 2 ? 1 : -1;
+    this.trail.mesh.visible = false;
     const lx = this.lag.x;
     if (id === "fists") {
       // a guard, with each hand punching in turn
@@ -433,20 +533,45 @@ export class Hands {
     if (id === "knife") {
       pos.set(0.15 + bx + lx, -0.13 + by, -0.36);
       rot.set(0.35, 0.35, 0.3);
+      if (m.ring) {
+        // a hooked blade is held higher, clear of the hand
+        pos.y += 0.03;
+        rot.x += 0.5;
+      }
       pos.x += back * 0.06 * flip - through * 0.2 * flip;
       pos.z -= through * 0.2;
       pos.y += through * 0.05;
       rot.y += back * -0.6 * flip + through * 1.0 * flip;
-    } else if (id === "katana" || id === "scythe") {
+    } else if (id === "scythe") {
+      reap(t, hitAt, flip, pos, rot);
+      const from = hitAt * REAP;
+      if (t > from && t < 0.62)
+        this.trail.draw(
+          (at, o) => reap(Math.max(from, at), hitAt, flip, o.position, o.rotation),
+          t,
+        );
+      pos.x += bx + lx;
+      pos.y += by;
+    } else if (id === "katana") {
       pos.set(0.17 + bx + lx, -0.2 + by, -0.42);
-      rot.set(id === "scythe" ? 0.6 : 0.85, id === "scythe" ? 0.75 : 0.4, 0.15);
+      rot.set(0.85, 0.4, 0.15);
       pos.x += back * 0.16 * flip - through * 0.34 * flip;
       pos.y += back * 0.08 + through * 0.09;
       pos.z -= through * 0.12;
       rot.x -= through * 0.75;
-      rot.y += -back * 0.8 * flip + through * (id === "scythe" ? 0.5 : 1.35) * flip;
-      // the scythe always leads with its blade
-      rot.z += id === "scythe" ? through * 1.5 * -flip - 0.35 : -through * 1.35 * flip;
+      rot.y += -back * 0.8 * flip + through * 1.35 * flip;
+      rot.z += -through * 1.35 * flip;
+      // held across you to send shots back, and knocked by each one
+      this.guard += ((me.guard > 0 ? 1 : 0) - this.guard) * (1 - Math.exp(-dt * 22));
+      this.knock = Math.max(0, this.knock - dt * 6);
+      const g = this.guard;
+      const hit = Math.sin(this.knock * Math.PI);
+      pos.x += (0.2 - pos.x) * g + hit * 0.03;
+      pos.y += (-0.2 - pos.y) * g;
+      pos.z += (-0.46 - pos.z) * g + hit * 0.06;
+      rot.x += (0.55 - rot.x) * g + hit * 0.12;
+      rot.y += (0.95 - rot.y) * g;
+      rot.z += (0.5 - rot.z) * g - hit * 0.25;
     } else {
       // the hammer's head is so big that it rests further to the side, off the crosshair
       const aside = id === "sledge" ? 0.13 * (1 - Math.max(back, through)) : 0;
@@ -463,6 +588,47 @@ export class Hands {
       this.left?.position.copy(m.left);
       this.left?.rotation.set(0, 0, 0);
     }
+    if (id === "scythe") {
+      // the wrists turn with the shaft and the forearms stay low, out of your view
+      reap(1, hitAt, flip, TMP.position, TMP.rotation);
+      TURN.copy(this.hand.quaternion).invert();
+      TMP.quaternion.slerp(this.hand.quaternion, 0.25).premultiply(TURN);
+      this.right?.quaternion.copy(TMP.quaternion);
+      this.left?.quaternion.copy(TMP.quaternion);
+    }
+  }
+
+  /** One side, then the other, and back. Doing anything else ends it. */
+  private poseInspect(dt: number, me: Fighter) {
+    if (this.inspectT >= 1) return;
+    const busy =
+      me.ads > 0.05 ||
+      me.reloading > 0 ||
+      me.swapping > 0 ||
+      me.throwing !== null ||
+      me.triggerHeld ||
+      me.guard > 0 ||
+      this.swingT < 1;
+    this.inspectT = busy ? 1 : Math.min(1, this.inspectT + dt / 3);
+    const t = this.inspectT;
+    const there = smooth(clamp(t / 0.16)) * smooth(clamp((1 - t) / 0.16));
+    const over = smooth(clamp((t - 0.45) / 0.16));
+    const bob = Math.sin(t * Math.PI * 4) * 0.05;
+    const turn = (g: THREE.Group, side: 1 | -1) => {
+      const aim = (now: number, to: number) => now + (to - now) * there;
+      g.position.set(
+        aim(g.position.x, side * (0.1 - over * 0.2)),
+        aim(g.position.y, -0.1 + over * 0.01),
+        aim(g.position.z, -0.52),
+      );
+      g.rotation.set(
+        aim(g.rotation.x, 0.12 + bob),
+        aim(g.rotation.y, side * (1.25 - over * 2.5) + bob),
+        aim(g.rotation.z, side * (0.28 - over * 0.5)),
+      );
+    };
+    turn(this.hand, 1);
+    if (this.off.visible) turn(this.off, -1);
   }
 
   private poseThrow(me: Fighter) {
@@ -509,6 +675,8 @@ export class Hands {
       g.traverse((o) => {
         if (o instanceof THREE.Mesh) o.geometry.dispose();
       });
+    this.trail.dispose();
+    this.sparkles.dispose();
     this.flash.geometry.dispose();
     this.flashMat.dispose();
     this.flashMap.dispose();
@@ -519,7 +687,7 @@ const weaponIsPair = (worn: string) => worn.startsWith("energy:");
 /** Makes each weapon model once and hands it out. */
 export function modelStore(finishes: Finishes) {
   const made = new Map<string, WeaponModel>();
-  const get = (id: WeaponId, look: LookId) => {
+  const get = (id: WeaponId, look: Worn) => {
     const key = `${id}:${look}`;
     let m = made.get(key);
     if (!m) made.set(key, (m = buildWeapon(id, finishes, look)));

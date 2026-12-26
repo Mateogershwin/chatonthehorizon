@@ -84,6 +84,8 @@ export interface Hud {
   breath: number | null;
   /** How far a bow is drawn or barrels have spun up, for weapons that do that. */
   charge: number | null;
+  /** Sending shots back: whether you are now, and how close you are to doing it again, 0..1. */
+  guard: { on: boolean; ready: number } | null;
   spotted: boolean;
   locked: boolean;
   /** The emote wheel is open. */
@@ -127,7 +129,8 @@ export interface GameOptions {
 
 export interface GameEvents {
   hud: (h: Hud) => void;
-  paused: (p: boolean) => void;
+  /** Stopped or going again, and whether that was to choose weapons. */
+  paused: (p: boolean, loadout: boolean) => void;
   over: (r: Result) => void;
 }
 
@@ -183,6 +186,8 @@ export class FpsGame {
   private hudT = 0;
   private stopped = false;
   private picking = false;
+  /** The match is waiting while you choose your weapons. */
+  private arming = false;
   private events: SimEvent[] = [];
   private feed: FeedLine[] = [];
   private keys = 1;
@@ -235,7 +240,10 @@ export class FpsGame {
     canvas.addEventListener("mousedown", this.mouseDown);
     canvas.addEventListener("wheel", this.wheel, { passive: false });
     canvas.addEventListener("contextmenu", this.stop);
-    if (!opts.touch) this.lock();
+    // choose your weapons first, with the map behind it
+    this.view.update(0, []);
+    this.view.render();
+    this.chooseLoadout();
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -294,9 +302,18 @@ export class FpsGame {
     };
   }
 
+  /** Stops the match so you can choose your weapons. */
+  chooseLoadout() {
+    if (this.paused || this.match.over) return;
+    this.arming = true;
+    this.pause(true);
+  }
+
   pause(p: boolean) {
     if (this.match.over || p === this.paused) return;
     this.paused = p;
+    if (!p) this.arming = false;
+    this.picking = false;
     this.held.clear();
     this.mouse = { fire: false, ads: false };
     this.touchHeld = { fire: false, ads: false, crouch: false };
@@ -306,7 +323,7 @@ export class FpsGame {
       this.audio.start();
       if (!this.opts.touch) this.lock();
     }
-    this.on.paused(p);
+    this.on.paused(p, this.arming);
   }
 
   /** Opens or closes the emote wheel. */
@@ -380,6 +397,11 @@ export class FpsGame {
       if (!this.paused) this.pause(true);
       return;
     }
+    if (e.code === "KeyL" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (this.arming) this.pause(false);
+      else this.chooseLoadout();
+      return;
+    }
     if (this.paused || e.metaKey || e.ctrlKey || e.altKey) return;
     const h = HELD[e.code];
     if (h) this.held.add(h);
@@ -394,7 +416,8 @@ export class FpsGame {
       if (e.code === "KeyB") this.toggleWheel();
       else if (e.code === "Space") this.act("jump");
       else if (e.code === "KeyR") this.act("reload");
-      else if (e.code === "KeyV" || e.code === "KeyF") this.act("melee");
+      else if (e.code === "KeyF") this.act("melee");
+      else if (e.code === "KeyV") this.view.inspect();
       else if (e.code === "KeyQ") this.act("equip0");
       else if (e.code === "KeyG" || e.code === "KeyE") this.act("equip1");
       else if (e.code === "Digit1") this.once.slot = 0;
@@ -688,6 +711,10 @@ export class FpsGame {
       hurts: this.hurts.map((x) => ({ key: x.key, angle: angleTo(m.fighters[x.by]!.pos) })),
       frag: frag && me.alive ? { angle: angleTo(frag.pos) } : null,
       breath: id === "sniper" && me.ads > 0.86 ? me.breath : null,
+      guard:
+        isMelee(id) && MELEES[id].deflect
+          ? { on: me.guard > 0, ready: 1 - me.guardWait / MELEES[id].deflect.cooldown }
+          : null,
       charge: !isMelee(id) && (GUNS[id].draw || GUNS[id].spin) ? me.charge : null,
       spotted: [...me.spotted.keys()].length > 0,
       wheel: this.picking && me.alive && !m.over,

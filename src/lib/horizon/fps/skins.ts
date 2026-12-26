@@ -1,6 +1,6 @@
 /**
- * Looks for weapons. A wrap covers any weapon from end to end. A skin is made for one weapon and
- * paints its parts separately. The drawings are in paints.ts.
+ * Looks for weapons. A wrap is wrapping paper for any weapon. A skin is made for one weapon. One of
+ * each can go on together. The drawings are in paints.ts.
  */
 import type { WeaponId } from "./weapons";
 
@@ -33,14 +33,14 @@ const ALL = {
   standard: wrap("Standard", "How it left the workshop."),
   candycane: wrap("Candy Cane", "Glossy peppermint stripes."),
   gingerbread: wrap("Gingerbread", "Baked, iced and decorated by hand."),
-  knit: wrap("Cosy Knit", "A winter jumper for your weapon."),
+  knit: wrap("Cosy Knit", "Paper with a winter jumper printed on it."),
   lights: wrap("Fairy Lights", "Fir branches with bulbs that glow."),
 
   dune: wrap("Dune", "Desert camouflage.", "common"),
   canopy: wrap("Canopy", "Layers of jungle leaves.", "common"),
   blueprint: wrap("Blueprint", "Still at the drawing board.", "common"),
   whiteout: wrap("Whiteout", "Broken sheets of ice.", "rare"),
-  carbon: wrap("Carbon", "Woven fibre with a racing stripe.", "rare"),
+  carbon: wrap("Carbon", "Woven fibre print with a racing stripe.", "rare"),
   koi: wrap("Koi Garden", "Fish circling in a quiet pond.", "rare"),
   topo: wrap("Summit Map", "Height lines of a mountain range.", "rare"),
   sundown: wrap("Sundown", "A striped sun over a glowing grid.", "epic"),
@@ -97,6 +97,13 @@ const ALL = {
   blunderbuss: skin("shorty", "Blunderbuss", "A brass trumpet full of trouble.", "rare"),
   popper: skin("flare", "Party Popper", "Every shot is a celebration.", "common"),
   karambit: skin("knife", "Karambit", "A curved claw that spins into your hand.", "epic"),
+  balisong: skin("knife", "Balisong", "Two handles that flip open around the blade.", "epic"),
+  glomeyrambit: skin(
+    "knife",
+    "Glomeyrambit",
+    "A claw of Glome crystal on a golden ring.",
+    "legendary",
+  ),
   boxing: skin("fists", "Boxing Gloves", "Ding ding.", "rare"),
   laserblade: skin("katana", "Laser Blade", "The blade lights up when you draw it.", "legendary"),
   guitar: skin("axe", "Guitar Axe", "The other kind of axe, sharpened.", "epic"),
@@ -127,18 +134,52 @@ export const itemOf = (id: LookId) => `${LOOKS[id].kind}:${id}`;
 export const fits = (id: LookId, weapon: WeaponId) =>
   !LOOKS[id].weapon || LOOKS[id].weapon === weapon;
 
-/** Which look each weapon wears. */
-export type Skins = Partial<Record<WeaponId, LookId>>;
+/** What a weapon wears: one look, or a skin with a wrap over it, written "skin+wrap". */
+export type Worn = LookId | `${LookId}+${LookId}`;
+/** What each weapon wears. */
+export type Skins = Partial<Record<WeaponId, Worn>>;
 
-export const lookOf = (skins: Skins, id: WeaponId): LookId => skins[id] ?? STANDARD;
+export const lookOf = (skins: Skins, id: WeaponId): Worn => skins[id] ?? STANDARD;
+/** The skin under the wrap, or standard. */
+export function skinOf(worn: Worn): LookId {
+  const look = worn.split("+")[0] as LookId;
+  return LOOKS[look].kind === "skin" ? look : STANDARD;
+}
+/** The wrap on top, or standard for none. */
+export function wrapOf(worn: Worn): LookId {
+  const look = worn.split("+").at(-1) as LookId;
+  return LOOKS[look].kind === "wrap" ? look : STANDARD;
+}
+/** Glome skins make an entrance: they spin and sparkle when you switch to them. */
+export const isGlome = (worn: Worn) => skinOf(worn).includes("glome");
+export const dress = (skin: LookId, wrap: LookId): Worn =>
+  skin === STANDARD ? wrap : wrap === STANDARD ? skin : `${skin}+${wrap}`;
+/** Puts a look on and leaves the other layer as it is. */
+export const putOn = (worn: Worn, look: LookId): Worn =>
+  LOOKS[look].kind === "skin" ? dress(look, wrapOf(worn)) : dress(skinOf(worn), look);
+export const nameOf = (worn: Worn) =>
+  worn
+    .split("+")
+    .map((l) => LOOKS[l as LookId].name)
+    .join(" + ");
 
 /** Keeps only the looks someone owns, on weapons they fit. */
 export function ownedSkins(raw: unknown, owned: readonly string[], ids: readonly WeaponId[]) {
   const s = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const out: Skins = {};
   for (const id of ids) {
-    const look = LOOK_IDS.find((x) => x === s[id]);
-    if (look && look !== STANDARD && fits(look, id) && owned.includes(itemOf(look))) out[id] = look;
+    const parts = String(s[id] ?? "").split("+");
+    const has = (kind: Look["kind"]) =>
+      LOOK_IDS.find(
+        (x) =>
+          LOOKS[x].kind === kind &&
+          x !== STANDARD &&
+          parts.includes(x) &&
+          fits(x, id) &&
+          owned.includes(itemOf(x)),
+      ) ?? STANDARD;
+    const worn = dress(has("skin"), has("wrap"));
+    if (worn !== STANDARD) out[id] = worn;
   }
   return out;
 }
