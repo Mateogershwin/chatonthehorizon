@@ -178,7 +178,10 @@ export function useGiftNews(
     for (const g of fresh)
       toast(`${g.from} gave you ${itemName(g.item)}`, {
         icon: <Gift className="h-4 w-4" />,
-        duration: 12_000,
+        // long, because the lobby is still loading when it comes up
+        duration: 20_000,
+        // clear of the buttons at the bottom
+        position: "top-center",
         action: { label: "See it", onClick: () => see.current(g.item) },
       });
   }, [uid, on, data, qc]);
