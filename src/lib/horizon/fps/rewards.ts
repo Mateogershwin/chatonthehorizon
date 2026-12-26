@@ -75,9 +75,13 @@ export async function startRun(): Promise<string> {
   return data as string;
 }
 export async function finishRun(run: string, tally: Tally): Promise<Payout> {
-  const { data, error } = await db.rpc("duskfire_finish", { _run: run, _stats: tally });
-  if (error) throw error;
-  return data as Payout;
+  for (let go = 1; ; go++) {
+    const { data, error } = await db.rpc("duskfire_finish", { _run: run, _stats: tally });
+    if (!error) return data as Payout;
+    // a dropped connection has no code. It's worth trying again, because an unsaved win is a loss
+    if (error.code || go === 3) throw error;
+    await new Promise((r) => setTimeout(r, go * 1500));
+  }
 }
 
 /** Today's shop: which items, and when they change. */

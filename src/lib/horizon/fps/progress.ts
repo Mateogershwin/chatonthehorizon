@@ -151,6 +151,27 @@ export function needDone(p: Progress, { need, goal }: { need: Need; goal: number
   return Math.min(1, have / want);
 }
 
+/** A ranked win has to take this long to give points, and only so many a day do. */
+export const RANKED_SECONDS = 75;
+export const RANKED_WINS_A_DAY = 25;
+/** Why a win gave less than it should have, or null when all is well. */
+export function winProblem(o: {
+  ranked: boolean;
+  /** How long the match took, in seconds. */
+  took: number;
+  /** What the server wrote down for it, or null if it never heard about it. */
+  last: Progress["last"];
+}): string | null {
+  if (!o.last)
+    return "This win couldn't be saved, so it gave nothing. Check your connection before the next match.";
+  if (!o.last.won)
+    return "The match ended too fast for the server to believe it, so it didn't count as a win.";
+  if (!o.ranked || o.last.rp > 0) return null;
+  return o.took < RANKED_SECONDS
+    ? `No ranked points, because the win took less than ${RANKED_SECONDS} seconds.`
+    : `No ranked points, because ${RANKED_WINS_A_DAY} wins a day give them and you've had them all. More tomorrow!`;
+}
+
 export async function duskfireProgress(): Promise<Progress> {
   const { data, error } = await db.rpc("duskfire_progress");
   if (error) throw error;

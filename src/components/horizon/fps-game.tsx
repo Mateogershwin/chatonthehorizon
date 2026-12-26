@@ -73,7 +73,13 @@ import {
 } from "@/components/horizon/fps-ranks";
 import type { PageId, QueueId } from "@/lib/horizon/fps/hub";
 import type { Card } from "@/lib/horizon/fps/hub-net";
-import { duskfireProgress, rankOf, startRanked, type Progress } from "@/lib/horizon/fps/progress";
+import {
+  duskfireProgress,
+  rankOf,
+  startRanked,
+  winProblem,
+  type Progress,
+} from "@/lib/horizon/fps/progress";
 import { MATCH_MODES, MODES, type ModeId } from "@/lib/horizon/fps/sim";
 import type { Difficulty } from "@/lib/horizon/fps/bots";
 import type { Quality } from "@/lib/horizon/fps/view";
@@ -845,6 +851,8 @@ function Arena({
   const [result, setResult] = useState<Result | null>(null);
   const [failed, setFailed] = useState(false);
   const [payout, setPayout] = useState<Payout | null>(null);
+  /** Why a win gave less than it should have. */
+  const [problem, setProblem] = useState<string | null>(null);
   const [place] = useState<MapId>(() =>
     ranked || save.map === "random"
       ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)]!
@@ -873,7 +881,9 @@ function Arena({
     const { save: s, gear: g0, effect, victory, emotes } = first.current;
     // the server times the match from when you go in, and pays for it once, when it ends or you leave
     let run: Promise<string | null> | null = null;
+    let since = 0;
     const enter = () => {
+      since ||= Date.now();
       if (uid && mode !== "range") run ??= (ranked ? startRanked() : startRun()).catch(() => null);
     };
     let paid = false;
@@ -881,14 +891,24 @@ function Arena({
       if (paid) return null;
       paid = true;
       const tally = g.tally();
+      const took = (Date.now() - since) / 1000;
+      const check = (last: Progress["last"]) =>
+        tally.won && run && setProblem(winProblem({ ranked, took, last }));
       const id = await run;
-      if (!id) return null;
+      if (!id) {
+        check(null);
+        return null;
+      }
       const p = await finishRun(id, tally).catch(() => null);
       void qc.invalidateQueries({ queryKey: duskfireKey(uid) });
       void qc.invalidateQueries({ queryKey: ["duskfire-leaders"] });
       void qc
         .fetchQuery({ queryKey: progressKey(uid), queryFn: duskfireProgress })
-        .then((now) => now.last?.run === id && setAfter(now))
+        .then((now) => {
+          const mine = now.last?.run === id ? now.last : null;
+          if (mine) setAfter(now);
+          check(mine);
+        })
         .catch(() => undefined);
       if (p && p.ko_glomes + p.task_glomes > 0) {
         void qc.invalidateQueries({ queryKey: ["wallet", uid] });
@@ -1100,6 +1120,7 @@ function Arena({
           payout={payout}
           before={before}
           after={after}
+          problem={problem}
           mode={mode}
           pass={passOf(owned)}
           onAgain={onAgain}
@@ -1961,6 +1982,7 @@ function EndScreen({
   payout,
   before,
   after,
+  problem,
   mode,
   pass,
   onAgain,
@@ -1970,6 +1992,7 @@ function EndScreen({
   payout: Payout | null;
   before: Progress | null;
   after: Progress | null;
+  problem: string | null;
   mode: ModeId;
   pass: PassId | null;
   onAgain: () => void;
@@ -1991,6 +2014,11 @@ function EndScreen({
               : `You finished in place ${result.place} of ${result.rows.length}`}
           </p>
         </div>
+        {problem && (
+          <p className="w-full max-w-xl rounded-2xl bg-amber-400/20 p-4 text-center font-bold text-amber-100">
+            {problem}
+          </p>
+        )}
         {after && <MatchProgress now={after} before={before} />}
         {payout?.counted && <Earned payout={payout} />}
         <Board rows={result.rows} mode={mode} pass={pass} />
