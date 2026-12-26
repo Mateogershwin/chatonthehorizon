@@ -80,7 +80,12 @@ export function useHub(
 
   // new weapon, skin or level
   useEffect(() => {
-    if (here) void channel.current?.track({ card, at: since.current });
+    if (!here) return;
+    // wait for a pause, so trying on lots of hats doesn't send every one of them
+    const t = setTimeout(() => {
+      void channel.current?.track({ card, at: since.current });
+    }, 500);
+    return () => clearTimeout(t);
     // only when what you wear changes, not each time someone walks in
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card]);

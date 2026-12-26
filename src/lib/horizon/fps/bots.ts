@@ -12,6 +12,8 @@ import {
   type Command,
   type Fighter,
   type Match,
+  isSmall,
+  twoSided,
 } from "./sim";
 import {
   EQUIP_IDS,
@@ -308,13 +310,24 @@ export function botCommand(m: Match, f: Fighter, b: Brain, dt: number): Command 
     const fresh = b.known && m.time - b.known.time < 7;
     if (b.known && fresh && dist(b.known.at, f.pos) < 2.5) b.known = null;
     if (!b.path.length) {
+      const foes = m.enemies(f);
+      const prey = foes[Math.floor(r() * foes.length)];
       const goal =
-        b.known && fresh ? b.known.at : m.nav.nodes[Math.floor(r() * m.nav.nodes.length)]!;
+        b.known && fresh
+          ? b.known.at
+          : // with this few people about, they go looking for each other
+            isSmall(m.mode) && prey && r() < 0.6
+            ? prey.pos
+            : m.nav.nodes[Math.floor(r() * m.nav.nodes.length)]!;
       const near = f.team % 2 === 0 ? 1 : -1;
       const spot =
         b.known && fresh
           ? goal
-          : v3(goal.x * 0.7 + (m.mode === "teams" ? near * 6 : 0), 0, goal.z * 0.85);
+          : v3(
+              goal.x * 0.7 + (twoSided(m.mode) && !isSmall(m.mode) ? near * 6 : 0),
+              0,
+              goal.z * 0.85,
+            );
       b.path = m.nav.path(f.pos, spot, zones(fires));
     }
     walk = follow(f, b);

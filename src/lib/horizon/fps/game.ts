@@ -19,7 +19,9 @@ import {
   type Command,
   type ModeId,
   type SimEvent,
+  twoSided,
 } from "./sim";
+import type { Avatar } from "./avatar";
 import type { Powers } from "./powers";
 import { LOOKS, gadgetOf, type Skins } from "./skins";
 import { DOTTED, isScope } from "./shot-art";
@@ -142,6 +144,7 @@ export interface GameOptions {
   skins: Skins;
   /** Switches that only Horizon's owner has. */
   powers: Powers;
+  avatar: Avatar;
   effect: EffectId | null;
   victory: EmoteId;
   /** The emotes on the wheel. */
@@ -245,6 +248,7 @@ export class FpsGame {
         loadout: opts.loadout,
         skins: opts.skins,
         powers: opts.powers,
+        avatar: opts.avatar,
         effect: opts.effect,
         victory: opts.victory,
       },
@@ -605,7 +609,7 @@ export class FpsGame {
         banned: f.banned,
       }))
       .sort((a, b) =>
-        this.match.mode === "solo" ? b.kills - a.kills || b.score - a.score : b.score - a.score,
+        !twoSided(this.match.mode) ? b.kills - a.kills || b.score - a.score : b.score - a.score,
       );
   }
 

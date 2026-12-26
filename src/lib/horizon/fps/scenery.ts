@@ -402,7 +402,8 @@ export function buildScenery(scene: THREE.Scene, map: MapDef, boxes: Box[], keep
     scene.add(ring);
   }
   if (!stone)
-    for (const s of [-1, 1])
+    // the lobby's gates stand in front of the far one
+    for (const s of map.id === "hub" ? [1] : [-1, 1])
       sign(theme.sign, hex(theme.lamps), 0, 4.1, s * (halfZ - 0.1), s < 0 ? 0 : Math.PI, 7);
 
   // light inside the middle building

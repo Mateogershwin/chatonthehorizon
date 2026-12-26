@@ -3,7 +3,7 @@ import { ALL_ITEMS } from "./catalog";
 import { EMOTES } from "./emotes";
 import { HUB, HUB_START, SPOTS, STAFF, spotAt } from "./hub";
 import { packMove, readCard, readMove } from "./hub-net";
-import { Match, idle } from "./sim";
+import { MATCH_MODES, Match, idle } from "./sim";
 import { DEFAULT_LOADOUT } from "./weapons";
 
 const hub = () => new Match("hub", "normal", { name: "Me", loadout: DEFAULT_LOADOUT }, () => 0.5);
@@ -92,5 +92,43 @@ describe("staying on the map", () => {
         expect(Math.abs(me.pos.z)).toBeLessThan(m.map.halfZ);
       }
     }
+  });
+});
+
+describe("the smaller matches", () => {
+  it("have the right number of robots on each side", () => {
+    const sizes = Object.fromEntries(
+      MATCH_MODES.map((mode) => {
+        const m = new Match(mode, "normal", { name: "Me", loadout: DEFAULT_LOADOUT }, () => 0.5);
+        const teams = m.fighters.map((f) => f.team);
+        expect(teams[0]).toBe(0);
+        return [
+          mode,
+          [...new Set(teams)].map((t) => teams.filter((x) => x === t).length).join("v"),
+        ];
+      }),
+    );
+    expect(sizes).toEqual({
+      "1v1": "1v1",
+      "2v2": "2v2",
+      "3v3": "3v3",
+      teams: "4v4",
+      "5v5": "5v5",
+      "1v1v1": "1v1v1",
+      solo: "1v1v1v1v1v1v1v1",
+    });
+  });
+
+  it("each have a pad", () => {
+    const pads = SPOTS.flatMap((s) => ("queue" in s.does ? [s.does.queue] : []));
+    expect([...pads].sort()).toEqual([...MATCH_MODES, "range", "ranked"].sort());
+  });
+
+  it("end when someone reaches the goal", () => {
+    const m = new Match("1v1", "normal", { name: "Me", loadout: DEFAULT_LOADOUT }, () => 0.5);
+    m.countdown = 0;
+    m.fighters[1]!.kills = 10;
+    m.step(0.05, idle());
+    expect([m.over, m.winner]).toEqual([true, 1]);
   });
 });

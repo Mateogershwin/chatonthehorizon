@@ -29,12 +29,14 @@ import {
   duskfireKey,
   useDuskfire,
 } from "@/components/horizon/fps-lobby";
+import { AvatarPage } from "@/components/horizon/fps-avatar";
 import { useGiftNews } from "@/components/horizon/fps-gift";
 import { EmoteMenu, HubScreen } from "@/components/horizon/fps-hub";
 import { LoadoutPanel } from "@/components/horizon/fps-loadout";
 import { BannedScreen, OwnerPanel } from "@/components/horizon/fps-owner";
 import { PassPage } from "@/components/horizon/fps-passes";
 import { ExtrasPicker, ShopTab } from "@/components/horizon/fps-shop";
+import { PLAIN, cleanAvatar, type Avatar } from "@/lib/horizon/fps/avatar";
 import { EFFECT_IDS, type EffectId, type Item, usable } from "@/lib/horizon/fps/catalog";
 import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
@@ -80,7 +82,7 @@ import {
   winProblem,
   type Progress,
 } from "@/lib/horizon/fps/progress";
-import { MATCH_MODES, MODES, type ModeId } from "@/lib/horizon/fps/sim";
+import { MATCH_MODES, MODES, twoSided, type ModeId } from "@/lib/horizon/fps/sim";
 import type { Difficulty } from "@/lib/horizon/fps/bots";
 import type { Quality } from "@/lib/horizon/fps/view";
 import { Studio } from "@/lib/horizon/fps/thumbs";
@@ -106,6 +108,8 @@ interface Save {
   loadout: Loadout;
   /** The wrap or skin on each weapon. */
   skins: Skins;
+  /** The robot you built. */
+  avatar: Avatar;
   /** Switches that only do something for Horizon's owner. */
   powers: Powers;
   effect: EffectId | null;
@@ -126,6 +130,7 @@ interface Save {
 const FRESH: Save = {
   loadout: DEFAULT_LOADOUT,
   skins: {},
+  avatar: PLAIN,
   powers: {},
   effect: null,
   victory: "cheer",
@@ -151,11 +156,12 @@ function loadSave(uid: string | null | undefined): Save {
     return {
       loadout: cleanLoadout(raw.loadout),
       skins: raw.skins && typeof raw.skins === "object" ? raw.skins : {},
+      avatar: cleanAvatar(raw.avatar),
       powers: cleanPowers(raw.powers),
       effect: EFFECT_IDS.find((x) => x === raw.effect) ?? null,
       victory: EMOTE_IDS.find((x) => x === raw.victory) ?? "cheer",
       map: MAP_IDS.find((m) => m === raw.map) ?? "random",
-      mode: raw.mode === "solo" ? "solo" : "teams",
+      mode: MATCH_MODES.find((m) => m === raw.mode) ?? "teams",
       ranked: raw.ranked === true,
       difficulty:
         raw.difficulty === "easy" || raw.difficulty === "hard" ? raw.difficulty : "normal",
@@ -234,7 +240,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
     if (id === "range") return start("range");
     if (id === "ranked") {
       if (progress) return start("ranked");
-      toast(uid ? "Ranked is almost ready. Try Team Clash!" : "Sign in to play ranked.");
+      toast(uid ? "Ranked is almost ready. Try 4v4!" : "Sign in to play ranked.");
       return;
     }
     update({ mode: id, ranked: false });
@@ -245,6 +251,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
     [save, owned, roles.isTrueOwner],
   );
   const { loadout, skins } = gear;
+  const { avatar } = save;
   const octo = !!gear.powers.octo;
   const pass = passOf(owned);
   const card = useMemo<Card>(
@@ -255,10 +262,11 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
       streak: progress?.streak ?? 0,
       loadout,
       skins,
+      avatar,
       octo,
       pass,
     }),
-    [name, progress, loadout, skins, octo, pass],
+    [name, progress, loadout, skins, avatar, octo, pass],
   );
   useGiftNews(uid, !playing, (item) => setPage(item.startsWith("pass:") ? "passes" : "backpack"));
   if (progress?.banned) return <BannedScreen onBack={onBack} />;
@@ -409,7 +417,7 @@ function Lobby({
               First-person matches against training robots. Eliminations and tasks pay Glomes.
             </p>
           </div>
-          <dl className="flex gap-6 text-sm">
+          <dl className={cn("flex gap-6 text-sm", tab === "avatar" && "max-lg:hidden")}>
             {(
               [
                 ["Matches", save.matches],
@@ -436,6 +444,7 @@ function Lobby({
               ["weapons", "Weapons"],
               ["shop", "Shop"],
               ["backpack", "Backpack"],
+              ["avatar", "Avatar"],
               ["passes", "Game Pass"],
               ["leaders", "Leaderboard"],
             ] as const
@@ -461,6 +470,13 @@ function Lobby({
             found={found}
             studio={studio}
             onWear={(look) => wear({ look })}
+          />
+        )}
+        {tab === "avatar" && (
+          <AvatarPage
+            value={save.avatar}
+            onChange={(avatar) => update({ avatar })}
+            studio={studio}
           />
         )}
         {tab === "leaders" && <Leaders uid={uid} studio={studio} />}
@@ -507,13 +523,13 @@ function Lobby({
         {tab === "play" && (
           <>
             {progress && <Standing progress={progress} />}
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <button
                 onClick={() => update({ ranked: true })}
                 disabled={!progress}
                 aria-pressed={ranked}
                 className={cn(
-                  "flex items-center gap-4 rounded-2xl border-2 p-4 text-left transition md:col-span-2",
+                  "flex items-center gap-4 rounded-2xl border-2 p-4 text-left transition col-span-full",
                   ranked
                     ? "border-amber-300 bg-gradient-to-r from-amber-400/25 to-rose-500/25"
                     : "border-amber-300/40 bg-amber-400/10 enabled:hover:border-amber-300",
@@ -527,7 +543,7 @@ function Lobby({
                       ? "Sign in to climb from Bronze to Duskfire."
                       : unready
                         ? "Ranked is almost ready. Every other mode works already."
-                        : "Team Clash on a surprise map. Win to climb from Bronze to Duskfire, lose or leave and you drop."}
+                        : "4v4 on a surprise map. Win to climb from Bronze to Duskfire, lose or leave and you drop."}
                   </span>
                 </span>
               </button>
@@ -538,6 +554,7 @@ function Lobby({
                   aria-pressed={!ranked && save.mode === id}
                   className={cn(
                     "rounded-2xl border-2 p-4 text-left transition",
+                    id === "solo" && "col-span-2",
                     !ranked && save.mode === id
                       ? "border-orange-400 bg-orange-500/20"
                       : "border-white/10 bg-white/5 hover:border-white/30",
@@ -549,7 +566,7 @@ function Lobby({
               ))}
               <button
                 onClick={onRange}
-                className="flex items-center gap-4 rounded-2xl border-2 border-sky-300/40 bg-sky-400/10 p-4 text-left transition hover:border-sky-300 md:col-span-2"
+                className="flex items-center gap-4 rounded-2xl border-2 border-sky-300/40 bg-sky-400/10 p-4 text-left transition hover:border-sky-300 col-span-full"
               >
                 <Target className="h-9 w-9 shrink-0 text-sky-300" />
                 <span className="min-w-0 flex-1">
@@ -570,22 +587,24 @@ function Lobby({
           </>
         )}
       </div>
-      <div className="fixed inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 border-t border-white/10 bg-[#120b1c]/90 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-        {!ranked && (
-          <Choice
-            label="Bots"
-            options={DIFFS.map((d) => [d.id, d.name] as const)}
-            value={save.difficulty}
-            onChange={(difficulty) => update({ difficulty })}
-          />
-        )}
-        <button
-          onClick={() => onPlay(ranked)}
-          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-10 py-3 font-display text-lg font-extrabold shadow-lg shadow-orange-600/30 transition hover:brightness-110"
-        >
-          <Play className="h-5 w-5" /> {ranked ? "Play ranked" : "Play"}
-        </button>
-      </div>
+      {tab !== "avatar" && (
+        <div className="fixed inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 border-t border-white/10 bg-[#120b1c]/90 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+          {!ranked && (
+            <Choice
+              label="Bots"
+              options={DIFFS.map((d) => [d.id, d.name] as const)}
+              value={save.difficulty}
+              onChange={(difficulty) => update({ difficulty })}
+            />
+          )}
+          <button
+            onClick={() => onPlay(ranked)}
+            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-10 py-3 font-display text-lg font-extrabold shadow-lg shadow-orange-600/30 transition hover:brightness-110"
+          >
+            <Play className="h-5 w-5" /> {ranked ? "Play ranked" : "Play"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -829,7 +848,7 @@ function Arena({
 }: {
   /** The shooting range, which pays nothing and never ends. */
   practice: boolean;
-  /** Counts for your rank: always Team Clash, on any map, against bots as good as you. */
+  /** Counts for your rank: always 4v4, on any map, against bots as good as you. */
   ranked: boolean;
   name: string;
   save: Save;
@@ -931,6 +950,7 @@ function Arena({
           loadout: g0.loadout,
           skins: g0.skins,
           powers: g0.powers,
+          avatar: s.avatar,
           effect,
           victory,
           emotes,
@@ -1389,8 +1409,8 @@ function HudLayer({
               </span>
             </div>
             <p className="mt-1 text-[11px] text-white/80 [text-shadow:0_1px_3px_#000]">
-              {mode === "teams" ? "Your team" : "You"} vs {mode === "teams" ? "them" : "the leader"}{" "}
-              · first to {hud.goal}
+              {MODES[mode].sides[0]! > 1 ? "Your team" : "You"} vs{" "}
+              {twoSided(mode) ? "them" : "the leader"} · first to {hud.goal}
             </p>
           </>
         )}
@@ -1933,13 +1953,18 @@ function Board({
   pass: PassId | null;
 }) {
   const mine = rows.find((r) => r.me)?.team;
-  const groups =
-    mode === "solo"
-      ? [{ title: "Everyone", rows }]
-      : [
-          { title: "Your team", rows: rows.filter((r) => r.team === mine) },
-          { title: "Other team", rows: rows.filter((r) => r.team !== mine) },
-        ];
+  const groups = !twoSided(mode)
+    ? [{ title: "Everyone", rows }]
+    : [
+        {
+          title: MODES[mode].sides[0]! > 1 ? "Your team" : "You",
+          rows: rows.filter((r) => r.team === mine),
+        },
+        {
+          title: MODES[mode].sides[1]! > 1 ? "Other team" : "Against you",
+          rows: rows.filter((r) => r.team !== mine),
+        },
+      ];
   return (
     <div className="w-full max-w-xl space-y-3 rounded-2xl bg-[#1a1026]/90 p-4 text-sm">
       {groups.map((g) => (
@@ -2011,7 +2036,7 @@ function EndScreen({
         <div className="text-center">
           <h2 className="font-display text-6xl font-black">{title}</h2>
           <p className="mt-1 text-white/75">
-            {mode === "teams"
+            {twoSided(mode)
               ? `${result.mine} to ${result.theirs}`
               : `You finished in place ${result.place} of ${result.rows.length}`}
           </p>
