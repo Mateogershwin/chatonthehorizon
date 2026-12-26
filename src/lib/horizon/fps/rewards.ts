@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { BoxId, BundleId } from "./catalog";
+import type { PassId } from "./passes";
 import type { Tally } from "./game";
 import type { LookId } from "./skins";
 
@@ -96,6 +97,11 @@ export async function buyItem(item: string): Promise<void> {
 /** Buys the skins of a bundle that you don't have yet. */
 export async function buyBundle(bundle: BundleId): Promise<void> {
   const { error } = await db.rpc("duskfire_buy_bundle", { _bundle: bundle });
+  if (error) throw error;
+}
+/** Buys a pass, with its name tag and skins. */
+export async function buyPass(pass: PassId): Promise<void> {
+  const { error } = await db.rpc("duskfire_buy_pass", { _pass: pass });
   if (error) throw error;
 }
 export async function openBox(box: BoxId): Promise<{ item: string }> {

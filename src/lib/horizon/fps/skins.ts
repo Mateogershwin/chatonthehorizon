@@ -172,6 +172,20 @@ const ALL = {
   toaster: gadget("jumppad", "Toaster", "You pop up, and so does the toast.", "epic"),
   mushroom: gadget("jumppad", "Bouncy Mushroom", "Squishy, spotty and very springy.", "rare"),
 
+  // only with a pass: see PASSES in passes.ts
+  polaris: prize("rifle", "Polaris", "A star held between two silver rails."),
+  quicksilver: prize("pistol", "Quicksilver", "Liquid metal that pulls itself together."),
+  moonblade: prize("katana", "Moonblade", "Every phase of the moon, along one blade."),
+  lionheart: prize("shotgun", "Lionheart", "A golden lion that roars when it fires."),
+  sunking: prize("burst", "Sun King", "A sun that turns faster with every shot."),
+  crownjewel: prize("sledge", "Crown Jewel", "The heaviest crown there is."),
+  goldapple: {
+    kind: "skin",
+    name: "Golden Apple",
+    blurb: "One a day. Maybe two.",
+    gear: "medkit",
+  },
+
   // only for playing: see EARNED in progress.ts for how
   emberfang: prize("knife", "Emberfang", "Volcanic glass with fire still inside."),
   stormcoil: prize("smg", "Stormcoil", "Lightning in a bottle, with a trigger."),

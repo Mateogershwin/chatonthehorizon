@@ -12,6 +12,7 @@ export type GadgetId =
   | "ramen"
   | "cocoa"
   | "glomekit"
+  | "goldapple"
   | "emojismoke"
   | "stinkcheese"
   | "pineapple"
@@ -355,6 +356,49 @@ export const GADGETS: Record<GadgetId, (t: Table) => void> = {
     );
     cutout(bite(), "glow", heart, 0.05, [0, 0, 0], 0.005);
     for (const s of [-1, 1]) gem(k, 0.011, 0.047, [s * 0.044, -0.024, 0], false);
+  },
+  /** Two big bites, down to the core. */
+  goldapple({ k, bite }) {
+    turned(k, "tan", [
+      [0.0005, -0.036],
+      [0.024, -0.034],
+      [0.01, -0.012],
+      [0.01, 0.012],
+      [0.024, 0.032],
+      [0.0005, 0.034],
+    ]);
+    for (const s of [-1, 1]) k.ball("wood", 0.004, s * 0.0085, 0.0, 0.006, 0.7, 1.5, 0.6);
+    // two halves, with a dip at the top and five bumps underneath
+    for (const half of [0, 1]) {
+      const pts = Array.from({ length: 25 }, (_, i) => {
+        const a = -Math.PI / 2 + (i / 24) * Math.PI;
+        const dip = 0.014 * Math.exp(-(((a - Math.PI / 2) / 0.45) ** 2));
+        const low = 0.007 * Math.exp(-(((a + Math.PI / 2) / 0.4) ** 2));
+        return new THREE.Vector2(
+          Math.max(0.0005, Math.cos(a) * (0.049 + Math.sin(a) * 0.005)),
+          Math.sin(a) * 0.044 - dip + low,
+        );
+      });
+      bite().add(new THREE.LatheGeometry(pts, 24, half * Math.PI + 0.3, Math.PI), "bright");
+    }
+    k.path("wood", 0.0028, [0, 0.026, 0], [0.002, 0.046, 0], [0.009, 0.062, 0.001]);
+    k.add(
+      new THREE.SphereGeometry(0.017, 12, 8).scale(1.25, 0.16, 0.6).rotateZ(0.5),
+      "olive",
+      new THREE.Matrix4().makeTranslation(0.024, 0.06, 0.002),
+    );
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU;
+      k.add(
+        new THREE.OctahedronGeometry(0.0045).scale(0.6, 1.5, 0.6),
+        "glow",
+        new THREE.Matrix4().makeTranslation(
+          Math.cos(a) * 0.063,
+          Math.sin(i * 2.3) * 0.026,
+          Math.sin(a) * 0.063,
+        ),
+      );
+    }
   },
   // ---------------------------------------------------------------- smoke
   emojismoke({ k }) {

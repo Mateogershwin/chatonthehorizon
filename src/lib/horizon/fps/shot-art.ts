@@ -193,6 +193,49 @@ export const SHOT_ART: Record<Exclude<TwistId, ScopeId>, ShotArt> = {
   },
   glomelance: { notes: CHIME },
   oldshell: {},
+  polaris: {
+    flash: 0xa8dcff,
+    tracer: [0xcfeaff, 0x8fc4ff],
+    wide: 1.6,
+    bits: [0xffffff, 0xa8dcff, 0x6aa8ff],
+    notes: [
+      [1568, 2093, 0.12, 0.12, 0.01, "sine"],
+      [2349, 1760, 0.07, 0.2, 0.05, "triangle"],
+    ],
+  },
+  quicksilver: {
+    flash: 0xe4eefc,
+    tracer: [0xf0f6ff, 0xb8c8dc],
+    wide: 1.4,
+    bits: [0xdfe8f4, 0x9fb4cc],
+    notes: [[620, 1500, 0.2, 0.08, 0.01, "sine"]],
+  },
+  moonblade: {
+    notes: [
+      [1175, 1760, 0.14, 0.24, 0.02, "sine"],
+      [1760, 1175, 0.09, 0.36, 0.1, "sine"],
+    ],
+  },
+  lionheart: {
+    flash: 0xffc24a,
+    tracer: [0xffd35a, 0xffa01f],
+    wide: 1.4,
+    bits: GOLD,
+    bang: { thump: 66, crack: 1300, tail: 0.4, gain: 0.8 },
+    // the roar
+    notes: [
+      [170, 72, 0.5, 0.55, 0.03, "sawtooth"],
+      [118, 58, 0.4, 0.6, 0.05, "sawtooth"],
+    ],
+  },
+  sunking: {
+    flash: 0xffd35a,
+    tracer: [0xffe08a, 0xffb02a],
+    wide: 1.6,
+    bits: GOLD,
+    notes: [[988, 1319, 0.12, 0.12, 0.01, "triangle"]],
+  },
+  crownjewel: { notes: CHIME },
   emberfang: { notes: [[95, 60, 0.4, 0.22, 0.02, "sawtooth"]] },
   stormcoil: {
     flash: 0x8fd8ff,

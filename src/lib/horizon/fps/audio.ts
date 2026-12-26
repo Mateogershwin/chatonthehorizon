@@ -265,7 +265,7 @@ export class FpsAudio {
   heal(at: V3 | null, skin: GadgetId | null = null) {
     if (!this.ctx) return;
     const { node } = this.spot(at, 0.3);
-    if (skin === "sandwich" || skin === "icecream")
+    if (skin === "sandwich" || skin === "icecream" || skin === "goldapple")
       // three crunches
       for (let i = 0; i < 3; i++) {
         this.hiss(node, "bandpass", skin === "sandwich" ? 1700 : 2900, 1.6, 0.09, i * 0.2);

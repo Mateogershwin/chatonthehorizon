@@ -3,6 +3,7 @@
  * page and not of the 3D picture, so the letters stay sharp on every screen.
  */
 import type * as THREE from "three";
+import type { PassId } from "./passes";
 import { levelOf, rankOf } from "./progress";
 
 export interface TagInfo {
@@ -11,6 +12,7 @@ export interface TagInfo {
   xp?: number;
   rp?: number;
   streak?: number;
+  pass?: PassId | null;
 }
 
 const OUTLINE = "0 0 3px #150c20, 0 0 3px #150c20, 0 1px 3px #150c20, 0 2px 5px #150c20b0";
@@ -46,7 +48,11 @@ export class NameTag {
       );
       chip.style.textShadow = "none";
     }
-    add(top, info.name, "max-w-64 truncate text-xl font-black");
+    // a pass turns your name into a plate of silver or gold
+    if (info.pass) {
+      const plate = add(top, "", `df-pass df-pass-${info.pass} text-xl`);
+      add(plate, info.name, "max-w-64 truncate");
+    } else add(top, info.name, "max-w-64 truncate text-xl font-black");
     if (info.rp === undefined) return;
     const rank = rankOf(info.rp);
     const streak = info.streak && info.streak > 1 ? ` · ${info.streak} wins in a row` : "";

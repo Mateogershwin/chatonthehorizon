@@ -32,6 +32,7 @@ export const BITS: Partial<Record<GadgetId, { colors: number[]; glow?: number }>
   ramen: { colors: [0xffdf90, 0x5cb83c, 0xc87a2c] },
   cocoa: { colors: [0xfffaf2, 0x5a2f18] },
   glomekit: { colors: [0xffc531, 0xffe9a0], glow: 0xffb520 },
+  goldapple: { colors: [0xffc531, 0xfff0b8], glow: 0xffb520 },
   pineapple: { colors: [0xffd23a, 0xf5a51e, 0x3f9a3c, 0xffe680], glow: 0xffc81e },
   alarm: { colors: [0xe8b23a, 0xe03a3a, 0xfffbf0, 0x9aa4b2], glow: 0xffe0a0 },
   glomenade: { colors: [0xffc531, 0xffe9a0, 0xe08a12], glow: 0xffb520 },

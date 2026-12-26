@@ -21,6 +21,7 @@ import {
   type Progress,
 } from "@/lib/horizon/fps/progress";
 import { isMissingDuskfire } from "@/lib/horizon/fps/rewards";
+import { PASSES, readPass, type PassId } from "@/lib/horizon/fps/passes";
 import { LOOKS, itemOf } from "@/lib/horizon/fps/skins";
 import type { Studio } from "@/lib/horizon/fps/thumbs";
 
@@ -314,6 +315,17 @@ export function MatchProgress({ now, before }: { now: Progress; before: Progress
   );
 }
 
+/** Someone's name, on a plate of silver or gold if they have a pass. */
+export function PlayerName({ name, pass }: { name: string; pass: PassId | null }) {
+  if (!pass) return <span className="truncate font-bold">{name}</span>;
+  return (
+    <span className={`df-pass df-pass-${pass} max-w-full`} title={PASSES[pass].name}>
+      <span className="truncate">{name}</span>
+      <span className="sr-only"> ({PASSES[pass].name})</span>
+    </span>
+  );
+}
+
 const BOARDS: { id: BoardBy; name: string }[] = [
   { id: "rank", name: "Ranked" },
   { id: "level", name: "Level" },
@@ -392,7 +404,7 @@ export function Leaders({
                 </span>
                 <Avatar user={r} size={36} />
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="truncate font-bold">{r.display_name || r.username}</span>
+                  <PlayerName name={r.display_name || r.username || ""} pass={readPass(r.pass)} />
                   <LevelChip xp={r.xp} className="h-5 min-w-5 rounded-md text-xs" />
                   <StreakChip streak={r.streak} />
                 </span>

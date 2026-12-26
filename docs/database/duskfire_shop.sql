@@ -1,6 +1,6 @@
 -- Duskfire's daily shop and boxes: skins, wraps, elimination effects and emotes, bought with Glomes.
 -- Run in the Supabase SQL Editor, after duskfire.sql. Safe to run again: do that whenever new items are added.
--- Last items added: 24 skins that turn a weapon into another one (AK-47, AUG, AKGlome7 and more), and the Glome bundles.
+-- Last items added: skins for the seven new weapons, 18 skins for equipment, and the Prime and Aurum passes.
 -- Until it has run, the game says the shop is almost ready.
 --
 -- Prices: common 150, rare 300, epic 600, legendary 1200 Glomes.
@@ -15,6 +15,8 @@
 --   Glome Breaker, 2000 Glomes, 250 back: Glome Reaper and Glome Hammer
 --   Glome Vault,   3800 Glomes, 600 back: all four
 --   You only pay for (and get Glomes back for) the skins you don't have yet, so nobody can buy one twice.
+-- Passes: Prime 1500 Glomes (name tag and 3 skins), Aurum 3500 (name tag, 4 skins and everything in Prime).
+--   With Prime you pay 2000 for Aurum. A pass is paid once and kept. Its skins aren't in the shop or in boxes.
 -- A box never gives something you own. When you have everything of one rarity, the others share its chance.
 -- Boxes never give Glomes, and Glomes can't be bought with real money.
 -- To change a price or a chance here, change it in src/lib/horizon/fps/catalog.ts too, so the app shows the same.
@@ -242,6 +244,48 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.duskfire_buy_bundle(text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.duskfire_buy_bundle(text) TO authenticated;
+
+-- The passes: paid once with Glomes and kept forever. The Aurum Pass holds everything in the Prime Pass.
+CREATE OR REPLACE FUNCTION public.duskfire_passes()
+RETURNS TABLE (pass text, price int, items text[]) LANGUAGE sql IMMUTABLE SET search_path = public AS $$
+  SELECT * FROM (VALUES
+    ('prime', 1500, ARRAY['skin:polaris', 'skin:quicksilver', 'skin:moonblade']),
+    ('aurum', 3500, ARRAY['skin:lionheart', 'skin:sunking', 'skin:crownjewel', 'skin:goldapple'])
+  ) t(pass, price, items)
+$$;
+REVOKE ALL ON FUNCTION public.duskfire_passes() FROM PUBLIC, anon, authenticated;
+
+-- Buys a pass. Someone with Prime only pays the difference for Aurum.
+CREATE OR REPLACE FUNCTION public.duskfire_buy_pass(_pass text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  me uuid := auth.uid();
+  cost int;
+  got text[];
+BEGIN
+  IF me IS NULL THEN RAISE EXCEPTION 'Not signed in'; END IF;
+  -- one purchase at a time for each person
+  PERFORM 1 FROM public.wallets WHERE user_id = me FOR UPDATE;
+  SELECT p.price INTO cost FROM public.duskfire_passes() p WHERE p.pass = _pass;
+  IF cost IS NULL THEN RAISE EXCEPTION 'Unknown pass'; END IF;
+  IF EXISTS (SELECT 1 FROM public.duskfire_items WHERE user_id = me AND item IN ('pass:' || _pass, 'pass:aurum')) THEN
+    RAISE EXCEPTION 'You already own this';
+  END IF;
+  IF _pass = 'aurum' AND EXISTS (SELECT 1 FROM public.duskfire_items WHERE user_id = me AND item = 'pass:prime') THEN
+    cost := cost - (SELECT p.price FROM public.duskfire_passes() p WHERE p.pass = 'prime');
+  END IF;
+  UPDATE public.wallets SET glomes = glomes - cost WHERE user_id = me AND glomes >= cost;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Not enough Glomes'; END IF;
+  SELECT array_agg(i) INTO got FROM public.duskfire_passes() p, unnest(p.items || ('pass:' || p.pass)) i
+    WHERE p.pass = _pass OR _pass = 'aurum';
+  -- the pass itself carries the price, and its skins came with it
+  INSERT INTO public.duskfire_items (user_id, item, source, paid)
+    SELECT me, i, 'pass:' || _pass, CASE WHEN i = 'pass:' || _pass THEN cost ELSE 0 END FROM unnest(got) i
+    ON CONFLICT DO NOTHING;
+  RETURN jsonb_build_object('pass', _pass, 'paid', cost);
+END $$;
+REVOKE ALL ON FUNCTION public.duskfire_buy_pass(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.duskfire_buy_pass(text) TO authenticated;
 
 -- Opens a box. The server picks what's inside.
 CREATE OR REPLACE FUNCTION public.duskfire_open(_box text)

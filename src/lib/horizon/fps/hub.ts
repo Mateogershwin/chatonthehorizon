@@ -6,7 +6,7 @@ import type { Skins } from "./skins";
 
 export const HUB_START = { x: 0, z: 12 };
 export type QueueId = "teams" | "ranked" | "solo" | "range";
-export type PageId = "play" | "weapons" | "shop" | "backpack" | "leaders";
+export type PageId = "play" | "weapons" | "shop" | "backpack" | "leaders" | "passes";
 export interface Spot {
   x: number;
   z: number;
@@ -25,6 +25,7 @@ export const SPOTS: Spot[] = [
   { x: 12, z: -10.5, r: 2.1, color: 0x6aff9a, name: "SHOOTING RANGE", does: { queue: "range" } },
   { x: -15.5, z: 0.5, r: 1.6, color: 0xffd34a, name: "SHOP", does: { open: "shop" } },
   { x: -15.5, z: 9, r: 1.6, color: 0xc07aff, name: "BACKPACK", does: { open: "backpack" } },
+  { x: -16.6, z: -5.6, r: 1.5, color: 0xffcf4a, name: "GAME PASS", does: { open: "passes" } },
   { x: 15.5, z: 0.5, r: 1.6, color: 0xff8a3c, name: "WEAPONS", does: { open: "weapons" } },
   { x: 15.5, z: 9, r: 1.6, color: 0x5ad8ff, name: "LEADERBOARD", does: { open: "leaders" } },
 ];
@@ -77,6 +78,7 @@ export const HUB: MapDef = {
     ...stall(-18, 0.5),
     ["container", 19.4, 0, 9, 2.4, 2.6, 6],
     ["container", -19.4, 0, 9, 2.4, 2.6, 6],
+    ["container", -19.6, 0, -5.6, 2.2, 2.6, 4.6],
     // a stage in the middle, with steps on two sides
     ["platform", 0, 0, 0, 7, 0.8, 7],
     ["platform", 0, 0, 4, 4, 0.4, 1],
@@ -98,8 +100,8 @@ export const HUB: MapDef = {
     return {
       text: s.name,
       color: s.color,
-      x: wall ? s.x + wall * (s.z > 5 ? 2.6 : 0.2) : s.x,
-      y: wall ? (s.z > 5 ? 2 : 3.9) : 3.75,
+      x: wall ? s.x + wall * (s.z > 5 ? 2.6 : s.z < 0 ? 1.82 : 0.2) : s.x,
+      y: wall ? (s.z > 5 || s.z < 0 ? 2 : 3.9) : 3.75,
       z: wall ? s.z : s.z - 2.5,
       w: wall ? 4.4 : 4.6,
       turn: wall ? (-wall * Math.PI) / 2 : 0,

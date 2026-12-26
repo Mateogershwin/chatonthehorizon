@@ -35,6 +35,7 @@ import {
 } from "@/lib/horizon/fps/skins";
 import { EARNED, needText } from "@/lib/horizon/fps/progress";
 import { RARITY } from "@/lib/horizon/fps/catalog";
+import { passWith } from "@/lib/horizon/fps/passes";
 import type { Studio, Subject } from "@/lib/horizon/fps/thumbs";
 import {
   EQUIP_IDS,
@@ -61,6 +62,8 @@ export const ALL_GEAR: GearId[] = [...ALL_WEAPONS, ...EQUIP_IDS];
 
 /** Where a locked skin comes from. */
 const howToGet = (l: LookId) => {
+  const pass = passWith(l);
+  if (pass) return `Comes with the ${pass.name}`;
   const by = EARNED.find((e) => e.look === l);
   return by ? needText(by) : "Find it in the shop or in a box";
 };
@@ -411,6 +414,11 @@ export function LookPicker({
                   </span>
                   {LOOKS[l].owner && (
                     <span className="text-xs font-bold text-amber-300">Owner weapon</span>
+                  )}
+                  {passWith(l) && (
+                    <span className="text-xs font-bold text-amber-300">
+                      {passWith(l)!.name} skin
+                    </span>
                   )}
                   {LOOKS[l].rarity && (
                     <span

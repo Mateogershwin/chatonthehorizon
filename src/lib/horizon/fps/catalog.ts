@@ -4,6 +4,7 @@
  */
 import { EMOTES, EMOTE_IDS, type EmoteId } from "./emotes";
 import { EARNED } from "./progress";
+import { PASSES, PASS_IDS, passItem } from "./passes";
 import {
   CHRISTMAS_LOOKS,
   LOOKS,
@@ -200,11 +201,12 @@ export function bundleDeal(b: Bundle, found: readonly string[]) {
   return { left: n, price: n * b.each, back: n * b.back, apart };
 }
 
-/** Every item there is, with the Christmas wraps that the shop never sells. */
+/** Every item there is, with the things that the shop never sells one by one. */
 export const ALL_ITEMS: readonly string[] = [
   ...CATALOG.map((x) => x.item),
   ...CHRISTMAS_LOOKS.map(itemOf),
   ...EARNED.map((x) => itemOf(x.look)),
+  ...PASS_IDS.flatMap((id) => [passItem(id), ...PASSES[id].looks.map(itemOf)]),
 ];
 
 /** Everything, with the overpowered weapons only Horizon's owner has. */

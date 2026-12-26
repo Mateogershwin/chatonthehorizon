@@ -32,12 +32,14 @@ import {
 import { EmoteMenu, HubScreen } from "@/components/horizon/fps-hub";
 import { LoadoutPanel } from "@/components/horizon/fps-loadout";
 import { BannedScreen, OwnerPanel } from "@/components/horizon/fps-owner";
+import { PassPage } from "@/components/horizon/fps-passes";
 import { ExtrasPicker, ShopTab } from "@/components/horizon/fps-shop";
 import { EFFECT_IDS, type EffectId, type Item, usable } from "@/lib/horizon/fps/catalog";
 import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
 import { armed, cleanPowers, isOverpowered, type Powers } from "@/lib/horizon/fps/powers";
 import { finishRun, startRun, type Payout } from "@/lib/horizon/fps/rewards";
+import { passOf, type PassId } from "@/lib/horizon/fps/passes";
 import {
   LOOKS,
   OWNER_LOOKS,
@@ -66,6 +68,7 @@ import {
   Standing,
   progressKey,
   useProgress,
+  PlayerName,
 } from "@/components/horizon/fps-ranks";
 import type { PageId, QueueId } from "@/lib/horizon/fps/hub";
 import type { Card } from "@/lib/horizon/fps/hub-net";
@@ -236,6 +239,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
   );
   const { loadout, skins } = gear;
   const octo = !!gear.powers.octo;
+  const pass = passOf(owned);
   const card = useMemo<Card>(
     () => ({
       name,
@@ -245,8 +249,9 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
       loadout,
       skins,
       octo,
+      pass,
     }),
-    [name, progress, loadout, skins, octo],
+    [name, progress, loadout, skins, octo, pass],
   );
   if (progress?.banned) return <BannedScreen onBack={onBack} />;
   const shown = page ?? (flat ? "play" : null);
@@ -345,12 +350,13 @@ function Lobby({
   onPlay: (ranked: boolean) => void;
   onRange: () => void;
 }) {
-  const { uid, roles } = useHorizon();
+  const { uid, me, roles } = useHorizon();
+  const name = me?.display_name || me?.username || "You";
   const { progress, missing: unready } = useProgress(uid);
   // ranked needs somewhere to keep your points
   const ranked = save.ranked && !!progress;
   const [fresh, setFresh] = useState<GearId>();
-  const wear = (item: Item, stay = false) => {
+  const wear = (item: Pick<Item, "look" | "effect" | "emote">, stay = false) => {
     if (item.effect) update({ effect: item.effect });
     if (item.emote) update({ victory: item.emote });
     const look = item.look;
@@ -411,7 +417,7 @@ function Lobby({
         </div>
 
         <nav
-          className="flex w-fit max-w-full overflow-x-auto rounded-full bg-white/10 p-1"
+          className="flex w-fit max-w-full flex-wrap rounded-3xl bg-white/10 p-1 sm:rounded-full"
           aria-label="Duskfire"
         >
           {(
@@ -420,6 +426,7 @@ function Lobby({
               ["weapons", "Weapons"],
               ["shop", "Shop"],
               ["backpack", "Backpack"],
+              ["passes", "Game Pass"],
               ["leaders", "Leaderboard"],
             ] as const
           ).map(([id, text]) => (
@@ -428,7 +435,7 @@ function Lobby({
               onClick={() => setTab(id)}
               aria-current={tab === id ? "page" : undefined}
               className={cn(
-                "rounded-full px-2.5 py-2 font-display text-xs font-extrabold transition sm:px-6 sm:text-base",
+                "whitespace-nowrap rounded-full px-2.5 py-2 font-display text-xs font-extrabold transition sm:px-6 sm:text-base",
                 tab === id ? "bg-white text-[#1a1026]" : "text-white/80 hover:text-white",
               )}
             >
@@ -436,6 +443,16 @@ function Lobby({
             </button>
           ))}
         </nav>
+        {tab === "passes" && (
+          <PassPage
+            uid={uid}
+            name={name}
+            owned={owned}
+            found={found}
+            studio={studio}
+            onWear={(look) => wear({ look })}
+          />
+        )}
         {tab === "leaders" && <Leaders uid={uid} studio={studio} />}
         {tab === "shop" && (
           <ShopTab
@@ -1050,7 +1067,7 @@ function Arena({
       )}
       {board && !result && mode !== "range" && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 p-4">
-          <Board rows={board} mode={mode} />
+          <Board rows={board} mode={mode} pass={passOf(owned)} />
         </div>
       )}
       {arming && !result && (
@@ -1082,6 +1099,7 @@ function Arena({
           before={before}
           after={after}
           mode={mode}
+          pass={passOf(owned)}
           onAgain={onAgain}
           onLeave={onLeave}
         />
@@ -1879,7 +1897,16 @@ function PauseMenu({
   );
 }
 
-function Board({ rows, mode }: { rows: BoardRow[]; mode: ModeId }) {
+function Board({
+  rows,
+  mode,
+  pass,
+}: {
+  rows: BoardRow[];
+  mode: ModeId;
+  /** Yours. Bots don't have one. */
+  pass: PassId | null;
+}) {
   const mine = rows.find((r) => r.me)?.team;
   const groups =
     mode === "solo"
@@ -1905,7 +1932,7 @@ function Board({ rows, mode }: { rows: BoardRow[]; mode: ModeId }) {
             {g.rows.map((r) => (
               <tr key={r.id} className={cn("border-t border-white/10", r.me && "text-amber-300")}>
                 <td className="truncate py-1.5 font-bold">
-                  {r.name}
+                  {r.me ? <PlayerName name={r.name} pass={pass} /> : r.name}
                   {r.banned ? (
                     <span className="ml-1.5 rounded bg-rose-600 px-1 text-[10px] text-white">
                       BANNED
@@ -1933,6 +1960,7 @@ function EndScreen({
   before,
   after,
   mode,
+  pass,
   onAgain,
   onLeave,
 }: {
@@ -1941,6 +1969,7 @@ function EndScreen({
   before: Progress | null;
   after: Progress | null;
   mode: ModeId;
+  pass: PassId | null;
   onAgain: () => void;
   onLeave: () => void;
 }) {
@@ -1962,7 +1991,7 @@ function EndScreen({
         </div>
         {after && <MatchProgress now={after} before={before} />}
         {payout?.counted && <Earned payout={payout} />}
-        <Board rows={result.rows} mode={mode} />
+        <Board rows={result.rows} mode={mode} pass={pass} />
         <div className="flex gap-3">
           <button
             onClick={onLeave}

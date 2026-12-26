@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { passWith } from "./passes";
 import { describe, expect, it } from "vitest";
 import { CATALOG } from "./catalog";
 import { GADGETS, buildGadget, type GadgetId } from "./gadgets";
@@ -19,12 +20,12 @@ import {
 const IDS = Object.keys(GADGETS) as GadgetId[];
 
 describe("equipment skins", () => {
-  it("gives every piece of equipment a skin that's sold in the shop", () => {
+  it("gives every piece of equipment a skin that's sold in the shop or comes with a pass", () => {
     for (const id of EQUIP_IDS) expect(IDS.some((g) => fits(g, id))).toBe(true);
     for (const g of IDS) {
       expect(isGadget(g)).toBe(true);
       expect(LOOKS[g].kind).toBe("skin");
-      expect(CATALOG.some((x) => x.item === itemOf(g))).toBe(true);
+      expect(CATALOG.some((x) => x.item === itemOf(g)) || !!passWith(g)).toBe(true);
       expect(GADGET_SHADES[g]).toBeDefined();
     }
   });
