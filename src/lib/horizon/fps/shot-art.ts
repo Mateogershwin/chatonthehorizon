@@ -151,6 +151,69 @@ export const SHOT_ART: Record<Exclude<TwistId, ScopeId>, ShotArt> = {
     ],
   },
   glomereaper: { notes: CHIME },
+  emberfang: { notes: [[95, 60, 0.4, 0.22, 0.02, "sawtooth"]] },
+  stormcoil: {
+    flash: 0x8fd8ff,
+    tracer: [0x9fe4ff, 0xc9a6ff],
+    wide: 1.8,
+    bits: [0xbfeaff, 0x7a9cff],
+    bitSize: 0.7,
+    bang: { thump: 230, crack: 5200, tail: 0.08, gain: 0.3 },
+    notes: [[1900, 240, 0.26, 0.07, 0, "sawtooth"]],
+  },
+  wyrmbone: {
+    flash: 0xff8a2a,
+    tracer: [0xff7a1f, 0xffc04a],
+    wide: 1.5,
+    bits: [0xff8a2a, 0xe8dcc0],
+    bang: { thump: 88, crack: 1500, tail: 0.2, gain: 0.55 },
+    notes: [[130, 70, 0.34, 0.16, 0, "sawtooth"]],
+  },
+  starblade: {
+    notes: [
+      [2093, 2637, 0.14, 0.2, 0.02, "sine"],
+      [3136, 2349, 0.1, 0.3, 0.08, "sine"],
+    ],
+  },
+  laureate: {
+    flash: 0xffd35a,
+    tracer: [0xffe08a, 0xffffff],
+    wide: 1.5,
+    bits: GOLD,
+    bang: { thump: 72, crack: 1700, tail: 0.45, gain: 0.85 },
+    notes: [
+      [784, 784, 0.16, 0.14, 0.03, "triangle"],
+      [1047, 1047, 0.14, 0.22, 0.12, "triangle"],
+    ],
+  },
+  prism: {
+    flash: 0xf0f8ff,
+    tracer: [0xff5a6a, 0xffd34a, 0x5aff8a, 0x5ab8ff, 0xc07aff],
+    wide: 2.6,
+    bits: [0xffffff, 0xff8a9a, 0x8affb0, 0x8ac8ff, 0xd8a6ff],
+    bitSize: 1.2,
+    bang: { thump: 70, crack: 2600, tail: 0.6, gain: 0.8 },
+    notes: [
+      [1568, 1568, 0.16, 0.4, 0.02, "sine"],
+      [2349, 2349, 0.12, 0.5, 0.06, "sine"],
+      [3136, 3136, 0.09, 0.6, 0.1, "sine"],
+    ],
+  },
+  eclipse: {
+    notes: [
+      [62, 40, 0.8, 0.5, 0, "sine"],
+      [622, 311, 0.14, 0.5, 0.05, "triangle"],
+    ],
+  },
+  hotstreak: {
+    flash: 0xff7a1f,
+    tracer: [0xff5a1f, 0xffb03a],
+    wide: 1.8,
+    bits: [0xff5a1f, 0xffc04a, 0x3a3a3a],
+    muzzle: "smoke",
+    bang: { thump: 110, crack: 1900, tail: 0.2, gain: 0.55 },
+    notes: [[180, 90, 0.3, 0.14, 0, "sawtooth"]],
+  },
   glomehammer: { notes: [[196, 392, 0.4, 0.4, 0.2, "triangle"], ...CHIME] },
 };
 

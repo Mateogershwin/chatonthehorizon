@@ -39,6 +39,16 @@ import { LOOKS, lookOf, ownedSkins, putOn, type LookId, type Skins } from "@/lib
 import { gunOf, type ScopeId, type TwistId } from "@/lib/horizon/fps/twists";
 import { isScope } from "@/lib/horizon/fps/shot-art";
 import { FpsGame, nameOf, type BoardRow, type Hud, type Result } from "@/lib/horizon/fps/game";
+import {
+  EarnedTrack,
+  Leaders,
+  MatchProgress,
+  RankBadge,
+  Standing,
+  progressKey,
+  useProgress,
+} from "@/components/horizon/fps-ranks";
+import { duskfireProgress, rankOf, startRanked, type Progress } from "@/lib/horizon/fps/progress";
 import { MATCH_MODES, MODES, type ModeId } from "@/lib/horizon/fps/sim";
 import type { Difficulty } from "@/lib/horizon/fps/bots";
 import type { Quality } from "@/lib/horizon/fps/view";
@@ -69,6 +79,7 @@ interface Save {
   victory: EmoteId;
   map: MapId | "random";
   mode: ModeId;
+  ranked: boolean;
   difficulty: Difficulty;
   sensitivity: number;
   volume: number;
@@ -85,6 +96,7 @@ const FRESH: Save = {
   victory: "cheer",
   map: "random",
   mode: "teams",
+  ranked: false,
   difficulty: "normal",
   sensitivity: 1,
   volume: 0.6,
@@ -108,6 +120,7 @@ function loadSave(uid: string | null | undefined): Save {
       victory: EMOTE_IDS.find((x) => x === raw.victory) ?? "cheer",
       map: MAP_IDS.find((m) => m === raw.map) ?? "random",
       mode: raw.mode === "solo" ? "solo" : "teams",
+      ranked: raw.ranked === true,
       difficulty:
         raw.difficulty === "easy" || raw.difficulty === "hard" ? raw.difficulty : "normal",
       sensitivity: num(raw.sensitivity, 1, 0.2, 3),
@@ -135,7 +148,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
   const { uid, me, roles } = useHorizon();
   const name = me?.display_name || me?.username || "You";
   const [save, setSave] = useState<Save>(() => loadSave(uid));
-  const [playing, setPlaying] = useState<"match" | "range" | null>(null);
+  const [playing, setPlaying] = useState<"match" | "ranked" | "range" | null>(null);
   const [round, setRound] = useState(0);
   const [studio, setStudio] = useState<Studio | null>(null);
   const { state } = useDuskfire(uid);
@@ -177,6 +190,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
         <Arena
           key={round}
           practice={playing === "range"}
+          ranked={playing === "ranked"}
           name={name}
           save={save}
           update={update}
@@ -193,9 +207,9 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
           owned={owned}
           found={found}
           onBack={onBack}
-          onPlay={() => {
+          onPlay={(ranked) => {
             setRound((n) => n + 1);
-            setPlaying("match");
+            setPlaying(ranked ? "ranked" : "match");
           }}
           onRange={() => {
             setRound((n) => n + 1);
@@ -235,11 +249,14 @@ function Lobby({
   owned: readonly string[];
   found: readonly string[];
   onBack: () => void;
-  onPlay: () => void;
+  onPlay: (ranked: boolean) => void;
   onRange: () => void;
 }) {
   const { uid } = useHorizon();
-  const [tab, setTab] = useState<"play" | "shop" | "locker">("play");
+  const [tab, setTab] = useState<"play" | "shop" | "locker" | "leaders">("play");
+  const { progress, missing: unready } = useProgress(uid);
+  // ranked needs somewhere to keep your points
+  const ranked = save.ranked && !!progress;
   const [fresh, setFresh] = useState<WeaponId>();
   const wear = (item: Item, stay = false) => {
     if (item.effect) update({ effect: item.effect });
@@ -298,6 +315,7 @@ function Lobby({
               ["play", "Play"],
               ["shop", "Shop"],
               ["locker", "Locker"],
+              ["leaders", "Leaderboard"],
             ] as const
           ).map(([id, text]) => (
             <button
@@ -305,7 +323,7 @@ function Lobby({
               onClick={() => setTab(id)}
               aria-current={tab === id ? "page" : undefined}
               className={cn(
-                "rounded-full px-6 py-2 font-display font-extrabold transition",
+                "rounded-full px-3.5 py-2 font-display text-sm font-extrabold transition sm:px-6 sm:text-base",
                 tab === id ? "bg-white text-[#1a1026]" : "text-white/80 hover:text-white",
               )}
             >
@@ -313,6 +331,7 @@ function Lobby({
             </button>
           ))}
         </nav>
+        {tab === "leaders" && <Leaders uid={uid} />}
         {tab === "shop" && (
           <ShopTab
             uid={uid}
@@ -346,15 +365,39 @@ function Lobby({
         )}
         {tab === "play" && (
           <>
+            {progress && <Standing progress={progress} />}
             <div className="grid gap-3 md:grid-cols-2">
+              <button
+                onClick={() => update({ ranked: true })}
+                disabled={!progress}
+                aria-pressed={ranked}
+                className={cn(
+                  "flex items-center gap-4 rounded-2xl border-2 p-4 text-left transition md:col-span-2",
+                  ranked
+                    ? "border-amber-300 bg-gradient-to-r from-amber-400/25 to-rose-500/25"
+                    : "border-amber-300/40 bg-amber-400/10 enabled:hover:border-amber-300",
+                )}
+              >
+                <RankBadge rp={progress?.rp ?? 0} className="h-16 w-20 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="font-display text-lg font-extrabold">Ranked</span>
+                  <span className="mt-0.5 block text-sm text-white/70">
+                    {!uid
+                      ? "Sign in to climb from Bronze to Duskfire."
+                      : unready
+                        ? "Ranked is almost ready. Every other mode works already."
+                        : "Team Clash on a surprise map. Win to climb from Bronze to Duskfire, lose or leave and you drop."}
+                  </span>
+                </span>
+              </button>
               {MATCH_MODES.map((id) => (
                 <button
                   key={id}
-                  onClick={() => update({ mode: id })}
-                  aria-pressed={save.mode === id}
+                  onClick={() => update({ mode: id, ranked: false })}
+                  aria-pressed={!ranked && save.mode === id}
                   className={cn(
                     "rounded-2xl border-2 p-4 text-left transition",
-                    save.mode === id
+                    !ranked && save.mode === id
                       ? "border-orange-400 bg-orange-500/20"
                       : "border-white/10 bg-white/5 hover:border-white/30",
                   )}
@@ -379,7 +422,8 @@ function Lobby({
             </div>
 
             <Tasks uid={uid} studio={studio} />
-            <MapPicker value={save.map} onChange={(map) => update({ map })} />
+            <EarnedTrack progress={progress} owned={owned} studio={studio} />
+            {!ranked && <MapPicker value={save.map} onChange={(map) => update({ map })} />}
             <LoadoutPicker
               skins={ownedSkins(save.skins, owned, ALL_WEAPONS)}
               value={save.loadout}
@@ -392,17 +436,19 @@ function Lobby({
         )}
       </div>
       <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 border-t border-white/10 bg-[#120b1c]/90 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-        <Choice
-          label="Bots"
-          options={DIFFS.map((d) => [d.id, d.name] as const)}
-          value={save.difficulty}
-          onChange={(difficulty) => update({ difficulty })}
-        />
+        {!ranked && (
+          <Choice
+            label="Bots"
+            options={DIFFS.map((d) => [d.id, d.name] as const)}
+            value={save.difficulty}
+            onChange={(difficulty) => update({ difficulty })}
+          />
+        )}
         <button
-          onClick={onPlay}
+          onClick={() => onPlay(ranked)}
           className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-10 py-3 font-display text-lg font-extrabold shadow-lg shadow-orange-600/30 transition hover:brightness-110"
         >
-          <Play className="h-5 w-5" /> Play
+          <Play className="h-5 w-5" /> {ranked ? "Play ranked" : "Play"}
         </button>
       </div>
     </div>
@@ -639,6 +685,7 @@ function Controls() {
 
 function Arena({
   practice,
+  ranked,
   name,
   save,
   update,
@@ -649,6 +696,8 @@ function Arena({
 }: {
   /** The shooting range, which pays nothing and never ends. */
   practice: boolean;
+  /** Counts for your rank: always Team Clash, on any map, against bots as good as you. */
+  ranked: boolean;
   name: string;
   save: Save;
   update: Update;
@@ -672,9 +721,12 @@ function Arena({
   const [failed, setFailed] = useState(false);
   const [payout, setPayout] = useState<Payout | null>(null);
   const [place] = useState<MapId>(() =>
-    save.map === "random" ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)]! : save.map,
+    ranked || save.map === "random"
+      ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)]!
+      : save.map,
   );
-  const [mode] = useState<ModeId>(practice ? "range" : save.mode);
+  const [mode] = useState<ModeId>(practice ? "range" : ranked ? "teams" : save.mode);
+  const modeName = ranked ? "Ranked" : MODES[mode].name;
   const placeName = mode === "range" ? MODES.range.name : MAPS[place].name;
   const first = useRef({
     save,
@@ -683,20 +735,34 @@ function Arena({
   });
   const { uid } = useHorizon();
   const qc = useQueryClient();
+  // how things were before the match, to show what changed
+  const [before] = useState(() => qc.getQueryData<Progress>(progressKey(uid)) ?? null);
+  const [difficulty] = useState(() =>
+    ranked && before ? rankOf(before.rp).tier.bots : save.difficulty,
+  );
+  const [after, setAfter] = useState<Progress | null>(null);
 
   useEffect(() => {
     const { save: s, skins, effect, victory, emotes } = first.current;
-    // the server times the match and pays for it once, when it ends or you leave
-    const run = uid && mode !== "range" ? startRun().catch(() => null) : null;
+    // the server times the match from when you go in, and pays for it once, when it ends or you leave
+    let run: Promise<string | null> | null = null;
+    const enter = () => {
+      if (uid && mode !== "range") run ??= (ranked ? startRanked() : startRun()).catch(() => null);
+    };
     let paid = false;
     const collect = async (g: FpsGame) => {
       if (paid) return null;
       paid = true;
       const tally = g.tally();
-      const id = tally.kills || tally.done ? await run : null;
+      const id = await run;
       if (!id) return null;
       const p = await finishRun(id, tally).catch(() => null);
       void qc.invalidateQueries({ queryKey: duskfireKey(uid) });
+      void qc.invalidateQueries({ queryKey: ["duskfire-leaders"] });
+      void qc
+        .fetchQuery({ queryKey: progressKey(uid), queryFn: duskfireProgress })
+        .then((now) => now.last?.run === id && setAfter(now))
+        .catch(() => undefined);
       if (p && p.ko_glomes + p.task_glomes > 0) {
         void qc.invalidateQueries({ queryKey: ["wallet", uid] });
         void qc.invalidateQueries({ queryKey: ["glome-leaderboard"] });
@@ -710,7 +776,7 @@ function Arena({
         map.current,
         {
           mode,
-          difficulty: s.difficulty,
+          difficulty,
           name,
           map: place,
           loadout: s.loadout,
@@ -726,6 +792,7 @@ function Arena({
         {
           hud: setHud,
           paused: (p, loadout) => {
+            if (!p) enter();
             setPaused(p);
             setArming(loadout);
           },
@@ -757,7 +824,7 @@ function Arena({
       setFailed(true);
       return undefined;
     }
-  }, [name, touch, update, uid, qc, place, mode]);
+  }, [name, touch, update, uid, qc, place, mode, ranked, difficulty]);
 
   useEffect(() => {
     game.current?.tune(save);
@@ -831,6 +898,7 @@ function Arena({
           hud={hud}
           touch={touch}
           mode={mode}
+          title={modeName}
           place={placeName}
           onLoadout={() => game.current?.chooseLoadout()}
         />
@@ -862,7 +930,7 @@ function Arena({
         <LoadoutScreen
           practice={practice}
           when={!hud || hud.countdown > 0 ? "start" : hud.alive ? "alive" : "out"}
-          place={practice ? placeName : `${MODES[mode].name} · ${placeName}`}
+          place={practice ? placeName : `${modeName} · ${placeName}`}
           touch={touch}
           onGo={() => game.current?.pause(false)}
           onLeave={onLeave}
@@ -884,6 +952,8 @@ function Arena({
         <EndScreen
           result={result}
           payout={payout}
+          before={before}
+          after={after}
           mode={mode}
           onAgain={onAgain}
           onLeave={onLeave}
@@ -1118,12 +1188,14 @@ function HudLayer({
   hud,
   touch,
   mode,
+  title,
   place,
   onLoadout,
 }: {
   hud: Hud;
   touch: boolean;
   mode: ModeId;
+  title: string;
   place: string;
   onLoadout: () => void;
 }) {
@@ -1362,7 +1434,7 @@ function HudLayer({
       {hud.countdown > 0 && (
         <div className="absolute inset-x-0 top-1/4 text-center [text-shadow:0_3px_12px_#000]">
           <p className="text-lg">
-            {MODES[mode].name} · {place}
+            {title} · {place}
           </p>
           <p className="font-display text-8xl font-black">{Math.ceil(hud.countdown)}</p>
         </div>
@@ -1759,12 +1831,16 @@ function Board({ rows, mode }: { rows: BoardRow[]; mode: ModeId }) {
 function EndScreen({
   result,
   payout,
+  before,
+  after,
   mode,
   onAgain,
   onLeave,
 }: {
   result: Result;
   payout: Payout | null;
+  before: Progress | null;
+  after: Progress | null;
   mode: ModeId;
   onAgain: () => void;
   onLeave: () => void;
@@ -1785,6 +1861,7 @@ function EndScreen({
               : `You finished in place ${result.place} of ${result.rows.length}`}
           </p>
         </div>
+        {after && <MatchProgress now={after} before={before} />}
         {payout?.counted && <Earned payout={payout} />}
         <Board rows={result.rows} mode={mode} />
         <div className="flex gap-3">
