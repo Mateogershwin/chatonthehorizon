@@ -85,6 +85,8 @@ RETURNS TABLE (item text, kind text, rarity text) LANGUAGE sql IMMUTABLE SET sea
     ('skin:blunderbuss', 'skin', 'rare'),
     ('skin:popper', 'skin', 'common'),
     ('skin:karambit', 'skin', 'epic'),
+    ('skin:balisong', 'skin', 'epic'),
+    ('skin:glomeyrambit', 'skin', 'legendary'),
     ('skin:boxing', 'skin', 'rare'),
     ('skin:laserblade', 'skin', 'legendary'),
     ('skin:guitar', 'skin', 'epic'),
@@ -183,7 +185,7 @@ RETURNS TABLE (bundle text, items text[], each int, back int) LANGUAGE sql IMMUT
   SELECT * FROM (VALUES
     ('rush', ARRAY['skin:akglome', 'skin:glomeagle'], 1000, 125),
     ('breaker', ARRAY['skin:glomereaper', 'skin:glomehammer'], 1000, 125),
-    ('vault', ARRAY['skin:akglome', 'skin:glomeagle', 'skin:glomereaper', 'skin:glomehammer'], 950, 150)
+    ('vault', ARRAY['skin:akglome', 'skin:glomeagle', 'skin:glomereaper', 'skin:glomehammer', 'skin:glomeyrambit'], 950, 150)
   ) t(bundle, items, each, back)
 $$;
 REVOKE ALL ON FUNCTION public.duskfire_bundles() FROM PUBLIC, anon, authenticated;
