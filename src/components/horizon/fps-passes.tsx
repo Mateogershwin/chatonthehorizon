@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { GlomeIcon } from "@/components/horizon/cosmetics";
+import { GiftButton, GiftDialog, type Present } from "@/components/horizon/fps-gift";
 import { Picture, duskfireKey } from "@/components/horizon/fps-lobby";
 import { PlayerName } from "@/components/horizon/fps-ranks";
 import { errMsg, useWallet } from "@/lib/horizon/data";
@@ -53,6 +54,7 @@ export function PassPage({
   const { data: wallet } = useWallet(uid ?? "");
   const glomes = wallet?.glomes ?? 0;
   const [asking, setAsking] = useState<PassId | null>(null);
+  const [gift, setGift] = useState<Present | null>(null);
   const [busy, setBusy] = useState(false);
 
   const buy = async (p: Pass) => {
@@ -141,39 +143,49 @@ export function PassPage({
                   );
                 })}
               </ul>
-              {mine ? (
-                <p className="mt-4 flex items-center justify-center gap-1.5 rounded-full bg-emerald-500/25 px-4 py-3 font-bold">
-                  <Check className="h-5 w-5" /> It's yours
-                </p>
-              ) : !uid ? (
-                <p className="mt-4 rounded-full bg-white/10 px-4 py-3 text-center font-bold">
-                  Sign in to get a pass
-                </p>
-              ) : (
-                <button
-                  disabled={busy || glomes < price}
-                  onClick={() => void buy(p)}
-                  onBlur={() => asking === id && !busy && setAsking(null)}
-                  className={cn(
-                    "mt-4 flex w-full items-center justify-center gap-1.5 rounded-full px-4 py-3 font-display text-lg font-extrabold tabular-nums transition disabled:opacity-80",
-                    asking === id
-                      ? "bg-gradient-to-r from-orange-500 to-rose-500"
-                      : glomes < price
-                        ? "bg-white/15"
-                        : cn("hover:brightness-110", STYLE[id].buy),
-                  )}
-                >
-                  {glomes < price ? (
-                    <>
-                      <GlomeIcon className="h-5 w-5" /> {price - glomes} more to get it
-                    </>
-                  ) : (
-                    <>
-                      {asking === id ? "Confirm" : "Buy"} <GlomeIcon className="h-5 w-5" /> {price}
-                    </>
-                  )}
-                </button>
-              )}
+              <div className="mt-4 flex gap-2">
+                {mine ? (
+                  <p className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-500/25 px-4 py-3 font-bold">
+                    <Check className="h-5 w-5" /> It's yours
+                  </p>
+                ) : !uid ? (
+                  <p className="flex-1 rounded-full bg-white/10 px-4 py-3 text-center font-bold">
+                    Sign in to get a pass
+                  </p>
+                ) : (
+                  <button
+                    disabled={busy || glomes < price}
+                    onClick={() => void buy(p)}
+                    onBlur={() => asking === id && !busy && setAsking(null)}
+                    className={cn(
+                      "flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-3 font-display text-lg font-extrabold tabular-nums transition disabled:opacity-80",
+                      asking === id
+                        ? "bg-gradient-to-r from-orange-500 to-rose-500"
+                        : glomes < price
+                          ? "bg-white/15"
+                          : cn("hover:brightness-110", STYLE[id].buy),
+                    )}
+                  >
+                    {glomes < price ? (
+                      <>
+                        <GlomeIcon className="h-5 w-5" /> {price - glomes} more to get it
+                      </>
+                    ) : (
+                      <>
+                        {asking === id ? "Confirm" : "Buy"} <GlomeIcon className="h-5 w-5" />{" "}
+                        {price}
+                      </>
+                    )}
+                  </button>
+                )}
+                {uid && (
+                  <GiftButton
+                    name={`the ${p.name}`}
+                    className="px-4"
+                    onClick={() => setGift({ item: passItem(id), price: p.price })}
+                  />
+                )}
+              </div>
               {!mine && price < p.price && (
                 <p className="mt-2 text-center text-xs text-white/75">
                   {p.price - price} off because you have the Prime Pass.
@@ -183,6 +195,7 @@ export function PassPage({
           );
         })}
       </div>
+      <GiftDialog gift={gift} onClose={() => setGift(null)} />
     </section>
   );
 }

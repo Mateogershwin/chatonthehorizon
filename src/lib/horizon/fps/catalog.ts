@@ -98,6 +98,11 @@ export const CATALOG: Item[] = [
   }),
 ];
 export const itemInfo = (item: string) => CATALOG.find((x) => x.item === item);
+/** The name of anything that can be a gift, passes too. */
+export const itemName = (item: string) =>
+  itemInfo(item)?.name ??
+  PASS_IDS.map((id) => PASSES[id]).find((p) => passItem(p.id) === item)?.name ??
+  "a Duskfire item";
 
 export type BoxId = "skin" | "box1" | "box2" | "box3";
 export interface Box {

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { GlomeIcon } from "@/components/horizon/cosmetics";
 import { Changes } from "@/components/horizon/fps-changes";
+import { GiftButton, GiftDialog, type Present } from "@/components/horizon/fps-gift";
 import { Picture, duskfireKey, picked } from "@/components/horizon/fps-lobby";
 import { errMsg, useWallet } from "@/lib/horizon/data";
 import {
@@ -160,6 +161,7 @@ function Shelves({
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState<{ box: BoxId; count: number; items: Item[] } | null>(null);
+  const [gift, setGift] = useState<Present | null>(null);
   const [counts, setCounts] = useState<Partial<Record<BoxId, number>>>({});
 
   const refresh = () =>
@@ -231,7 +233,13 @@ function Shelves({
     );
 
   /** Buttons that spend Glomes ask once more before they do. */
-  const spend = (key: string, price: number, label: string, go: () => void) => {
+  const spend = (
+    key: string,
+    price: number,
+    label: string,
+    go: () => void,
+    look = "mt-3 w-full px-4",
+  ) => {
     const short = glomes < price;
     const sure = asking === key;
     return (
@@ -240,7 +248,8 @@ function Shelves({
         onClick={() => (sure ? go() : setAsking(key))}
         onBlur={() => sure && setAsking(null)}
         className={cn(
-          "mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition disabled:opacity-60",
+          "inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-sm font-bold transition disabled:opacity-60",
+          look,
           sure
             ? "bg-gradient-to-r from-orange-500 to-rose-500"
             : "bg-white/10 enabled:hover:bg-white/20",
@@ -301,16 +310,22 @@ function Shelves({
                   {about(item)}. {item.blurb}
                   {item.look && <Changes look={item.look} />}
                 </span>
-                {mine ? (
-                  <button
-                    onClick={() => onWear(item)}
-                    className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-emerald-500/25 px-4 py-2 text-sm font-bold hover:bg-emerald-500/40"
-                  >
-                    <Check className="h-4 w-4" /> Use it
-                  </button>
-                ) : (
-                  spend(item.item, price, "Buy", () => void buy(item))
-                )}
+                <div className="mt-3 flex gap-2">
+                  {mine ? (
+                    <button
+                      onClick={() => onWear(item)}
+                      className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-500/25 px-3 py-2 text-sm font-bold hover:bg-emerald-500/40"
+                    >
+                      <Check className="h-4 w-4" /> Use it
+                    </button>
+                  ) : (
+                    spend(item.item, price, "Buy", () => void buy(item), "min-w-0 flex-1 px-3")
+                  )}
+                  <GiftButton
+                    name={item.name}
+                    onClick={() => setGift({ item: item.item, price })}
+                  />
+                </div>
               </li>
             );
           })}
@@ -471,6 +486,7 @@ function Shelves({
         </ul>
       </section>
 
+      <GiftDialog gift={gift} onClose={() => setGift(null)} />
       {opening && (
         <Opening
           box={opening.box}

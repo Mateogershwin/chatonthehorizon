@@ -29,6 +29,7 @@ import {
   duskfireKey,
   useDuskfire,
 } from "@/components/horizon/fps-lobby";
+import { useGiftNews } from "@/components/horizon/fps-gift";
 import { EmoteMenu, HubScreen } from "@/components/horizon/fps-hub";
 import { LoadoutPanel } from "@/components/horizon/fps-loadout";
 import { BannedScreen, OwnerPanel } from "@/components/horizon/fps-owner";
@@ -253,6 +254,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
     }),
     [name, progress, loadout, skins, octo, pass],
   );
+  useGiftNews(uid, !playing, (item) => setPage(item.startsWith("pass:") ? "passes" : "backpack"));
   if (progress?.banned) return <BannedScreen onBack={onBack} />;
   const shown = page ?? (flat ? "play" : null);
 
