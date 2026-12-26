@@ -108,6 +108,8 @@ export class FpsView {
   private wells: { at: V3; t: number }[] = [];
   private clock = 0;
   private size = { w: 1, h: 1 };
+  /** Fewer dots in the lobby, for devices that can't keep up. */
+  private detail = 1;
   quality: Quality;
 
   constructor(
@@ -132,7 +134,8 @@ export class FpsView {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
 
-    this.sky = bakeSky(r, quality === 2 ? 2048 : 1024, theme);
+    const small = matchMedia("(pointer: coarse)").matches || r.capabilities.maxTextureSize < 4096;
+    this.sky = bakeSky(r, small ? 1024 : 2048, theme);
     const pmrem = new THREE.PMREMGenerator(r);
     this.env = pmrem.fromEquirectangular(this.sky.texture).texture;
     pmrem.dispose();
@@ -290,7 +293,12 @@ export class FpsView {
   resize(w: number, h: number) {
     this.size = { w, h };
     const dpr = window.devicePixelRatio || 1;
-    const ratio = [Math.min(dpr, 1) * 0.8, Math.min(dpr, 1.25), Math.min(dpr, 1.6)][this.quality]!;
+    let ratio = [Math.min(dpr, 1), Math.min(dpr, 1.25), Math.min(dpr, 1.6)][this.quality]!;
+    // the lobby is lighter work, so it's drawn as sharp as the screen, within reason
+    if (this.behind) {
+      const most = [4e6, 6e6, 8e6][this.quality]!;
+      ratio = Math.min(dpr, 2, Math.sqrt(most / Math.max(1, w * h))) * this.detail;
+    }
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.composer?.setPixelRatio(ratio);
@@ -304,6 +312,14 @@ export class FpsView {
   /** Turning the view makes the weapon trail behind a little. */
   turned(dx: number, dy: number) {
     this.hands.turned(dx, dy);
+  }
+
+  /** Draws the lobby with fewer dots. Returns false when that's as low as it goes. */
+  lighten() {
+    if (this.detail < 0.6) return false;
+    this.detail -= 0.2;
+    this.resize(this.size.w, this.size.h);
+    return true;
   }
 
   /** Where something is on the screen, from 0 to 1, or null when it's behind you. */

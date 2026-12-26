@@ -8,7 +8,7 @@ import { readCard, type Card, type Move } from "./hub-net";
 import { NameTag, type TagInfo } from "./nametag";
 import { Match, idle, type Fighter } from "./sim";
 import { FpsView, type Quality } from "./view";
-import { v3 } from "./arena";
+import { clearLine, v3 } from "./arena";
 
 interface Guest {
   f: Fighter;
@@ -70,6 +70,8 @@ export class HubGame {
   constructor(
     private canvas: HTMLCanvasElement,
     private root: HTMLElement,
+    /** Where the names go, over the picture. */
+    private tags: HTMLElement,
     card: Card,
     private opts: {
       sensitivity: number;
@@ -98,8 +100,7 @@ export class HubGame {
     const best = opts.quality === "auto" ? autoQuality(opts.touch) : opts.quality;
     this.view = new FpsView(canvas, this.match, this.audio, best);
     this.audio.setVolume(opts.volume * 0.7);
-    for (const g of this.staff) this.view.scene.add(g.tag.sprite);
-    this.view.scene.add(this.mine.sprite);
+    this.tags.append(...this.staff.map((g) => g.tag.el), this.mine.el);
     this.furnish();
     this.wear(card);
     this.resizer = new ResizeObserver(() => this.resize());
@@ -218,7 +219,7 @@ export class HubGame {
       // nobody shows up until we know where they are
       f.alive = false;
       g = this.guest(f, card);
-      this.view.scene.add(g.tag.sprite);
+      this.tags.append(g.tag.el);
       this.guests.set(id, g);
     }
     g.f.loadout = card.loadout;
@@ -230,7 +231,6 @@ export class HubGame {
     if (!g) return;
     g.f.alive = false;
     this.spare.push(g.f);
-    this.view.scene.remove(g.tag.sprite);
     g.tag.dispose();
     this.guests.delete(id);
   }
@@ -278,12 +278,20 @@ export class HubGame {
         f.yaw += turn * (1 - Math.exp(-dt * 12));
       }
     }
-    const place = (tag: NameTag, f: Fighter) => {
-      tag.sprite.visible = f.alive;
-      tag.sprite.position.set(f.pos.x, f.pos.y + 2.05, f.pos.z);
+  }
+
+  /** Keeps every name over its head, and hides the ones behind a wall. */
+  private placeTags() {
+    const { camera } = this.view;
+    const { clientWidth: w, clientHeight: h } = this.root;
+    const put = (tag: NameTag, f: Fighter) => {
+      const at = new THREE.Vector3(f.pos.x, f.pos.y + 2.05, f.pos.z);
+      const away = at.distanceTo(camera.position);
+      const seen = f.alive && (f === this.me || clearLine(this.match.boxes, camera.position, at));
+      tag.place(seen ? at.project(camera) : null, w, h, away);
     };
-    for (const g of [...this.guests.values(), ...this.staff]) place(g.tag, g.f);
-    place(this.mine, this.me);
+    for (const g of [...this.guests.values(), ...this.staff]) put(g.tag, g.f);
+    put(this.mine, this.me);
   }
 
   // ---------------------------------------------------------------- each frame
@@ -294,6 +302,8 @@ export class HubGame {
     this.stick = { x: 0, y: 0 };
     this.drag = null;
     this.waited = 0;
+    // stand still, or you'd carry on walking when you come back
+    this.me.vel = v3();
     if (!p) this.last = performance.now();
   }
   tune(o: { sensitivity: number; volume: number; quality: Quality | "auto" }) {
@@ -311,10 +321,26 @@ export class HubGame {
   private loop = (now: number) => {
     if (this.stopped) return;
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    // a frame can be stamped a little before the moment the page closed, so never go back in time
+    const real = Math.max(0, (now - this.last) / 1000);
     this.last = now;
-    if (!this.paused) this.frame(dt);
+    if (this.paused) return;
+    this.frame(Math.min(0.1, real));
+    this.watchSpeed(real);
   };
+
+  private frames = 0;
+  private slow = 0;
+  /** Draws fewer dots when the device can't keep up. */
+  private watchSpeed(real: number) {
+    if (document.hidden || real > 0.5) return;
+    if (++this.frames < 40) return; // loading in
+    this.slow += real;
+    if (this.frames < 130) return;
+    const late = this.slow / 90 > 1 / 32;
+    this.slow = 0;
+    this.frames = late && this.view.lighten() ? 0 : 40;
+  }
 
   frame(dt: number) {
     const cmd = idle();
@@ -338,6 +364,7 @@ export class HubGame {
     this.view.update(dt, this.match.events);
     this.match.events = [];
     this.view.render();
+    this.placeTags();
   }
 
   /** Pads: count down on the ones that start a match, open a page on the others. */

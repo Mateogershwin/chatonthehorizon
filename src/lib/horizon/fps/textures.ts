@@ -597,7 +597,8 @@ export function floorDecals(boxes: Box[], map: MapDef) {
 }
 
 export function signTex(text: string, colour: string) {
-  return paint(1024, 192, (c) => {
+  return paint(2048, 384, (c) => {
+    c.scale(2, 2);
     c.fillStyle = "#17121f";
     c.fillRect(0, 0, 1024, 192);
     c.strokeStyle = colour;
@@ -608,7 +609,10 @@ export function signTex(text: string, colour: string) {
     c.textBaseline = "middle";
     c.fillStyle = colour;
     c.shadowColor = colour;
-    c.shadowBlur = 24;
+    c.shadowBlur = 40;
+    c.fillText(text, 512, 102, 920);
+    // and once more without the glow, for clean edges
+    c.shadowBlur = 0;
     c.fillText(text, 512, 102, 920);
   });
 }
