@@ -303,6 +303,11 @@ export class FpsView {
     this.hands.turned(dx, dy);
   }
 
+  /** Where something is on the screen, from 0 to 1, or null when it's behind you. */
+  onScreen(at: V3) {
+    const p = new THREE.Vector3(at.x, at.y, at.z).project(this.camera);
+    return p.z < 1 ? { x: (p.x + 1) / 2, y: (1 - p.y) / 2 } : null;
+  }
   inspect() {
     this.hands.inspect();
   }

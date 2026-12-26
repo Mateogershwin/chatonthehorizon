@@ -86,6 +86,8 @@ export interface Hud {
   charge: number | null;
   /** Sending shots back: whether you are now, and how close you are to doing it again, 0..1. */
   guard: { on: boolean; ready: number } | null;
+  /** What the range has counted for the weapon you hold. */
+  range: Practice | null;
   spotted: boolean;
   locked: boolean;
   /** The emote wheel is open. */
@@ -93,6 +95,15 @@ export interface Hud {
   /** You are in the middle of an emote. */
   emoting: boolean;
 }
+/** How you're doing on the range. A hit pops up where it landed, as parts of the screen. */
+export interface Practice {
+  shots: number;
+  hits: number;
+  heads: number;
+  last: { amount: number; metres: number } | null;
+  pops: { key: number; x: number; y: number; amount: number; head: boolean; until: number }[];
+}
+const newPractice = (): Practice => ({ shots: 0, hits: 0, heads: 0, last: null, pops: [] });
 /** What a match counts towards Glomes and tasks. */
 export interface Tally {
   kills: number;
@@ -200,6 +211,8 @@ export class FpsGame {
   private beeped = 9;
   private seenOver = false;
   private overIn: number | null = null;
+  private practice = newPractice();
+  private practising: WeaponId | null = null;
   private counted = { kills: 0, heads: 0, melee: 0 };
   private resizer: ResizeObserver;
 
@@ -279,7 +292,8 @@ export class FpsGame {
   }
   nextLoadout(l: Loadout) {
     // before the match starts you can still change straight away
-    if (this.match.countdown > 0) {
+    if (this.match.mode === "range") this.match.rearm(this.me, l);
+    else if (this.match.countdown > 0) {
       this.me.loadout = l;
       this.match.spawn(this.me);
     } else this.me.next = l;
@@ -288,7 +302,8 @@ export class FpsGame {
   wear(skins: Skins) {
     this.me.skins = skins;
     // some skins hold more or less, so start with a full one
-    if (this.match.countdown > 0) this.match.spawn(this.me);
+    if (this.match.mode === "range") this.match.rearm(this.me, this.me.loadout);
+    else if (this.match.countdown > 0) this.match.spawn(this.me);
   }
 
   /** What this match has earned so far, also when you leave early. */
@@ -576,7 +591,49 @@ export class FpsGame {
     return [m.teamScore(this.me.team), Math.max(...[...others].map((t) => m.teamScore(t)))];
   }
 
+  /** Counts shots and hits on the range, starting again for each weapon. */
+  private practise(events: SimEvent[]) {
+    const { me } = this;
+    const id = weaponOf(me);
+    if (id !== this.practising) {
+      this.practising = id;
+      this.practice = { ...newPractice(), pops: this.practice.pops };
+    }
+    const p = this.practice;
+    const t = this.match.time;
+    for (const e of events) {
+      if (e.type === "impact" && e.body && !isMelee(id)) p.hits++;
+      if (!("by" in e) || e.by !== me.id) continue;
+      if (e.type === "shot") {
+        p.shots++;
+        if (e.ends.some((x) => x.body)) p.hits++;
+      } else if (e.type === "swing") p.shots++;
+      else if (e.type === "meleeHit" && e.body) p.hits++;
+      else if (e.type === "hurt" && e.who !== me.id) {
+        const it = this.match.fighters[e.who]!.pos;
+        p.last = {
+          amount: Math.round(e.amount),
+          metres: Math.round(Math.hypot(it.x - me.pos.x, it.y - me.pos.y, it.z - me.pos.z)),
+        };
+        if (e.head) p.heads++;
+        const at = this.view.onScreen(e.at);
+        if (at)
+          p.pops.push({
+            key: this.keys++,
+            ...at,
+            amount: p.last.amount,
+            head: e.head,
+            until: t + 0.8,
+          });
+      }
+    }
+    // a sweep that catches three is still one swing
+    p.hits = Math.min(p.hits, p.shots);
+    p.pops = p.pops.filter((x) => x.until > t).slice(-10);
+  }
+
   private note(events: SimEvent[]) {
+    if (this.match.mode === "range") this.practise(events);
     const t = this.match.time;
     const me = this.me;
     for (const e of events) {
@@ -716,6 +773,7 @@ export class FpsGame {
           ? { on: me.guard > 0, ready: 1 - me.guardWait / MELEES[id].deflect.cooldown }
           : null,
       charge: !isMelee(id) && (GUNS[id].draw || GUNS[id].spin) ? me.charge : null,
+      range: m.mode === "range" ? this.practice : null,
       spotted: [...me.spotted.keys()].length > 0,
       wheel: this.picking && me.alive && !m.over,
       emoting: me.emote !== null,
