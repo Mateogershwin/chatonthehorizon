@@ -9,15 +9,9 @@ import type { FpsAudio } from "./audio";
 import type { EffectId } from "./catalog";
 import { poseAt } from "./emotes";
 import { Finishes } from "./finish";
-import { FLASH, Hands, modelStore } from "./hands";
-import {
-  buildEquip,
-  buildRobot,
-  buildShot,
-  buildWeapon,
-  type Robot,
-  type WeaponModel,
-} from "./models";
+import { Hands, modelStore } from "./hands";
+import { RESTING, type WeaponModel } from "./kit";
+import { buildEquip, buildRobot, buildShot, buildWeapon, type Robot } from "./models";
 import { Debris, Holes, Sprites, Tracers } from "./particles";
 import { aimArm, relax, strike } from "./pose";
 import { buildScenery } from "./scenery";
@@ -34,13 +28,15 @@ import {
 } from "./sim";
 import { lookOf } from "./skins";
 import { bakeSky, bubbleTex, glowTex, puffTex } from "./textures";
-import { gunOf, isTwist, twistOf, type TwistId } from "./twists";
+import { artOf, flashOf, isScope, type ShotArt } from "./shot-art";
+import { gunOf, isTwist, twistOf, type ScopeId } from "./twists";
 import { BUBBLE_HP, EQUIPS, isMelee, type EquipId, type ShotKind, type WeaponId } from "./weapons";
 
 /** 0 is for slow devices, 2 has everything on. */
 export type Quality = 0 | 1 | 2;
 const FOV = 64;
 /** Guns that throw out a brass case with each shot. */
+const PARTY = [0xff3d7a, 0xffc02f, 0x2fc4e8, 0x7a3fd0, 0x4fd86a, 0xffffff];
 const EJECTS: WeaponId[] = ["rifle", "burst", "smg", "lmg", "minigun", "pistol", "machinepistol"];
 const ALLY = 0x35b8ff;
 const ENEMY = 0xff3d4f;
@@ -506,7 +502,7 @@ export class FpsView {
       robot.hand.rotation.set(melee ? 0.7 - sw * 1.9 : b.recoil * 0.1 - dip, sw * 0.9, 0);
       const h = robot.hand.position;
       aimArm(robot.arms[0]!, h.x, h.y - 0.03, h.z + 0.02);
-      b.model?.idle?.(this.match.time, 9);
+      b.model?.idle?.(this.match.time, 9, RESTING);
       const l = b.model?.left;
       if (id === "fists") {
         const jab = f.swingId % 2 ? sw : 0;
@@ -566,7 +562,11 @@ export class FpsView {
         g.rotation.x += dt * 11;
         g.rotation.z += dt * 5;
       }
-      if (p.gun) this.trail(p.kind as ShotKind, p.pos, p.vel, dt);
+      if (p.gun) {
+        const by = this.match.fighters[p.owner];
+        const art = by ? artOf(twistOf(by.skins, p.gun)) : null;
+        this.trail(p.kind as ShotKind, p.pos, p.vel, dt, art?.trail);
+      }
       if (p.kind === "frag" || p.kind === "molotov")
         this.glow.add({
           at: v(p.pos.x, p.pos.y + 0.06, p.pos.z),
@@ -648,10 +648,10 @@ export class FpsView {
   }
 
   /** What a flying shot leaves behind. */
-  private trail(kind: ShotKind, at: V3, vel: V3, dt: number) {
+  private trail(kind: ShotKind, at: V3, vel: V3, dt: number, tint?: number) {
     if (kind === "arrow") return;
     if (kind === "bolt") {
-      this.glow.add({ at, life: 0.09, from: 0.34, to: 0.1, color: 0x30b8ff, bright: 1.6 });
+      this.glow.add({ at, life: 0.09, from: 0.34, to: 0.1, color: tint ?? 0x30b8ff, bright: 1.6 });
       return;
     }
     if (this.trailTick > 0) return;
@@ -662,7 +662,7 @@ export class FpsView {
       life: 0.16,
       from: rocket ? 0.5 : 0.75,
       to: 0.1,
-      color: rocket ? 0xffa040 : 0xff4a2a,
+      color: tint ?? (rocket ? 0xffa040 : 0xff4a2a),
       bright: 2.6,
     });
     this.smoke.add({
@@ -1053,9 +1053,74 @@ export class FpsView {
       });
   }
 
+  /** Smoke, snow or confetti out of the barrel. */
+  private muzzleArt(art: ShotArt, from: THREE.Vector3, yaw: number) {
+    if (!art.muzzle) return;
+    const ahead = v(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const near = from.distanceTo(this.camera.position) < 1.5;
+    if (art.muzzle === "confetti") {
+      for (let i = 0; i < 34; i++) {
+        const speed = 2 + Math.random() * 5;
+        this.debris.add(
+          from,
+          v(ahead.x * speed + jitter(2.4), 1 + Math.random() * 2.4, ahead.z * speed + jitter(2.4)),
+          [0.022, 0.003, 0.03],
+          PARTY[i % PARTY.length]!,
+          1.6,
+          3.5,
+        );
+      }
+      return;
+    }
+    const snow = art.muzzle === "snow";
+    // kept thin and quick near your own eyes, so it never hides who you're aiming at
+    for (let i = 0; i < (snow ? 1 : near ? 5 : 9); i++)
+      this.smoke.add({
+        at: from,
+        vel: v(
+          ahead.x * (2 + i * 0.7) + jitter(0.5),
+          0.4 + Math.random() * 0.5,
+          ahead.z * (2 + i * 0.7) + jitter(0.5),
+        ),
+        life: snow ? 0.3 : 0.5 + Math.random() * 0.4,
+        from: 0.06,
+        to: snow ? 0.24 : 0.55,
+        color: snow ? 0xf4faff : 0xb8b0a8,
+        alpha: near ? 0.2 : 0.4,
+        drag: 3,
+      });
+  }
+
+  /** What jumps out of the spot a shot lands on. */
+  private landArt(art: ShotArt, at: V3, n: V3, spread: boolean) {
+    const { bits, puff } = art;
+    if (bits)
+      for (let i = 0; i < (spread ? 1 : 4); i++) {
+        const s = (0.016 + Math.random() * 0.018) * (art.bitSize ?? 1);
+        this.debris.add(
+          at,
+          v(n.x * 2.4 + jitter(2), n.y * 2.4 + Math.random() * 2.4, n.z * 2.4 + jitter(2)),
+          [s, s, s * 1.6],
+          bits[Math.floor(Math.random() * bits.length)]!,
+          0.8,
+        );
+      }
+    if (puff !== undefined)
+      this.smoke.add({
+        at,
+        vel: v(n.x * 1.2, n.y * 1.2 + 0.3, n.z * 1.2),
+        life: 0.5,
+        from: 0.14,
+        to: 0.62,
+        color: puff,
+        alpha: 0.6,
+        drag: 3,
+      });
+  }
+
   /** The shot of a skin that has its own: blocks, ink or a tear in space. */
   private twistShot(
-    twist: TwistId,
+    twist: ScopeId,
     from: THREE.Vector3,
     end: { at: V3; body: boolean; n: V3 | null },
   ) {
@@ -1252,25 +1317,35 @@ export class FpsView {
               life: 0.06,
               from: 0.75,
               to: 0.35,
-              color: twist ? FLASH[twist] : 0xffa040,
+              color: flashOf(twist) ?? 0xffa040,
               bright: 2.2,
             });
         }
         this.flashLight.position.copy(from);
         this.flashLight.intensity = mine ? 16 : 22;
         if (e.gun === "bow") this.flashLight.intensity = 0;
-        if (e.gun === "energy") this.flashLight.color.set(0x40c0ff);
-        else this.flashLight.color.set(twist ? FLASH[twist] : 0xffb060);
+        this.flashLight.color.set(flashOf(twist) ?? (e.gun === "energy" ? 0x40c0ff : 0xffb060));
+        const art = artOf(twist);
+        if (art) this.muzzleArt(art, from, who ? aimYaw(who) : 0);
         if (e.gun === "flamer") {
           for (const end of e.ends) this.flame(from, end.at);
           break;
         }
-        if (twist) {
+        if (twist && isScope(twist)) {
           for (const end of e.ends) this.twistShot(twist, from, end);
           break;
         }
         for (const end of e.ends) {
-          if (e.ends.length < 3 || Math.random() < 0.6) this.tracers.add(from, end.at);
+          if (e.ends.length < 3 || Math.random() < 0.6) {
+            const colors = art?.tracer;
+            this.tracers.add(
+              from,
+              end.at,
+              colors?.[Math.floor(Math.random() * colors.length)],
+              art?.wide,
+            );
+          }
+          if (art) this.landArt(art, end.at, end.n ?? v(0, 0.4, 0), e.ends.length > 2);
           if (end.body) this.sparks(end.at, v(0, 0.4, 0), 6, 0xffd080);
           else if (end.n) {
             this.holes.add(end.at, end.n);
@@ -1375,6 +1450,7 @@ export class FpsView {
         break;
       case "swing":
         a.whoosh(at, e.melee === "sledge");
+        if (who) a.notes(twistOf(who.skins, e.melee), at);
         if (mine) this.hands.swung();
         else {
           const b = this.bodies.get(e.by);

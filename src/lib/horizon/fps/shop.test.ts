@@ -3,10 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import {
   BOXES,
   BOX_IDS,
+  BUNDLES,
+  BUNDLE_IDS,
   CATALOG,
   MOST_BOXES,
   RARITIES,
   RARITY,
+  bundleDeal,
+  itemInfo,
   mostBoxes,
   oddsFor,
   EFFECT_IDS,
@@ -51,6 +55,35 @@ describe("the shop list", () => {
   it("has a skin for every weapon", () => {
     const made = LOOK_IDS.flatMap((id) => LOOKS[id].weapon ?? []);
     expect([...new Set(made)].sort()).toEqual([...weapons].sort());
+  });
+});
+
+describe("Glome bundles", () => {
+  it("are the same in the database file", () => {
+    for (const id of BUNDLE_IDS) {
+      const { items, each, back } = BUNDLES[id];
+      const list = items.map((x) => `'${x}'`).join(", ");
+      expect(sql).toContain(`('${id}', ARRAY[${list}], ${each}, ${back})`);
+    }
+  });
+  it("only hold legendary skins, cost less than one by one and never pay out", () => {
+    for (const id of BUNDLE_IDS) {
+      const b = BUNDLES[id];
+      for (const x of b.items)
+        expect(itemInfo(x)).toMatchObject({ kind: "skin", rarity: "legendary" });
+      const { price, back, apart } = bundleDeal(b, []);
+      expect(price).toBeLessThan(apart);
+      expect(back).toBeLessThan(price);
+    }
+  });
+  it("don't charge for skins you have", () => {
+    expect(bundleDeal(BUNDLES.rush, ["skin:akglome"])).toEqual({
+      left: 1,
+      price: 1000,
+      back: 125,
+      apart: 1200,
+    });
+    expect(bundleDeal(BUNDLES.rush, BUNDLES.rush.items).price).toBe(0);
   });
 });
 

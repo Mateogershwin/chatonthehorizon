@@ -6,10 +6,14 @@ import { buildWeapon } from "./models";
 import { Match, idle, type Command } from "./sim";
 import { LOOKS, LOOK_IDS, type Skins } from "./skins";
 import { TWISTS, changesOf, gunOf, isTwist, twistOf, type TwistId } from "./twists";
-import { DEFAULT_LOADOUT, GUNS } from "./weapons";
+import { RESTING, type WeaponModel } from "./kit";
+import { DEFAULT_LOADOUT, GUNS, MELEE_IDS, PRIMARIES, SECONDARIES, isMelee } from "./weapons";
 
 const IDS = Object.keys(TWISTS) as TwistId[];
+const SCOPED = ["pixel", "octo", "void"] as const;
 const DT = 1 / 60;
+const sizeOf = (m: WeaponModel) =>
+  new THREE.Box3().setFromObject(m.group).getSize(new THREE.Vector3());
 
 /** You with a sniper in your hands, on your own. */
 function range(skins: Skins) {
@@ -42,23 +46,41 @@ function range(skins: Skins) {
 describe("skins that change the weapon", () => {
   it("only change it for the weapon they're made for", () => {
     for (const id of IDS) {
-      expect(gunOf({ sniper: id }, "sniper")).not.toEqual(GUNS.sniper);
-      expect(gunOf({ rifle: id }, "rifle")).toEqual(GUNS.rifle);
-      expect(twistOf({ sniper: id }, "sniper")).toBe(id);
+      const weapon = LOOKS[id].weapon!;
+      expect(twistOf({ [weapon]: id }, weapon)).toBe(id);
+      const other = weapon === "rifle" ? "sniper" : "rifle";
+      expect(gunOf({ [other]: id }, other)).toEqual(GUNS[other]);
     }
+    for (const id of SCOPED) expect(gunOf({ sniper: id }, "sniper")).not.toEqual(GUNS.sniper);
     expect(gunOf({}, "sniper")).toBe(GUNS.sniper);
     expect(gunOf({ sniper: "nightowl" }, "sniper")).toBe(GUNS.sniper);
   });
-  it("are always better at something and worse at something else", () => {
+  it("exist for every weapon", () => {
+    const made = new Set(IDS.map((id) => LOOKS[id].weapon));
+    for (const id of [...PRIMARIES, ...SECONDARIES, ...MELEE_IDS]) expect(made, id).toContain(id);
+  });
+  it("trade one thing for another, and never do more damage", () => {
     for (const id of IDS) {
       const list = changesOf(id);
-      expect(list.filter((c) => c.good).length, id).toBeGreaterThan(0);
-      expect(list.filter((c) => !c.good).length, id).toBeGreaterThan(0);
-      // the same damage, so nobody buys a stronger shot
-      expect(gunOf({ sniper: id }, "sniper").damage).toBe(GUNS.sniper.damage);
-      expect(gunOf({ sniper: id }, "sniper").headshot).toBe(GUNS.sniper.headshot);
+      expect(
+        list.some((c) => c.good),
+        id,
+      ).toBe(list.length > 0);
+      expect(
+        list.some((c) => !c.good),
+        id,
+      ).toBe(list.length > 0);
+      const weapon = LOOKS[id].weapon!;
+      if (isMelee(weapon)) continue;
+      const now = gunOf({ [weapon]: id }, weapon);
+      expect(now.damage).toBe(GUNS[weapon].damage);
+      expect(now.headshot).toBe(GUNS[weapon].headshot);
     }
     for (const l of LOOK_IDS) if (!isTwist(l)) expect(changesOf(l)).toEqual([]);
+  });
+  it("the Glome AK-47 is no stronger than the plain one", () => {
+    expect(gunOf({ rifle: "akglome" }, "rifle")).toEqual(gunOf({ rifle: "ak47" }, "rifle"));
+    expect(gunOf({ rifle: "xmasak" }, "rifle")).toEqual(gunOf({ rifle: "ak47" }, "rifle"));
   });
   it("say on the card what they do", () => {
     expect(changesOf("void").map((c) => c.text)).toContain("3 shots instead of 5");
@@ -74,7 +96,7 @@ describe("skins that change the weapon", () => {
     expect(o).toBeGreaterThan(plain);
   });
   it("start with, count and reload their own number of shots", () => {
-    for (const id of IDS) {
+    for (const id of SCOPED) {
       const { me, run } = range({ sniper: id });
       const { mag, reload } = gunOf({ sniper: id }, "sniper");
       expect(me.ammo[0], id).toBe(mag);
@@ -93,18 +115,21 @@ describe("skins that change the weapon", () => {
   it("have a model that keeps its shape while it moves", () => {
     const finishes = { get: () => new THREE.MeshBasicMaterial() } as unknown as Finishes;
     for (const id of IDS) {
-      expect(LOOKS[id].weapon).toBe("sniper");
-      const m = buildWeapon("sniper", finishes, id);
-      for (const t of [0, 0.4, 2.7]) {
-        m.idle?.(t, t);
-        const box = new THREE.Box3().setFromObject(m.group);
-        const size = box.getSize(new THREE.Vector3());
-        expect(size.z, id).toBeGreaterThan(1);
-        expect(size.z, id).toBeLessThan(1.6);
-        expect(Math.max(size.x, size.y), id).toBeLessThan(0.4);
-      }
-      expect(m.slide, id).not.toBeNull();
-      expect(m.mag, id).not.toBeNull();
+      const weapon = LOOKS[id].weapon!;
+      if (weapon === "fists") continue; // drawn with the arm
+      const plain = sizeOf(buildWeapon(weapon, finishes));
+      const m = buildWeapon(weapon, finishes, id);
+      for (const t of [0, 0.4, 2.7])
+        for (const act of [RESTING, { ads: 1, reload: 0.5, charge: 1, up: 0, swing: 1 }]) {
+          m.idle?.(t, t, act);
+          const size = sizeOf(m);
+          expect(size.z, id).toBeGreaterThan(plain.z * 0.6);
+          expect(size.z, id).toBeLessThan(plain.z * 1.6);
+          expect(size.x, id).toBeLessThan(0.4);
+        }
+      // hands and magazines need somewhere to go
+      if (plain && buildWeapon(weapon, finishes).mag) expect(m.mag, id).not.toBeNull();
+      if (buildWeapon(weapon, finishes).left) expect(m.left, id).not.toBeNull();
     }
   });
 });

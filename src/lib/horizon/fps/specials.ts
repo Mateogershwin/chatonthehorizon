@@ -1,52 +1,49 @@
-/** Models for the skins that rebuild a weapon from scratch, and what they're made of. */
+/** Models for the skins that rebuild the sniper from scratch. */
 import * as THREE from "three";
 import type { MatId } from "./finish";
-import type { Kit, WeaponModel } from "./models";
+import type { Kit, P3, WeaponModel } from "./kit";
+import {
+  ak47,
+  akglome,
+  aug,
+  babydragon,
+  blunderbuss,
+  compound,
+  glomeagle,
+  m60,
+  outlaw,
+  p90,
+  popper,
+  raygun,
+  rpg,
+  seaking,
+  snowmachine,
+  toyblaster,
+  uzi,
+  xmasak,
+} from "./specials-guns";
+import { glomehammer, glomereaper, guitar, karambit, laserblade } from "./specials-melee";
 import type { TwistId } from "./twists";
 
-type P3 = [number, number, number];
-
-/** The colours of each one, by the name of the part they replace. */
-export const SHADES: Record<
-  TwistId,
-  Partial<Record<MatId, THREE.MeshStandardMaterialParameters>>
-> = {
-  pixel: {
-    poly: { color: 0x1fa6b8, roughness: 0.75 },
-    poly2: { color: 0x14707f, roughness: 0.8 },
-    tan: { color: 0x7ff0e6, roughness: 0.7 },
-    dark: { color: 0x151225, roughness: 0.85 },
-    steel: { color: 0x5b5a78, roughness: 0.7 },
-    gun: { color: 0x3b3956, roughness: 0.75 },
-    bright: { color: 0xc9cbe6, roughness: 0.6 },
-    red: { color: 0xff3d6e, emissive: 0xff1f55, emissiveIntensity: 0.35, roughness: 0.6 },
-    orange: { color: 0xffa12e, roughness: 0.7 },
-    glow: { color: 0xffe14a, emissive: 0xffc21a, emissiveIntensity: 1.5 },
-    ion: { color: 0x59f7ff, emissive: 0x18d8ff, emissiveIntensity: 1.6 },
-  },
-  octo: {
-    poly: { color: 0x12263f, roughness: 0.35, metalness: 0.35 },
-    poly2: { color: 0x1c3b5c, roughness: 0.4, metalness: 0.3 },
-    red: { color: 0xf0563f, roughness: 0.28 },
-    orange: { color: 0xb32e34, roughness: 0.3 },
-    shell: { color: 0xffc3a8, roughness: 0.35 },
-    white: { color: 0xfff6e6, roughness: 0.12 },
-    dark: { color: 0x050408, roughness: 0.55 },
-    brass: { color: 0xd79a3a, roughness: 0.24, metalness: 1 },
-    steel: { color: 0xa9793a, roughness: 0.34, metalness: 1 },
-    bright: { color: 0xf2c878, roughness: 0.2, metalness: 1 },
-    ion: { color: 0x3a1470, emissive: 0x4a12a0, emissiveIntensity: 0.55, roughness: 0.1 },
-    glass: { color: 0xbfeaff, roughness: 0.03, transparent: true, opacity: 0.28 },
-  },
-  void: {
-    poly: { color: 0x1c1530, roughness: 0.24, metalness: 0.5 },
-    poly2: { color: 0x46327e, roughness: 0.28, metalness: 0.45 },
-    steel: { color: 0x5a4a94, roughness: 0.25, metalness: 0.6 },
-    bright: { color: 0x8f7cc8, roughness: 0.2, metalness: 1 },
-    hole: { color: 0x000000, roughness: 1 },
-    ion: { color: 0xa24dff, emissive: 0x8420ff, emissiveIntensity: 2.6 },
-    glow: { color: 0xff6ad5, emissive: 0xff2fb8, emissiveIntensity: 2.2 },
-  },
+const guns = {
+  ak47,
+  aug,
+  xmasak,
+  akglome,
+  p90,
+  uzi,
+  m60,
+  seaking,
+  toyblaster,
+  snowmachine,
+  compound,
+  rpg,
+  babydragon,
+  glomeagle,
+  outlaw,
+  raygun,
+  blunderbuss,
+  popper,
 };
 
 /** What a builder is given: the body, the bolt, the magazine, and parts that move by themselves. */
@@ -54,6 +51,8 @@ export interface Bench {
   k: Kit;
   bolt: Kit;
   mag: Kit;
+  /** Turns around the barrel, so it is built around 0, 0. */
+  spin: Kit;
   out: WeaponModel;
   part: (fill: (k: Kit) => void) => THREE.Group;
 }
@@ -189,7 +188,14 @@ function pixel({ k, bolt, mag, out, part }: Bench) {
 // ------------------------------------------------------------------ octo
 
 /** A soft limb that gets thinner towards its tip, with suckers along one side. */
-function limb(k: Kit, pts: P3[], from: number, to: number, under: (t: number) => P3, cups = 12) {
+export function limb(
+  k: Kit,
+  pts: P3[],
+  from: number,
+  to: number,
+  under: (t: number) => P3,
+  cups = 12,
+) {
   const path = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
   const steps = pts.length * 7;
   const round = 10;
@@ -734,4 +740,16 @@ function voidGun({ k, bolt, mag, out, part }: Bench) {
   out.slideBy = 0.06;
 }
 
-export const SPECIALS: Record<TwistId, (b: Bench) => void> = { pixel, octo, void: voidGun };
+export const SPECIALS: Record<TwistId, (b: Bench) => void> = {
+  pixel,
+  octo,
+  void: voidGun,
+  ...guns,
+  karambit,
+  laserblade,
+  guitar,
+  glomereaper,
+  glomehammer,
+  // drawn with the arm
+  boxing: () => undefined,
+};

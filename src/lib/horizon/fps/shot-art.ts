@@ -1,0 +1,158 @@
+/** What the shots of rebuilt weapons look and sound like. */
+import { type ScopeId, type TwistId } from "./twists";
+
+/** One gunshot: how deep, how sharp, how long and how loud. */
+export interface Bang {
+  thump: number;
+  crack: number;
+  tail: number;
+  gain: number;
+}
+/** Short notes on top of a shot, as [from, to, volume, seconds, delay, wave]. */
+export type Note = [number, number, number, number, number, OscillatorType];
+
+export interface ShotArt {
+  /** The muzzle flash. */
+  flash?: number;
+  /** Colours the lines take turns with. */
+  tracer?: number[];
+  wide?: number;
+  /** Little pieces that jump out of whatever is hit, and how big they are. */
+  bits?: number[];
+  bitSize?: number;
+  /** A cloud where it lands. */
+  puff?: number;
+  /** What comes out of the barrel besides the shot. */
+  muzzle?: "smoke" | "confetti" | "snow";
+  /** The glow behind a flying shot. */
+  trail?: number;
+  bang?: Bang;
+  notes?: Note[];
+}
+
+const GOLD = [0xffc24a, 0xffe08a, 0xff9a1f];
+const CHIME: Note[] = [
+  [1568, 1568, 0.16, 0.16, 0.01, "triangle"],
+  [2093, 2093, 0.12, 0.24, 0.05, "triangle"],
+];
+const AK: Bang = { thump: 105, crack: 2100, tail: 0.21, gain: 0.55 };
+
+export const SHOT_ART: Record<Exclude<TwistId, ScopeId>, ShotArt> = {
+  ak47: { flash: 0xffa04a, bang: AK },
+  xmasak: {
+    flash: 0xffd9a0,
+    tracer: [0xff3a45, 0x3ad86a, 0xffffff],
+    puff: 0xf4faff,
+    bits: [0xffffff, 0xd11f2d, 0x2c9a4b],
+    bang: AK,
+    notes: [
+      [2637, 2637, 0.09, 0.18, 0.02, "triangle"],
+      [3136, 3136, 0.07, 0.22, 0.05, "triangle"],
+    ],
+  },
+  akglome: { flash: 0xffb52e, tracer: GOLD, wide: 1.6, bits: GOLD, bang: AK, notes: CHIME },
+  aug: { bang: { thump: 150, crack: 3300, tail: 0.13, gain: 0.44 } },
+  seaking: {
+    flash: 0x58f0e0,
+    tracer: [0x4af0e0, 0x8ad8ff],
+    wide: 1.6,
+    puff: 0x9fe8ff,
+    bits: [0x8ff4ff, 0x3fc8dc],
+    bitSize: 0.6,
+    bang: { thump: 160, crack: 1500, tail: 0.13, gain: 0.44 },
+    notes: [[320, 980, 0.4, 0.09, 0.01, "sine"]],
+  },
+  p90: { bang: { thump: 210, crack: 4100, tail: 0.085, gain: 0.34 } },
+  toyblaster: {
+    flash: 0xffc070,
+    tracer: [0xff7a1f],
+    bits: [0xff6a13, 0xffffff, 0x1f6fe0],
+    bitSize: 1.8,
+    bang: { thump: 150, crack: 900, tail: 0.14, gain: 0.6 },
+    notes: [
+      [240, 900, 0.5, 0.12, 0, "triangle"],
+      [700, 180, 0.24, 0.2, 0.05, "triangle"],
+    ],
+  },
+  m60: {
+    tracer: [0xffcb8a, 0xffcb8a, 0xff5a2a],
+    bang: { thump: 82, crack: 1650, tail: 0.23, gain: 0.62 },
+  },
+  snowmachine: {
+    flash: 0xcfeeff,
+    tracer: [0xffffff, 0xc8ecff],
+    wide: 1.8,
+    puff: 0xf4faff,
+    bits: [0xffffff, 0xdff3ff],
+    muzzle: "snow",
+    bang: { thump: 260, crack: 1100, tail: 0.09, gain: 0.3 },
+  },
+  compound: {
+    notes: [
+      [420, 130, 0.5, 0.2, 0, "triangle"],
+      [1900, 700, 0.2, 0.08, 0, "triangle"],
+    ],
+  },
+  rpg: { muzzle: "smoke", bang: { thump: 48, crack: 560, tail: 0.85, gain: 0.9 } },
+  babydragon: { notes: [[150, 90, 0.26, 0.16, 0, "sawtooth"]] },
+  glomeagle: {
+    flash: 0xffb52e,
+    tracer: GOLD,
+    wide: 1.7,
+    bits: GOLD,
+    bang: { thump: 105, crack: 2000, tail: 0.26, gain: 0.62 },
+    notes: CHIME,
+  },
+  outlaw: { muzzle: "smoke", bang: { thump: 68, crack: 1500, tail: 0.55, gain: 0.9 } },
+  uzi: { bang: { thump: 200, crack: 3400, tail: 0.09, gain: 0.36 } },
+  raygun: {
+    flash: 0x9dff5a,
+    trail: 0x7dff3a,
+    notes: [
+      [2400, 300, 0.45, 0.2, 0, "square"],
+      [1200, 1900, 0.2, 0.1, 0.12, "sine"],
+    ],
+  },
+  blunderbuss: {
+    muzzle: "smoke",
+    bits: [0xd8a040, 0x8a8f96],
+    bang: { thump: 55, crack: 1000, tail: 0.6, gain: 0.95 },
+  },
+  popper: {
+    flash: 0xffd0f0,
+    muzzle: "confetti",
+    trail: 0xff5fae,
+    bang: { thump: 210, crack: 1900, tail: 0.12, gain: 0.55 },
+    notes: [
+      [300, 1300, 0.4, 0.22, 0.03, "square"],
+      [1300, 700, 0.2, 0.3, 0.25, "square"],
+    ],
+  },
+  karambit: {},
+  boxing: {},
+  laserblade: {
+    notes: [
+      [120, 230, 0.7, 0.16, 0, "sawtooth"],
+      [230, 95, 0.6, 0.26, 0.14, "sawtooth"],
+    ],
+  },
+  guitar: {
+    notes: [
+      [165, 163, 0.4, 0.7, 0.05, "sawtooth"],
+      [247, 245, 0.34, 0.7, 0.06, "sawtooth"],
+      [330, 327, 0.26, 0.6, 0.07, "square"],
+    ],
+  },
+  glomereaper: { notes: CHIME },
+  glomehammer: { notes: [[196, 392, 0.4, 0.4, 0.2, "triangle"], ...CHIME] },
+};
+
+/** The colour of the muzzle flash of a scoped skin. */
+const SCOPE_FLASH: Record<ScopeId, number> = { pixel: 0x4df0ff, octo: 0x8a3cff, void: 0xb04cff };
+
+export const isScope = (t: TwistId): t is ScopeId => t in SCOPE_FLASH;
+export const artOf = (t: TwistId | null): ShotArt | null => (t && !isScope(t) ? SHOT_ART[t] : null);
+export const flashOf = (t: TwistId | null) =>
+  t ? (isScope(t) ? SCOPE_FLASH[t] : SHOT_ART[t].flash) : undefined;
+/** Rebuilt weapons that still aim with the glowing dot. */
+export const DOTTED: TwistId[] = ["p90", "seaking"];

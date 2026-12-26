@@ -136,6 +136,55 @@ export const BOXES: Record<BoxId, Box> = {
 };
 export const BOX_IDS = Object.keys(BOXES) as BoxId[];
 
+export type BundleId = "rush" | "breaker" | "vault";
+/** Legendary Glome skins together, for less than one by one, with some Glomes back. */
+export interface Bundle {
+  id: BundleId;
+  name: string;
+  blurb: string;
+  items: string[];
+  /** The price of each skin in it, and the Glomes that come back with it. */
+  each: number;
+  back: number;
+}
+export const BUNDLES: Record<BundleId, Bundle> = {
+  rush: {
+    id: "rush",
+    name: "Glome Rush",
+    blurb: "A golden AK-47 and the pistol to match.",
+    items: ["skin:akglome", "skin:glomeagle"],
+    each: 1000,
+    back: 125,
+  },
+  breaker: {
+    id: "breaker",
+    name: "Glome Breaker",
+    blurb: "For getting up close: a crystal scythe and a giant hammer.",
+    items: ["skin:glomereaper", "skin:glomehammer"],
+    each: 1000,
+    back: 125,
+  },
+  vault: {
+    id: "vault",
+    name: "Glome Vault",
+    blurb: "Every Glome skin there is.",
+    items: ["skin:akglome", "skin:glomeagle", "skin:glomereaper", "skin:glomehammer"],
+    each: 950,
+    back: 150,
+  },
+};
+export const BUNDLE_IDS = Object.keys(BUNDLES) as BundleId[];
+
+/** What a bundle costs someone: only the skins they don't have yet. */
+export function bundleDeal(b: Bundle, found: readonly string[]) {
+  const n = b.items.filter((x) => !found.includes(x)).length;
+  const apart = b.items.reduce(
+    (sum, x) => sum + (found.includes(x) ? 0 : RARITY[itemInfo(x)!.rarity].price),
+    0,
+  );
+  return { left: n, price: n * b.each, back: n * b.back, apart };
+}
+
 /** Every item there is, with the Christmas wraps that the shop never sells. */
 export const ALL_ITEMS: readonly string[] = [
   ...CATALOG.map((x) => x.item),
