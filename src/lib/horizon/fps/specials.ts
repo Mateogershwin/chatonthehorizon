@@ -44,6 +44,8 @@ import {
 import {
   anchor,
   bullfrog,
+  glomefangs,
+  magichat,
   glomelance,
   gumball,
   lighthouse,
@@ -51,7 +53,14 @@ import {
   vinyl,
 } from "./specials-more";
 import { crownjewel, lionheart, moonblade, polaris, quicksilver, sunking } from "./specials-pass";
-import { banhammer, judgement, singularity, supernova, thunderclap } from "./specials-owner";
+import {
+  aimbot,
+  banhammer,
+  judgement,
+  singularity,
+  supernova,
+  thunderclap,
+} from "./specials-owner";
 import { gingerpistol, nutcracker, peppermint, rednose, snowblaster } from "./specials-xmas";
 import type { TwistId } from "./twists";
 
@@ -787,6 +796,8 @@ export const SPECIALS: Record<TwistId, (b: Bench) => void> = {
   vinyl,
   bullfrog,
   anchor,
+  glomefangs,
+  magichat,
   glomelance,
   oldshell,
   emberfang,
@@ -811,6 +822,7 @@ export const SPECIALS: Record<TwistId, (b: Bench) => void> = {
   rednose,
   supernova,
   judgement,
+  aimbot,
   singularity,
   thunderclap,
   banhammer,

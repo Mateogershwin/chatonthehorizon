@@ -27,6 +27,7 @@ export type MatId =
   | "glass"
   | "glow"
   | "ion"
+  | "rift"
   | "shell"
   | "glove"
   | "leather"
@@ -165,6 +166,7 @@ const SPEC: Record<MatId, Spec> = {
   glass: { color: 0x9fd4ff, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.12 },
   glow: { color: 0xff8a2a, roughness: 0.4, emissive: 0xff7a1a, emissiveIntensity: 2.4 },
   ion: { color: 0x38dcff, roughness: 0.3, emissive: 0x0fb8ff, emissiveIntensity: 1.8 },
+  rift: { color: 0x9a5cff, roughness: 0.3, emissive: 0x6a1cff, emissiveIntensity: 1.7 },
   shell: { color: 0xd9dde2, roughness: 0.3, metalness: 0.15 },
   glove: { color: 0x24262b, roughness: 0.78, metalness: 0, tex: "leather" },
   leather: { color: 0x4d3a2a, roughness: 0.7, metalness: 0, tex: "leather" },

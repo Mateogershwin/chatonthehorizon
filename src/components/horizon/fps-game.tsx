@@ -14,6 +14,7 @@ import {
   Target,
   Trophy,
   Volume2,
+  Zap,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -838,10 +839,10 @@ function Controls() {
   const keys = [
     ["WASD", "Move"],
     ["Shift", "Sprint, or steady the scope"],
-    ["Space", "Jump, and again in the air with fists"],
+    ["Space", "Jump, and again in the air with fists or daggers"],
     ["C", "Crouch"],
     ["Left click", "Shoot or swing"],
-    ["Right click", "Aim, deflect with the katana or hold up the riot shield"],
+    ["Right click", "Aim, or deflect, block or teleport with some weapons"],
     ["R", "Reload"],
     ["1 2 3", "Switch weapon"],
     ["F", "Quick melee"],
@@ -1560,22 +1561,33 @@ function HudLayer({
             <div className="mt-1.5 text-left">
               {!touch && (
                 <p className="text-[11px] font-bold text-white/80">
-                  {hud.guard.wall
-                    ? hud.guard.broken
-                      ? "Shield broken, fixing it"
+                  {hud.guard.warp
+                    ? hud.guard.ready < 1
+                      ? "Warp recharging"
+                      : "Right click to warp"
+                    : hud.guard.wall
+                      ? hud.guard.broken
+                        ? "Shield broken, fixing it"
+                        : hud.guard.on
+                          ? "Blocking"
+                          : "Hold right click to block"
                       : hud.guard.on
-                        ? "Blocking"
-                        : "Hold right click to block"
-                    : hud.guard.on
-                      ? "Deflecting"
-                      : hud.guard.ready < 1
-                        ? "Deflect recharging"
-                        : "Right click to deflect"}
+                        ? "Deflecting"
+                        : hud.guard.ready < 1
+                          ? "Deflect recharging"
+                          : "Right click to deflect"}
                 </p>
               )}
               <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/20">
                 <div
-                  className={cn("h-full", hud.guard.on ? "bg-amber-200" : "bg-orange-400")}
+                  className={cn(
+                    "h-full",
+                    hud.guard.warp
+                      ? "bg-violet-400"
+                      : hud.guard.on
+                        ? "bg-amber-200"
+                        : "bg-orange-400",
+                  )}
                   style={{
                     width: `${(hud.guard.on && !hud.guard.wall ? 1 : hud.guard.ready) * 100}%`,
                   }}
@@ -1800,15 +1812,17 @@ function TouchPad({ game, hud }: { game: React.RefObject<FpsGame | null>; hud: H
         <Crosshair className="h-9 w-9" />
       </button>
       <button
-        aria-label="Aim"
+        aria-label={hud?.guard?.warp ? "Warp" : "Aim"}
         aria-pressed={aim}
         className={cn(btn, "bottom-40 right-5 h-14 w-14", aim && "bg-white/40")}
         onPointerDown={() => {
+          // a warp is one press, where aiming stays on until the next one
+          if (hud?.guard?.warp) return void game.current?.act("warp");
           if (game.current) game.current.touchHeld.ads = !aim;
           setAim(!aim);
         }}
       >
-        <Target className="h-6 w-6" />
+        {hud?.guard?.warp ? <Zap className="h-6 w-6" /> : <Target className="h-6 w-6" />}
       </button>
       <button
         aria-label="Jump"

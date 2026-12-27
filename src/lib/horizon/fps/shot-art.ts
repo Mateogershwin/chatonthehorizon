@@ -242,6 +242,16 @@ export const SHOT_ART: Record<Exclude<TwistId, ScopeId>, ShotArt> = {
   },
   glomelance: { notes: CHIME },
   oldshell: {},
+  magichat: {
+    flash: 0xff9ad0,
+    tracer: [0xff8ac8, 0xffe08a, 0x8ad8ff],
+    bits: [0xff8ac8, 0xffe08a, 0x8ad8ff],
+    notes: [
+      [1319, 1319, 0.14, 0.12, 0, "triangle"],
+      [1976, 1976, 0.12, 0.2, 0.06, "triangle"],
+    ],
+  },
+  glomefangs: { notes: CHIME },
   polaris: {
     flash: 0xa8dcff,
     tracer: [0xcfeaff, 0x8fc4ff],
@@ -365,6 +375,13 @@ export const SHOT_ART: Record<Exclude<TwistId, ScopeId>, ShotArt> = {
       [784, 784, 0.12, 0.9, 0.04, "sine"],
       [1047, 1047, 0.1, 1, 0.06, "sine"],
     ],
+  },
+  aimbot: {
+    flash: 0xff5a4a,
+    tracer: [0xff3030],
+    wide: 3,
+    bang: { thump: 70, crack: 2600, tail: 0.5, gain: 0.7 },
+    notes: [[1760, 880, 0.12, 0.12, 0, "square"]],
   },
   singularity: {
     flash: 0xa060ff,

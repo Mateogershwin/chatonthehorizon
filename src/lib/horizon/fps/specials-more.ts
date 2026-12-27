@@ -586,6 +586,139 @@ export function glomelance({ k, out, part }: Bench) {
   out.left = new THREE.Vector3(0, 0, -0.25);
 }
 
+/** A row of Glome crystals that grow smaller to the point, held in a line by nothing. */
+export function glomefangs({ k, out, part }: Bench) {
+  k.tube("poly", 0.0115, 0.0125, 0.104, 0, 0, 0.006);
+  for (let i = 0; i < 5; i++) k.ring("bright", 0.0122, 0.0022, 0, 0, 0.046 - i * 0.02, 0.35);
+  gem(k, 0.02, 0.022, [0, 0, -0.064]);
+  k.add(
+    new THREE.OctahedronGeometry(0.013).scale(0.8, 0.8, 1.6),
+    "glow",
+    new THREE.Matrix4().setPosition(0, 0, 0.074),
+  );
+  // two gold fangs for a guard
+  for (const s of [-1, 1]) {
+    const back: Pt[] = [];
+    const edge: Pt[] = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      const [z, y] = [-0.054 - t ** 1.6 * 0.075, s * (0.014 + Math.sin(t * 2) * 0.03)];
+      back.push([z, y]);
+      edge.push([z + (1 - t) * 0.013, y + s * (1 - t) * 0.007]);
+    }
+    k.blade("bright", 0.01, back, edge, 0.4);
+  }
+  const shards = [0.034, 0.031, 0.027, 0.022].map((r, i) =>
+    part((q) => {
+      q.add(new THREE.OctahedronGeometry(r).scale(0.3, 0.72, 1.5), "orange");
+      q.add(new THREE.OctahedronGeometry(r * 0.6).scale(0.42, 0.6, 1.9), "glow");
+      q.add(
+        new THREE.OctahedronGeometry(r * 0.24).scale(0.6, 0.6, 1.4),
+        i % 2 ? "bright" : "glow",
+        new THREE.Matrix4().setPosition(0, (i % 2 ? 1 : -1) * r * 0.85, 0.01),
+      );
+    }),
+  );
+  out.twirl = 1;
+  out.idle = (t, _since, act) => {
+    // spread out and rocking at rest, one long spike in a stab
+    const loose = (1 - act.swing) * Math.min(1, act.open * 1.4);
+    shards.forEach((g, i) => {
+      const gap = 0.046 + loose * 0.012;
+      g.position.set(0, Math.sin(t * 2.2 + i * 1.3) * 0.0035 * loose, -0.108 - i * gap);
+      g.rotation.set(0, 0, Math.sin(t * 1.6 + i * 1.8) * 0.5 * loose);
+    });
+  };
+}
+
+/** A conjurer's hat on its side. The rabbit goes first, and comes back when it's safe. */
+export function magichat({ k, out, part }: Bench) {
+  pistolGrip(k, "dark", 0.029, 0.92);
+  trigger(k, -0.014, -0.064, 0.034, "bright");
+  k.box("bright", 0.03, 0.012, 0.07, 0, 0.036, -0.012);
+  const Y = 0.07;
+  // the crown gets wider towards its flat top
+  const hat = part((p) => {
+    p.lathe("dark", [
+      [0.0001, 0.06],
+      [0.05, 0.06],
+      [0.0535, 0.055],
+      [0.044, -0.02],
+      [0.045, -0.078],
+      [0.079, -0.084],
+      [0.084, -0.079],
+      [0.0855, -0.086],
+      [0.079, -0.092],
+      [0.041, -0.09],
+      [0.039, -0.03],
+      [0.0001, -0.03],
+    ]);
+    p.tube("red", 0.0466, 0.0462, 0.026, 0, 0, -0.062, 36);
+    p.ring("bright", 0.0465, 0.0016, 0, 0, -0.048);
+    p.ring("bright", 0.051, 0.0014, 0, 0, 0.0592);
+    p.ring("red", 0.084, 0.0022, 0, 0, -0.0855);
+    // a gold star on the end you look at
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * TAU + Math.PI / 2;
+      p.rod("bright", 0.0034, [0, 0, 0.0605], [Math.cos(a) * 0.03, Math.sin(a) * 0.03, 0.0605]);
+    }
+    p.ball("bright", 0.0095, 0, 0, 0.0605, 1, 1, 0.5);
+    p.tube("hole", 0.0385, 0.0385, 0.004, 0, 0, -0.034, 36);
+    // a playing card tucked in the band, and the wand
+    p.box("white", 0.0016, 0.04, 0.028, -0.0485, 0.012, -0.045, 0.35);
+    p.box("red", 0.0024, 0.011, 0.011, -0.0486, 0.012, -0.045, 1.1);
+    p.rod("dark", 0.0045, [0.05, -0.018, 0.05], [0.054, 0.01, -0.12]);
+    p.rod("white", 0.005, [0.054, 0.01, -0.12], [0.0545, 0.0135, -0.142]);
+  });
+  hat.scale.setScalar(0.72);
+  hat.position.set(0, Y, -0.02);
+
+  const rabbit = part((p) => {
+    p.ball("white", 0.03, 0, 0, 0, 1, 0.95, 0.95);
+    for (const s of [-1, 1]) {
+      p.ball("white", 0.0115, s * 0.009, -0.008, -0.026);
+      p.ball("hole", 0.0042, s * 0.0135, 0.008, -0.0262);
+      p.ball("white", 0.011, s * 0.03, -0.024, -0.012, 1, 0.8, 1.3);
+    }
+    p.ball("orange", 0.0045, 0, -0.001, -0.036);
+  });
+  const ears = [-1, 1].map((s) => {
+    const g = part((p) => {
+      p.ball("white", 0.0105, 0, 0.044, 0, 1, 4.6, 0.55);
+      p.ball("orange", 0.0065, 0, 0.044, -0.004, 1, 5, 0.45);
+    });
+    rabbit.add(g);
+    g.position.set(s * 0.014, 0.018, 0.002);
+    return { g, s };
+  });
+  const stars = [0, 1, 2].map(() =>
+    part((p) => {
+      p.add(new THREE.OctahedronGeometry(0.0065).scale(0.45, 1.3, 0.45), "glow");
+      p.add(new THREE.OctahedronGeometry(0.0065).scale(1.3, 0.45, 0.45), "glow");
+    }),
+  );
+  out.idle = (t, since, { charge }) => {
+    const kick = Math.max(0, 1 - since * 6);
+    rabbit.position.set(0, Y + 0.006, -0.03 - charge * (0.066 + Math.sin(t * 1.9) * 0.004));
+    rabbit.scale.setScalar(0.3 + charge * 0.55);
+    rabbit.rotation.set(0, Math.sin(t * 0.8) * 0.3 * charge, Math.sin(t * 1.3) * 0.08);
+    for (const { g, s } of ears) {
+      // ears fold flat to fit through the hat
+      const twitch = Math.max(0, Math.sin(t * 2.1 + s)) ** 12 * 0.35;
+      g.rotation.set((1 - charge) * -1.35 + kick * 0.7, 0, -s * (0.16 + twitch));
+    }
+    stars.forEach((g, i) => {
+      const a = t * 1.7 + (i / 3) * TAU;
+      g.position.set(Math.cos(a) * 0.06, Y + Math.sin(a) * 0.06, -0.12 - Math.sin(a * 2) * 0.012);
+      g.scale.setScalar(0.7 + Math.sin(t * 5 + i * 2) * 0.3);
+    });
+  };
+  out.muzzle.set(0, Y, -0.15);
+  out.sight = 0.12;
+  out.eye = 0.4;
+  out.twirl = 1;
+}
+
 /** The shell is on loan. Its owner pulls its head in when you hold it up. */
 export function oldshell({ k, out, part }: Bench) {
   k.post("leather", 0.0135, 0.0135, 0.1, 0, 0, 0);

@@ -174,6 +174,139 @@ export function supernova({ k, bolt, mag, out, part }: Bench) {
   out.left = new THREE.Vector3(0, 0.0, -0.24);
 }
 
+// ------------------------------------------------------------------ Aimbot (sniper)
+
+/** A robot's eye bolted to a rifle. It looks around until it finds someone. */
+export function aimbot({ k, bolt, mag, out, part }: Bench) {
+  pistolGrip(k, "poly", 0.034);
+  trigger(k, -0.022, -0.082, 0.03, "red");
+  k.slab(
+    "poly",
+    0.046,
+    [
+      [0.12, 0.022],
+      [0.12, 0.088],
+      [-0.2, 0.088],
+      [-0.25, 0.078],
+      [-0.4, 0.078],
+      [-0.4, 0.04],
+      [-0.24, 0.018],
+    ],
+    0.007,
+  );
+  // white panels, like a robot's
+  k.slab(
+    "shell",
+    0.052,
+    [
+      [0.06, 0.05],
+      [0.05, 0.08],
+      [-0.17, 0.08],
+      [-0.2, 0.062],
+      [-0.17, 0.044],
+      [0.03, 0.036],
+    ],
+    0.006,
+  );
+  // an open stock, with a circuit board where the wood would be
+  k.path("dark", 0.0095, [0, 0.074, 0.11], [0, 0.08, 0.34], [0, -0.05, 0.36], [0, 0.03, 0.11]);
+  k.box("red", 0.036, 0.15, 0.022, 0, 0.012, 0.37);
+  k.slab(
+    "olive",
+    0.007,
+    [
+      [0.14, 0.072],
+      [0.33, 0.076],
+      [0.345, -0.034],
+      [0.14, 0.034],
+    ],
+    0.001,
+  );
+  for (let i = 0; i < 5; i++) {
+    const z = 0.165 + i * 0.034;
+    k.cube("bright", 0.0085, 0.003, 0.026, 0, 0.066, z);
+    k.cube("bright", 0.0085, 0.022 + i * 0.006, 0.003, 0, 0.052 - i * 0.003, z);
+    k.box("dark", 0.016, 0.014, 0.018, 0, 0.034 - i * 0.007, z);
+  }
+  // a square barrel in a cage
+  k.tube("dark", 0.0125, 0.0145, 0.44, 0, 0.06, -0.6);
+  for (const x of [-1, 1])
+    for (const y of [-1, 1])
+      k.rod(
+        "shell",
+        0.0036,
+        [x * 0.019, 0.06 + y * 0.019, -0.39],
+        [x * 0.019, 0.06 + y * 0.019, -0.74],
+      );
+  for (const z of [-0.46, -0.6, -0.74]) k.box("poly", 0.048, 0.048, 0.012, 0, 0.06, z);
+  k.tube("red", 0.02, 0.02, 0.05, 0, 0.06, -0.815);
+  k.tube("hole", 0.0105, 0.0105, 0.004, 0, 0.06, -0.8415);
+  // cables from the eye to the board
+  k.path("red", 0.0032, [0.024, 0.1, 0.0], [0.03, 0.09, 0.08], [0.018, 0.07, 0.16]);
+  k.path("dark", 0.0032, [-0.024, 0.1, 0.0], [-0.03, 0.09, 0.08], [-0.018, 0.07, 0.17]);
+  // the cradle
+  k.box("dark", 0.03, 0.02, 0.07, 0, 0.096, -0.06);
+  for (const s of [-1, 1]) k.box("dark", 0.007, 0.05, 0.026, s * 0.034, 0.122, -0.06);
+  k.box("dark", 0.072, 0.01, 0.026, 0, 0.102, -0.06);
+
+  const eye = part((p) => {
+    p.ball("shell", 0.036, 0, 0, 0);
+    p.ring("dark", 0.0265, 0.004, 0, 0, -0.0245);
+    p.ball("hole", 0.024, 0, 0, -0.016, 1, 1, 0.9);
+    p.ring("glow", 0.0145, 0.0026, 0, 0, -0.0355);
+    p.ball("glow", 0.0068, 0, 0, -0.036);
+    for (const s of [-1, 1]) p.pin("red", 0.008, 0.008, 0, 0, s * 0.036);
+    // what you look into
+    p.tube("dark", 0.018, 0.014, 0.03, 0, 0, 0.042);
+    p.tube("glow", 0.0085, 0.0085, 0.003, 0, 0, 0.057);
+  });
+  eye.position.set(0, 0.134, -0.06);
+  eye.scale.setScalar(0.8);
+  // four corners of a sight that floats at the muzzle, and closes when you aim
+  const corners = [0, 1, 2, 3].map((i) => {
+    const [x, y] = [i % 2 ? 1 : -1, i < 2 ? 1 : -1];
+    const c = part((p) => {
+      p.cube("glow", 0.02, 0.0032, 0.0032, -x * 0.0085, 0, 0);
+      p.cube("glow", 0.0032, 0.02, 0.0032, 0, -y * 0.0085, 0);
+    });
+    return { c, x, y };
+  });
+  bolt.rod("bright", 0.0045, [0.022, 0.066, 0.03], [0.05, 0.052, 0.036]);
+  bolt.ball("red", 0.0095, 0.053, 0.05, 0.037);
+  mag.slab(
+    "dark",
+    0.03,
+    [
+      [-0.1, 0.022],
+      [-0.18, 0.022],
+      [-0.188, -0.062],
+      [-0.108, -0.068],
+    ],
+    0.004,
+  );
+  for (let i = 0; i < 4; i++) mag.cube("glow", 0.0308, 0.004, 0.05, 0, -0.002 - i * 0.015, -0.145);
+
+  out.idle = (t, since, { ads, play }) => {
+    // it glances about, stares straight ahead while you aim, and rolls right round to show off
+    const calm = 1 - Math.min(1, ads * 1.4);
+    const glance = Math.sin(t * 0.9) + Math.sin(t * 2.3) * 0.5;
+    eye.rotation.set(
+      Math.sin(t * 1.4) * 0.2 * calm + (play < 1 ? -play * TAU * 2 : 0),
+      Math.max(-0.7, Math.min(0.7, glance * 1.4)) * calm,
+      0,
+    );
+    const kick = Math.max(0, 1 - since * 5);
+    const wide = 0.046 - ads * 0.02 + kick * 0.03 + Math.sin(t * 3) * 0.002 * calm;
+    for (const { c, x, y } of corners)
+      c.position.set(x * wide, 0.06 + y * wide, -0.9 - kick * 0.03);
+  };
+  out.muzzle.set(0, 0.06, -0.85);
+  out.sight = 0.14;
+  out.eye = 0.3;
+  out.slideBy = 0.05;
+  out.left = new THREE.Vector3(0, 0.004, -0.27);
+}
+
 // ------------------------------------------------------------------ Judgement (sniper)
 
 /** Black and gold, with wings that spread when you look down the scope. */

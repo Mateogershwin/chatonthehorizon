@@ -554,7 +554,7 @@ describe("saved loadouts", () => {
     expect(l.primary).toBe("rifle");
     expect(l.secondary).toBe("revolver");
     expect(l.equips[0]).not.toBe(l.equips[1]);
-    expect(SECONDARIES).toHaveLength(8);
+    expect(SECONDARIES).toHaveLength(9);
     expect(EQUIP_IDS).toHaveLength(8);
   });
 });

@@ -99,7 +99,7 @@ export interface Hud {
   charge: number | null;
   /** Sending shots back: whether you are now, and how close you are to doing it again, 0..1. */
   /** A blade that sends shots back, or a shield and how much of it is left. */
-  guard: { on: boolean; ready: number; wall?: boolean; broken?: boolean } | null;
+  guard: { on: boolean; ready: number; wall?: boolean; broken?: boolean; warp?: boolean } | null;
   /** What the range has counted for the weapon you hold. */
   range: Practice | null;
   spotted: boolean;
@@ -403,10 +403,11 @@ export class FpsGame {
   }
 
   /** One-off actions, from keys or the phone buttons. */
-  act(what: "jump" | "reload" | "melee" | "swap" | "equip0" | "equip1") {
+  act(what: "jump" | "reload" | "melee" | "swap" | "warp" | "equip0" | "equip1") {
     if (what === "jump") this.once.jump = true;
     else if (what === "reload") this.once.reload = true;
     else if (what === "melee") this.once.quickMelee = true;
+    else if (what === "warp") this.once.warp = true;
     else if (what === "swap") this.once.slot = ((this.me.slot + 1) % 3) as 0 | 1 | 2;
     else this.once.equip = what === "equip0" ? 0 : 1;
   }
@@ -852,9 +853,11 @@ export class FpsGame {
       medal: this.medal,
       hurts: this.hurts.map((x) => ({ key: x.key, angle: angleTo(m.fighters[x.by]!.pos) })),
       frag: frag && me.alive ? { angle: angleTo(frag.pos) } : null,
-      breath: id === "sniper" && me.ads > 0.86 ? me.breath : null,
+      breath: id === "sniper" && me.ads > 0.86 && gunOf(me.skins, id).sway > 0 ? me.breath : null,
       guard: !isMelee(id)
-        ? null
+        ? GUNS[id].warp
+          ? { on: false, warp: true, ready: 1 - me.warpWait / GUNS[id].warp.cooldown }
+          : null
         : MELEES[id].deflect
           ? { on: me.guard > 0, ready: 1 - me.guardWait / MELEES[id].deflect.cooldown }
           : MELEES[id].blocks

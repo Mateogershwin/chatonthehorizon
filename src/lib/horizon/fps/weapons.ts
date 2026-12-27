@@ -15,9 +15,18 @@ export type PrimaryId =
   | "laser"
   | "disc";
 export type SecondaryId =
-  "pistol" | "revolver" | "machinepistol" | "energy" | "shorty" | "flare" | "slingshot" | "hook";
+  | "pistol"
+  | "revolver"
+  | "machinepistol"
+  | "energy"
+  | "shorty"
+  | "flare"
+  | "slingshot"
+  | "hook"
+  | "warper";
 export type GunId = PrimaryId | SecondaryId;
-export type MeleeId = "knife" | "fists" | "katana" | "axe" | "scythe" | "sledge" | "spear" | "wall";
+export type MeleeId =
+  "knife" | "fists" | "daggers" | "katana" | "axe" | "scythe" | "sledge" | "spear" | "wall";
 export type EquipId =
   "frag" | "smoke" | "flash" | "molotov" | "recon" | "bubble" | "medkit" | "jumppad";
 /** Things a gun can launch that take time to fly. */
@@ -98,6 +107,10 @@ export interface Gun {
   cools?: boolean;
   /** Has no sights to look down; aiming only steadies it. */
   noSights?: boolean;
+  /** Aiming moves you this many metres where you look, in no time, once every so many seconds. */
+  warp?: { metres: number; cooldown: number };
+  /** Turns to the nearest enemy in sight by itself while you aim or fire. */
+  locks?: boolean;
 }
 
 export const GUNS: Record<GunId, Gun> = {
@@ -680,6 +693,36 @@ export const GUNS: Record<GunId, Gun> = {
     suppress: 0,
     pulls: 24,
   },
+  warper: {
+    id: "warper",
+    name: "Warper",
+    kind: "Teleporter",
+    blurb:
+      "Aim to teleport 12 metres where you look, upwards too. Its little sparks charge back by themselves.",
+    damage: 22,
+    farDamage: 13,
+    near: 12,
+    far: 30,
+    headshot: 1.5,
+    pellets: 1,
+    rpm: 270,
+    auto: false,
+    mag: 8,
+    reload: 1,
+    hip: 1.1,
+    aimed: 1.1,
+    climb: 0.8,
+    wobble: 0.3,
+    adsTime: 0.2,
+    swap: 0.24,
+    move: 1.07,
+    zoom: 1,
+    sway: 0,
+    suppress: 0.05,
+    recharge: 3,
+    noSights: true,
+    warp: { metres: 12, cooldown: 5 },
+  },
 };
 
 export interface Melee {
@@ -740,6 +783,21 @@ export const MELEES: Record<MeleeId, Melee> = {
     recover: 0.22,
     swap: 0.12,
     move: 1.2,
+    breaksCover: false,
+    doubleJump: true,
+  },
+  daggers: {
+    id: "daggers",
+    name: "Daggers",
+    kind: "Double jump melee",
+    blurb: "One in each hand for quick stabs, and a second jump in the air while they're out.",
+    damage: 45,
+    reach: 2.1,
+    arc: 36,
+    windup: 0.07,
+    recover: 0.24,
+    swap: 0.2,
+    move: 1.14,
     breaksCover: false,
     doubleJump: true,
   },
@@ -999,10 +1057,14 @@ export const SECONDARIES: SecondaryId[] = [
   "flare",
   "slingshot",
   "hook",
+  "warper",
 ];
+/** Weapons with one in each hand. */
+export const isPair = (id: WeaponId) => id === "energy" || id === "daggers";
 export const MELEE_IDS: MeleeId[] = [
   "knife",
   "fists",
+  "daggers",
   "katana",
   "axe",
   "scythe",

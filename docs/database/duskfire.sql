@@ -139,7 +139,7 @@ GRANT EXECUTE ON FUNCTION public.duskfire_start() TO authenticated;
 -- The overpowered weapons. Horizon's owner has them all, and can give them to people by username.
 CREATE OR REPLACE FUNCTION public.duskfire_owner_items()
 RETURNS text[] LANGUAGE sql IMMUTABLE SET search_path = public AS $$
-  SELECT ARRAY['skin:supernova', 'skin:judgement', 'skin:singularity', 'skin:thunderclap', 'skin:banhammer']
+  SELECT ARRAY['skin:supernova', 'skin:judgement', 'skin:aimbot', 'skin:singularity', 'skin:thunderclap', 'skin:banhammer']
 $$;
 -- The owner, and everyone they gave one of these to. They win faster than anyone else could.
 CREATE OR REPLACE FUNCTION public.duskfire_overpowered(_user uuid)

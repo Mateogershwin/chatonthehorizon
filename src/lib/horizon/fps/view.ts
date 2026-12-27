@@ -21,6 +21,7 @@ import {
   Match,
   aimPitch,
   aimYaw,
+  eyeOf,
   chestOf,
   eyeHeight,
   weaponOf,
@@ -38,13 +39,27 @@ import { gadgetOf, isGlome, lookOf, skinOf } from "./skins";
 import { bakeSky, bubbleTex, glowTex, puffTex } from "./textures";
 import { artOf, flashOf, isScope, type ShotArt } from "./shot-art";
 import { gunOf, isTwist, twistOf, type ScopeId, type TwistId } from "./twists";
-import { BUBBLE_HP, EQUIPS, isMelee, type EquipId, type ShotKind, type WeaponId } from "./weapons";
+import {
+  BUBBLE_HP,
+  EQUIPS,
+  isMelee,
+  isPair,
+  type EquipId,
+  type ShotKind,
+  type WeaponId,
+} from "./weapons";
 
 /** 0 is for slow devices, 2 has everything on. */
 export type Quality = 0 | 1 | 2;
 const FOV = 64;
 /** Guns that throw out a brass case with each shot. */
 const PARTY = [0xff3d7a, 0xffc02f, 0x2fc4e8, 0x7a3fd0, 0x4fd86a, 0xffffff];
+/** Guns that shoot light of their own colour. */
+const LIGHTS: Partial<Record<WeaponId, number>> = {
+  energy: 0x40c0ff,
+  laser: 0x58e8ff,
+  warper: 0xa060ff,
+};
 const EJECTS: WeaponId[] = ["rifle", "burst", "smg", "lmg", "minigun", "pistol", "machinepistol"];
 const ALLY = 0x35b8ff;
 const ENEMY = 0xff3d4f;
@@ -74,6 +89,24 @@ interface Body {
   raise: number;
   /** Was doing an emote a moment ago. */
   posed: boolean;
+}
+
+/** The corners of a square, 1 across from its middle. */
+function corners() {
+  const g = new THREE.Group();
+  const m = new THREE.MeshBasicMaterial({ color: 0xff2030, depthTest: false, transparent: true });
+  const long = new THREE.PlaneGeometry(0.6, 0.11);
+  const tall = new THREE.PlaneGeometry(0.11, 0.6);
+  for (const x of [-1, 1])
+    for (const y of [-1, 1]) {
+      const [a, b] = [new THREE.Mesh(long, m), new THREE.Mesh(tall, m)];
+      a.position.set(x * 0.755, y, 0);
+      b.position.set(x, y * 0.755, 0);
+      a.renderOrder = b.renderOrder = 9;
+      g.add(a, b);
+    }
+  g.visible = false;
+  return g;
 }
 
 export class FpsView {
@@ -129,6 +162,8 @@ export class FpsView {
   private sprint = 0;
   private rush = 0;
   private eyeY = 0;
+  private lockOn = corners();
+  private lockT = 0;
   private land = 0;
   private wasAir = false;
   private shake = 0;
@@ -249,6 +284,7 @@ export class FpsView {
       this.debris.mesh,
       this.blackHoles.group,
       this.stamps.group,
+      this.lockOn,
       this.gadgets.group,
       this.beams.mesh,
     );
@@ -394,6 +430,7 @@ export class FpsView {
     this.tracers.update(dt);
     this.debris.update(dt);
     this.stamps.update(dt);
+    this.moveLock(dt);
     this.decorations?.update(dt);
     this.gadgets.update(dt, this.camera, this.liveZones);
     this.beams.update(dt);
@@ -488,6 +525,22 @@ export class FpsView {
     this.audio.listen(cam.position, cam.rotation.y);
   }
 
+  /** Four red corners that close in on whoever the owner's sniper has found. */
+  private moveLock(dt: number) {
+    const who = this.me.lock === null ? null : this.match.fighters[this.me.lock];
+    this.lockT = who?.alive ? Math.min(1, this.lockT + dt * 6) : 0;
+    this.lockOn.visible = this.lockT > 0;
+    if (!who || !this.lockOn.visible) return;
+    const { x, y, z } = eyeOf(who);
+    const cam = this.camera;
+    this.lockOn.position.set(x, y, z);
+    this.lockOn.quaternion.copy(cam.quaternion);
+    // about as big on the screen from any distance
+    const far = this.lockOn.position.distanceTo(cam.position) * Math.tan((cam.fov * Math.PI) / 360);
+    this.lockOn.scale.setScalar(Math.max(0.3, far * 0.13) * (2.4 - smooth(this.lockT) * 1.4));
+    this.lockOn.rotateZ((1 - smooth(this.lockT)) * 0.9);
+  }
+
   private body(f: Fighter): Body {
     const got = this.bodies.get(f.id);
     if (got && got.avatar === f.avatar) return got;
@@ -568,18 +621,18 @@ export class FpsView {
       if (b.weapon !== `${id}:${look}`) {
         if (b.model) robot.hand.remove(b.model.group);
         b.weapon = `${id}:${look}`;
-        if (id === "bow" || id === "slingshot" || isTwist(skinOf(look))) {
+        const src = this.store.get(id, look);
+        if (id === "bow" || id === "slingshot" || src.idle || isTwist(skinOf(look))) {
           // every bow bends by itself, and living parts move by themselves
           b.model = buildWeapon(id, this.finishes, look);
           this.own.push(b.model);
         } else {
-          const src = this.store.get(id, look);
           b.model = { ...src, group: src.group.clone() };
-          if (id === "energy") {
-            const pair = src.group.clone();
-            pair.position.set(-0.3, 0, 0);
-            b.model.group.add(pair);
-          }
+        }
+        if (isPair(id)) {
+          const pair = b.model.group.clone();
+          pair.position.set(-0.3, 0, 0);
+          b.model.group.add(pair);
         }
         b.model.group.scale.setScalar(1.12);
         robot.hand.add(b.model.group);
@@ -640,7 +693,14 @@ export class FpsView {
       aimArm(robot.arms[0]!, h.x, h.y - 0.03, h.z + 0.02);
       b.model?.idle?.(this.match.time, 9, {
         ...RESTING,
-        charge: id === "wall" ? b.raise : id === "slingshot" ? f.charge : 0,
+        charge:
+          id === "wall"
+            ? b.raise
+            : id === "warper"
+              ? clamp(1 - f.warpWait)
+              : id === "daggers"
+                ? 1
+                : f.charge,
       });
       const l = b.model?.left;
       if (id === "fists") {
@@ -653,7 +713,7 @@ export class FpsView {
         robot.hand.position.set(-0.04, 0.3, -0.46);
         aimArm(robot.arms[1]!, -0.04, 0.3, -0.44);
         aimArm(robot.arms[0]!, 0, 0.38, -0.3 + pull * 0.3);
-      } else if (id === "energy") aimArm(robot.arms[1]!, h.x - 0.32, h.y - 0.03, h.z);
+      } else if (isPair(id)) aimArm(robot.arms[1]!, h.x - 0.32, h.y - 0.03, h.z);
       else if (l) aimArm(robot.arms[1]!, h.x + l.x, h.y + l.y, h.z + clamp(l.z, -0.27, 0.1));
       else aimArm(robot.arms[1]!, -0.3, 0.05, -0.12);
       const seen = f.team !== this.me.team && f.spotted.has(this.me.team);
@@ -1135,6 +1195,41 @@ export class FpsView {
         });
     }
   }
+  /** A tear in the air where someone left, a streak along the way, and a ring where they come out. */
+  private warped(from: V3, to: V3) {
+    const far = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+    const [violet, pale] = [0x8a3dff, 0xd0a8ff];
+    for (let i = 0; i < 26; i++)
+      this.glow.add({
+        at: v(from.x + jitter(0.35), from.y + Math.random() * 1.8, from.z + jitter(0.35)),
+        vel: v(((to.x - from.x) / far) * 4, 0.3, ((to.z - from.z) / far) * 4),
+        life: 0.25 + Math.random() * 0.35,
+        from: 0.17,
+        to: 0.02,
+        color: i % 3 ? violet : pale,
+        bright: 2.4,
+        drag: 4,
+      });
+    const steps = Math.ceil(far * 3);
+    for (let i = 0; i < steps; i++) {
+      const t = i / steps;
+      this.glow.add({
+        at: v(
+          from.x + (to.x - from.x) * t + jitter(0.14),
+          from.y + (to.y - from.y) * t + 0.5 + Math.random() * 0.8,
+          from.z + (to.z - from.z) * t + jitter(0.14),
+        ),
+        life: 0.12 + t * 0.35,
+        from: 0.13,
+        to: 0.01,
+        color: violet,
+        bright: 2,
+      });
+    }
+    this.puff(from, 18, violet, 2.6);
+    this.puff(to, 22, pale, 4.2);
+  }
+
   private puff(at: V3, count: number, color: number, wide: number) {
     for (let i = 0; i < count; i++) {
       const a = (i / count) * 6.283;
@@ -1714,16 +1809,14 @@ export class FpsView {
               life: 0.06,
               from: 0.75,
               to: 0.35,
-              color: flashOf(twist) ?? (e.gun === "laser" ? 0x58e8ff : 0xffa040),
+              color: flashOf(twist) ?? LIGHTS[e.gun] ?? 0xffa040,
               bright: 2.2,
             });
         }
         this.flashLight.position.copy(from);
         this.flashLight.intensity = mine ? 16 : 22;
         if (e.gun === "bow" || e.gun === "slingshot") this.flashLight.intensity = 0;
-        this.flashLight.color.set(
-          flashOf(twist) ?? (e.gun === "energy" || e.gun === "laser" ? 0x40c0ff : 0xffb060),
-        );
+        this.flashLight.color.set(flashOf(twist) ?? LIGHTS[e.gun] ?? 0xffb060);
         const art = artOf(twist);
         if (art) this.muzzleArt(art, from, who ? aimYaw(who) : 0);
         if (e.gun === "flamer") {
@@ -1767,7 +1860,8 @@ export class FpsView {
             this.tracers.add(
               from,
               end.at,
-              colors?.[Math.floor(Math.random() * colors.length)],
+              colors?.[Math.floor(Math.random() * colors.length)] ??
+                (e.gun === "warper" ? LIGHTS.warper : undefined),
               art?.wide,
             );
           }
@@ -1819,6 +1913,7 @@ export class FpsView {
         a.step(mine ? null : e.at);
         break;
       case "airJump":
+        if (mine) this.hands.warped();
         a.whoosh(at, false);
         this.puff(e.at, 16, 0xbfe6ff, 3.4);
         break;
@@ -1901,6 +1996,17 @@ export class FpsView {
           const b = this.bodies.get(e.by);
           if (b) b.swing = 1;
         }
+        break;
+      case "warp":
+        this.warped(e.from, e.to);
+        a.warp(mine ? null : e.to);
+        if (mine) {
+          this.hands.warped();
+          this.rush = 1.6;
+        }
+        break;
+      case "lock":
+        if (mine) a.lock();
         break;
       case "guard":
         a.whoosh(at, false);
@@ -2106,6 +2212,8 @@ export class FpsView {
       });
     for (const m of this.own) drop(m.group);
     for (const m of [...this.shapes.values(), ...this.domes.values()]) drop(m);
+    drop(this.lockOn);
+    ((this.lockOn.children[0] as THREE.Mesh).material as THREE.Material).dispose();
     this.store.dispose();
     this.octo?.dispose();
     for (const o of this.octos.values()) o.dispose();

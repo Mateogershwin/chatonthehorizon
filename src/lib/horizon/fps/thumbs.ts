@@ -358,6 +358,15 @@ export class Studio {
     const m = buildWeapon(id as WeaponId, this.finishes, look);
     m.draw?.(0, true);
     holder.add(m.group);
+    if (id === "daggers") {
+      // crossed, so you see there are two
+      const second = m.group.clone();
+      second.rotation.x = 0.62;
+      second.position.set(0.02, -0.05, 0);
+      m.group.rotation.x = -0.1;
+      m.group.position.y = 0.05;
+      holder.add(second);
+    }
     if (id === "energy") {
       const second = m.group.clone();
       second.position.set(0.07, -0.05, 0.1);
