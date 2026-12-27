@@ -26,6 +26,8 @@ export interface ShotArt {
   muzzle?: "smoke" | "confetti" | "snow";
   /** The glow behind a flying shot. */
   trail?: number;
+  /** Goes splat instead of bang when it lands. */
+  splat?: true;
   bang?: Bang;
   notes?: Note[];
 }
@@ -37,7 +39,54 @@ const CHIME: Note[] = [
 ];
 const AK: Bang = { thump: 105, crack: 2100, tail: 0.21, gain: 0.55 };
 
+const JINGLE: Note[] = [
+  [2637, 2637, 0.09, 0.18, 0.02, "triangle"],
+  [3136, 3136, 0.07, 0.22, 0.07, "triangle"],
+  [2637, 2637, 0.06, 0.2, 0.12, "triangle"],
+];
+const SNOWBALL: ShotArt = {
+  flash: 0xbfe8ff,
+  trail: 0xd8f0ff,
+  bits: [0xffffff, 0xe6f4ff, 0xd0eaff],
+  bitSize: 1.7,
+  puff: 0xf4faff,
+  muzzle: "snow",
+  splat: true,
+  bang: { thump: 120, crack: 700, tail: 0.1, gain: 0.5 },
+  notes: [[340, 760, 0.36, 0.1, 0, "sine"]],
+};
+
 export const SHOT_ART: Record<Exclude<TwistId, ScopeId>, ShotArt> = {
+  snowblaster: SNOWBALL,
+  snowcannon: SNOWBALL,
+  peppermint: { notes: JINGLE },
+  gingerpistol: {
+    flash: 0xffd9a0,
+    tracer: [0xff4a5a, 0xffffff, 0x4ad86a],
+    bits: [0xa85f2a, 0xfffaf2, 0xe01f36],
+    bitSize: 1.2,
+    puff: 0xe8cda8,
+    notes: [[1900, 1500, 0.16, 0.05, 0.01, "triangle"]],
+  },
+  nutcracker: {
+    flash: 0xffd070,
+    bits: [0x8a5a30, 0xc9935a, 0x5e3b1e],
+    bitSize: 1.3,
+    puff: 0xd8b890,
+    notes: [
+      [900, 420, 0.4, 0.05, 0, "square"],
+      [700, 360, 0.24, 0.04, 0.4, "square"],
+      [760, 380, 0.2, 0.04, 0.52, "square"],
+    ],
+  },
+  rednose: {
+    flash: 0xff5040,
+    tracer: [0xff3a30],
+    wide: 3,
+    puff: 0xf4faff,
+    bits: [0xffffff, 0xff4a3a],
+    notes: JINGLE,
+  },
   ak47: { flash: 0xffa04a, bang: AK },
   xmasak: {
     flash: 0xffd9a0,

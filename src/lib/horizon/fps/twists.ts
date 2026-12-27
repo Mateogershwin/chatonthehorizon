@@ -17,6 +17,23 @@ import {
 
 type Tuned = "zoom" | "mag" | "reload" | "rpm" | "adsTime" | "swap" | "move" | "sway" | "hip";
 
+/** What everyone gets in a Snowball Fight. It's the same for both teams, so it can be its own gun. */
+const SNOWCANNON: Partial<Gun> = {
+  damage: 46,
+  farDamage: 46,
+  rpm: 210,
+  auto: true,
+  mag: 12,
+  reload: 1.5,
+  perShell: false,
+  hip: 0.9,
+  aimed: 0.2,
+  climb: 0.9,
+  wobble: 0.4,
+  adsTime: 0.2,
+  move: 1,
+  launch: { kind: "shell", speed: 40, gravity: 13, blast: 2.1 },
+};
 /** The owner's guns. These are meant to be unfair. */
 const OWNER_GUNS = {
   supernova: {
@@ -150,6 +167,12 @@ export const TWISTS = {
   prism: {},
   eclipse: {},
   hotstreak: {},
+  snowblaster: {},
+  peppermint: {},
+  gingerpistol: {},
+  nutcracker: {},
+  rednose: {},
+  snowcannon: {},
   supernova: {},
   judgement: {},
   singularity: {},
@@ -167,7 +190,17 @@ const TUNED = Object.fromEntries(
     const weapon = LOOKS[id].weapon!;
     return isMelee(weapon)
       ? []
-      : [[id, { ...GUNS[weapon], ...TWISTS[id], ...OWNER_GUNS[id as keyof typeof OWNER_GUNS] }]];
+      : [
+          [
+            id,
+            {
+              ...GUNS[weapon],
+              ...TWISTS[id],
+              ...OWNER_GUNS[id as keyof typeof OWNER_GUNS],
+              ...(id === "snowcannon" ? SNOWCANNON : {}),
+            },
+          ],
+        ];
   }),
 ) as Partial<Record<TwistId, Gun>>;
 
@@ -189,7 +222,7 @@ export function twistOf(skins: Skins, id: WeaponId): TwistId | null {
 
 /** What a skin changes, in words, worked out from the numbers. Good things come first. */
 export function changesOf(look: LookId): { text: string; good: boolean }[] {
-  if (!isTwist(look) || LOOKS[look].owner) return [];
+  if (!isTwist(look) || LOOKS[look].owner || LOOKS[look].loan) return [];
   const was = GUNS[LOOKS[look].weapon as GunId];
   const now = TUNED[look];
   if (!now) return [];

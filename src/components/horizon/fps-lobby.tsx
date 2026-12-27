@@ -7,7 +7,6 @@ import { GlomeIcon } from "@/components/horizon/cosmetics";
 import { Changes } from "@/components/horizon/fps-changes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
 import {
-  CHRISTMAS_ENDS,
   KO_DAY_CAP,
   KO_GLOMES,
   TASK_GLOMES,
@@ -33,6 +32,7 @@ import {
   type Skins,
   type Worn,
 } from "@/lib/horizon/fps/skins";
+import { isChristmas, presentText, presentWith } from "@/lib/horizon/fps/christmas";
 import { EARNED, needText } from "@/lib/horizon/fps/progress";
 import { RARITY } from "@/lib/horizon/fps/catalog";
 import { passWith } from "@/lib/horizon/fps/passes";
@@ -64,6 +64,8 @@ export const ALL_GEAR: GearId[] = [...ALL_WEAPONS, ...EQUIP_IDS];
 const howToGet = (l: LookId) => {
   const pass = passWith(l);
   if (pass) return `Comes with the ${pass.name}`;
+  const gift = presentText(l);
+  if (gift) return gift;
   const by = EARNED.find((e) => e.look === l);
   return by ? needText(by) : "Find it in the shop or in a box";
 };
@@ -194,7 +196,7 @@ function TaskRow({
 
 export function Tasks({ uid, studio }: { uid: string | null | undefined; studio: Studio | null }) {
   const { state, missing, failed } = useDuskfire(uid);
-  const christmas = Date.now() < CHRISTMAS_ENDS.getTime();
+  const christmas = isChristmas();
   const box = "rounded-2xl bg-white/5 p-4";
   if (!uid || missing || failed)
     return (
@@ -291,7 +293,7 @@ export function LookPicker({
   const [id, setId] = useState<GearId>(start);
   const has = (l: LookId) => l === STANDARD || owned.includes(itemOf(l));
   const wearing = ownedSkins(skins, owned, ALL_GEAR);
-  const christmas = Date.now() < CHRISTMAS_ENDS.getTime();
+  const christmas = isChristmas();
   const now = lookOf(wearing, id);
   const wrap = wrapOf(now);
   const layers = [
@@ -306,7 +308,14 @@ export function LookPicker({
           (l) => LOOKS[l].kind === "skin" && fits(l, id) && LOOKS[l].owner && has(l),
         ),
         ...LOOK_IDS.filter(
-          (l) => l !== STANDARD && LOOKS[l].kind === "skin" && fits(l, id) && !LOOKS[l].owner,
+          (l) =>
+            l !== STANDARD &&
+            LOOKS[l].kind === "skin" &&
+            fits(l, id) &&
+            !LOOKS[l].owner &&
+            !LOOKS[l].loan &&
+            // after Christmas only the people who have them still see these
+            (christmas || !presentWith(l) || has(l)),
         ),
       ],
     },

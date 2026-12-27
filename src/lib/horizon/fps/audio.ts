@@ -443,6 +443,14 @@ export class FpsAudio {
     this.hiss(node, "lowpass", 1500, 1, 1.1, 0, 0.08);
     this.hiss(node, "highpass", 2500, 0.35, 0.12);
   }
+  /** A snowball landing: soft, wet and close. */
+  splat(at: V3) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.7);
+    this.hiss(node, "lowpass", 1500, 0.9, 0.12, 0, 0.6);
+    this.hiss(node, "highpass", 3600, 0.22, 0.16, 0.02);
+    this.tone(node, 190, 70, 0.6, 0.1);
+  }
   /** A small star going off. Quiet, because there are many. */
   nova(at: V3) {
     if (!this.ctx) return;

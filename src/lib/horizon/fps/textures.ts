@@ -702,6 +702,24 @@ export const flashTex = () =>
     },
     false,
   );
+/** What a snowball leaves on a wall. */
+export const splatTex = () =>
+  paint(128, 128, (c, r) => {
+    const blob = (x: number, y: number, s: number, a: number) => {
+      const g = c.createRadialGradient(x, y, 0, x, y, s);
+      g.addColorStop(0, `rgba(246,251,255,${a})`);
+      g.addColorStop(0.6, `rgba(236,246,255,${a * 0.9})`);
+      g.addColorStop(1, "rgba(236,246,255,0)");
+      c.fillStyle = g;
+      c.fillRect(x - s, y - s, s * 2, s * 2);
+    };
+    blob(64, 64, 34, 1);
+    for (let i = 0; i < 22; i++) {
+      const a = r() * Math.PI * 2;
+      const d = 14 + r() * 36;
+      blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 4 + (1 - d / 52) * 16 + r() * 4, 0.95);
+    }
+  });
 export const holeTex = () =>
   paint(64, 64, (c, r) => {
     const g = c.createRadialGradient(32, 32, 3, 32, 32, 28);

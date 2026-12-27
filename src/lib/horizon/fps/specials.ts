@@ -52,6 +52,7 @@ import {
 } from "./specials-more";
 import { crownjewel, lionheart, moonblade, polaris, quicksilver, sunking } from "./specials-pass";
 import { banhammer, judgement, singularity, supernova, thunderclap } from "./specials-owner";
+import { gingerpistol, nutcracker, peppermint, rednose, snowblaster } from "./specials-xmas";
 import type { TwistId } from "./twists";
 
 const guns = {
@@ -802,6 +803,12 @@ export const SPECIALS: Record<TwistId, (b: Bench) => void> = {
   prism,
   eclipse,
   hotstreak,
+  snowblaster,
+  snowcannon: snowblaster,
+  peppermint,
+  gingerpistol,
+  nutcracker,
+  rednose,
   supernova,
   judgement,
   singularity,

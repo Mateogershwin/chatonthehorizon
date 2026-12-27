@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_ITEMS } from "./catalog";
 import { EMOTES } from "./emotes";
-import { HUB, HUB_START, SPOTS, STAFF, spotAt } from "./hub";
+import { FESTIVE, HUB, HUB_START, SPOTS, STAFF, spotAt } from "./hub";
 import { packMove, readCard, readMove } from "./hub-net";
 import { MATCH_MODES, Match, idle } from "./sim";
 import { DEFAULT_LOADOUT } from "./weapons";
@@ -116,12 +116,15 @@ describe("the smaller matches", () => {
       "5v5": "5v5",
       "1v1v1": "1v1v1",
       solo: "1v1v1v1v1v1v1v1",
+      snowball: "4v4",
     });
   });
 
   it("each have a pad", () => {
     const pads = SPOTS.flatMap((s) => ("queue" in s.does ? [s.does.queue] : []));
-    expect([...pads].sort()).toEqual([...MATCH_MODES, "range", "ranked"].sort());
+    expect([...pads].sort()).toEqual(
+      [...MATCH_MODES, "range", "ranked"].filter((m) => FESTIVE || m !== "snowball").sort(),
+    );
   });
 
   it("end when someone reaches the goal", () => {

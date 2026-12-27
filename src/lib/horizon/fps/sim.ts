@@ -27,6 +27,7 @@ import {
   PLACED,
   PRIMARIES,
   SECONDARIES,
+  SNOW_LOADOUT,
   damageAt,
   isMelee,
   spreadOf,
@@ -50,7 +51,16 @@ import { botCommand, newBrain, type Brain, type Difficulty } from "./bots";
 
 export type ModeId = MatchId | "range" | "hub";
 /** The ones with a winner. The range is only for practice. "teams" is 4v4, and what ranked plays. */
-export const MATCH_MODES = ["1v1", "2v2", "3v3", "teams", "5v5", "1v1v1", "solo"] as const;
+export const MATCH_MODES = [
+  "1v1",
+  "2v2",
+  "3v3",
+  "teams",
+  "5v5",
+  "1v1v1",
+  "solo",
+  "snowball",
+] as const;
 export type MatchId = (typeof MATCH_MODES)[number];
 interface Mode {
   name: string;
@@ -109,6 +119,13 @@ export const MODES: Record<ModeId, Mode> = {
     goal: 20,
     time: 300,
     sides: [1, 1, 1, 1, 1, 1, 1, 1],
+  },
+  snowball: {
+    name: "Snowball Fight",
+    blurb: "4v4 in the snow, and everyone gets a snowball cannon. First team to 40 wins.",
+    goal: 40,
+    time: 300,
+    sides: [4, 4],
   },
   range: {
     name: "Shooting range",
@@ -318,7 +335,7 @@ export type SimEvent =
   | { type: "dry" | "reload" | "jump" | "throw" | "swap" | "respawn"; by: number }
   | { type: "airJump" | "heal"; by: number; at: V3 }
   | { type: "bounced"; by: number; at: V3; zone: number }
-  | { type: "impact"; kind: ShotKind; at: V3; n: V3; body: boolean }
+  | { type: "impact"; kind: ShotKind; at: V3; n: V3; body: boolean; by: number }
   | { type: "domeHit"; at: V3 }
   | { type: "domeBreak"; at: V3; radius: number }
   | { type: "step"; by: number; at: V3 }
@@ -467,6 +484,11 @@ export class Match {
       }
       this.fighters.push(f);
     });
+    if (mode === "snowball")
+      for (const f of this.fighters) {
+        f.loadout = SNOW_LOADOUT;
+        f.skins = { ...f.skins, lobber: "snowcannon" };
+      }
     if (mode === "range")
       DRILLS.forEach((d, i) => {
         const f = this.makeFighter(i + 1, d.name, 1);
@@ -641,10 +663,9 @@ export class Match {
     }
     if (this.mode === "hub") best = { ...HUB_START, side: 0 };
     if (this.mode === "range") best = { ...(f.drill ?? START), side: 0 };
-    if (f.bot) {
-      const l = f.bot.pickLoadout();
-      f.loadout = l;
-    } else if (f.next) f.loadout = f.next;
+    if (this.mode === "snowball") f.loadout = SNOW_LOADOUT;
+    else if (f.bot) f.loadout = f.bot.pickLoadout();
+    else if (f.next) f.loadout = f.next;
     f.next = null;
     Object.assign(f, {
       emote: null,
@@ -1605,7 +1626,14 @@ export class Match {
       this.bounce(p, n, keeps);
       return true;
     }
-    this.events.push({ type: "impact", kind, at: { ...p.pos }, n, body: struck !== null });
+    this.events.push({
+      type: "impact",
+      kind,
+      at: { ...p.pos },
+      n,
+      body: struck !== null,
+      by: owner.id,
+    });
     if (gun.hole) {
       const z = this.zone("hole", owner.id, { ...p.pos }, gun.hole, gun.launch!.blast!);
       z.hp = p.damage;

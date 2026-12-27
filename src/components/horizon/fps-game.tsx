@@ -34,6 +34,7 @@ import { useGiftNews } from "@/components/horizon/fps-gift";
 import { EmoteMenu, HubScreen } from "@/components/horizon/fps-hub";
 import { LoadoutPanel } from "@/components/horizon/fps-loadout";
 import { BannedScreen, OwnerPanel } from "@/components/horizon/fps-owner";
+import { PresentsPage } from "@/components/horizon/fps-presents";
 import { PassPage } from "@/components/horizon/fps-passes";
 import { ExtrasPicker, ShopTab } from "@/components/horizon/fps-shop";
 import { PLAIN, cleanAvatar, type Avatar } from "@/lib/horizon/fps/avatar";
@@ -73,7 +74,7 @@ import {
   useProgress,
   PlayerName,
 } from "@/components/horizon/fps-ranks";
-import type { PageId, QueueId } from "@/lib/horizon/fps/hub";
+import { FESTIVE, type PageId, type QueueId } from "@/lib/horizon/fps/hub";
 import type { Card } from "@/lib/horizon/fps/hub-net";
 import {
   duskfireProgress,
@@ -95,6 +96,7 @@ import {
   MELEE_IDS,
   PRIMARIES,
   SECONDARIES,
+  SNOW_LOADOUT,
   carry,
   cleanLoadout,
   gunBars,
@@ -146,6 +148,8 @@ const FRESH: Save = {
   bestKills: 0,
   bestScore: 0,
 };
+/** The Snowball Fight is only here at Christmas. */
+const PLAYABLE = MATCH_MODES.filter((m) => FESTIVE || m !== "snowball");
 const saveKey = (uid: string | null | undefined) => `duskfire:v1:${uid ?? "guest"}`;
 
 function loadSave(uid: string | null | undefined): Save {
@@ -161,7 +165,7 @@ function loadSave(uid: string | null | undefined): Save {
       effect: EFFECT_IDS.find((x) => x === raw.effect) ?? null,
       victory: EMOTE_IDS.find((x) => x === raw.victory) ?? "cheer",
       map: MAP_IDS.find((m) => m === raw.map) ?? "random",
-      mode: MATCH_MODES.find((m) => m === raw.mode) ?? "teams",
+      mode: PLAYABLE.find((m) => m === raw.mode) ?? "teams",
       ranked: raw.ranked === true,
       difficulty:
         raw.difficulty === "easy" || raw.difficulty === "hard" ? raw.difficulty : "normal",
@@ -447,6 +451,7 @@ function Lobby({
               ["avatar", "Avatar"],
               ["passes", "Game Pass"],
               ["leaders", "Leaderboard"],
+              ...(FESTIVE ? ([["presents", "Presents"]] as const) : []),
             ] as const
           ).map(([id, text]) => (
             <button
@@ -471,6 +476,9 @@ function Lobby({
             studio={studio}
             onWear={(look) => wear({ look })}
           />
+        )}
+        {tab === "presents" && (
+          <PresentsPage uid={uid} owned={owned} studio={studio} onWear={(look) => wear({ look })} />
         )}
         {tab === "avatar" && (
           <AvatarPage
@@ -547,17 +555,19 @@ function Lobby({
                   </span>
                 </span>
               </button>
-              {MATCH_MODES.map((id) => (
+              {PLAYABLE.map((id) => (
                 <button
                   key={id}
                   onClick={() => update({ mode: id, ranked: false })}
                   aria-pressed={!ranked && save.mode === id}
                   className={cn(
                     "rounded-2xl border-2 p-4 text-left transition",
-                    id === "solo" && "col-span-2",
+                    id === "solo" && !FESTIVE && "col-span-2",
                     !ranked && save.mode === id
                       ? "border-orange-400 bg-orange-500/20"
-                      : "border-white/10 bg-white/5 hover:border-white/30",
+                      : id === "snowball"
+                        ? "border-sky-200/40 bg-sky-300/15 hover:border-sky-200"
+                        : "border-white/10 bg-white/5 hover:border-white/30",
                   )}
                 >
                   <span className="font-display text-lg font-extrabold">{MODES[id].name}</span>
@@ -581,13 +591,15 @@ function Lobby({
 
             <Tasks uid={uid} studio={studio} />
             <EarnedTrack progress={progress} owned={owned} studio={studio} />
-            {!ranked && <MapPicker value={save.map} onChange={(map) => update({ map })} />}
+            {!ranked && save.mode !== "snowball" && (
+              <MapPicker value={save.map} onChange={(map) => update({ map })} />
+            )}
             <Settings save={save} update={update} />
             <Controls />
           </>
         )}
       </div>
-      {tab !== "avatar" && (
+      {tab !== "avatar" && tab !== "presents" && (
         <div className="fixed inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 border-t border-white/10 bg-[#120b1c]/90 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
           {!ranked && (
             <Choice
@@ -874,12 +886,14 @@ function Arena({
   const [payout, setPayout] = useState<Payout | null>(null);
   /** Why a win gave less than it should have. */
   const [problem, setProblem] = useState<string | null>(null);
-  const [place] = useState<MapId>(() =>
-    ranked || save.map === "random"
-      ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)]!
-      : save.map,
-  );
   const [mode] = useState<ModeId>(practice ? "range" : ranked ? "teams" : save.mode);
+  const [place] = useState<MapId>(() =>
+    mode === "snowball"
+      ? "frostline"
+      : ranked || save.map === "random"
+        ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)]!
+        : save.map,
+  );
   const modeName = ranked ? "Ranked" : MODES[mode].name;
   const placeName = mode === "range" ? MODES.range.name : MAPS[place].name;
   const { uid, roles } = useHorizon();
@@ -1044,27 +1058,30 @@ function Arena({
     if (it && JSON.stringify(g.skins) !== JSON.stringify(now.skins)) it.wear(g.skins, op);
     it?.empower(g.powers);
   };
-  const panel = (
-    <div className="space-y-4">
-      <OwnerPanel
-        owned={owned}
-        boss={boss}
-        loadout={save.loadout}
-        skins={save.skins}
-        powers={save.powers}
-        studio={studio}
-        onChange={equip}
-      />
-      <LoadoutPanel
-        loadout={save.loadout}
-        skins={save.skins}
-        owned={owned}
-        studio={studio}
-        onLoadout={(loadout) => equip({ loadout })}
-        onSkins={(skins) => equip({ skins })}
-      />
-    </div>
-  );
+  const panel =
+    mode === "snowball" ? (
+      <SnowKit studio={studio} />
+    ) : (
+      <div className="space-y-4">
+        <OwnerPanel
+          owned={owned}
+          boss={boss}
+          loadout={save.loadout}
+          skins={save.skins}
+          powers={save.powers}
+          studio={studio}
+          onChange={equip}
+        />
+        <LoadoutPanel
+          loadout={save.loadout}
+          skins={save.skins}
+          owned={owned}
+          studio={studio}
+          onLoadout={(loadout) => equip({ loadout })}
+          onSkins={(skins) => equip({ skins })}
+        />
+      </div>
+    );
   return (
     <div ref={root} className="relative h-full w-full touch-none overflow-hidden">
       <canvas ref={canvas} className="block h-full w-full" aria-label="Duskfire match" />
@@ -1117,6 +1134,7 @@ function Arena({
       {arming && !result && (
         <LoadoutScreen
           practice={practice}
+          fixed={mode === "snowball"}
           when={!hud || hud.countdown > 0 ? "start" : hud.alive ? "alive" : "out"}
           place={practice ? placeName : `${modeName} · ${placeName}`}
           touch={touch}
@@ -1842,6 +1860,7 @@ const SHORT: Record<EquipId, string> = {
 /** Choosing weapons in the match, which waits until you're done. */
 function LoadoutScreen({
   practice,
+  fixed,
   when,
   place,
   touch,
@@ -1850,6 +1869,8 @@ function LoadoutScreen({
   onLeave,
 }: {
   practice: boolean;
+  /** Everyone has the same weapons, so there's nothing to choose. */
+  fixed: boolean;
   when: "start" | "alive" | "out";
   place: string;
   touch: boolean;
@@ -1857,21 +1878,25 @@ function LoadoutScreen({
   onGo: () => void;
   onLeave: () => void;
 }) {
-  const note = practice
-    ? "Everything changes straight away here. Practice doesn't pay Glomes or count for tasks."
-    : {
-        start: touch
-          ? "You can change it again whenever you're out, or from the pause menu."
-          : "Press L during the match to change it again.",
-        alive: "The match is waiting. You'll get new weapons the next time you respawn.",
-        out: "The match is waiting. You'll come back with these.",
-      }[when];
+  const note = fixed
+    ? "Ready when you are."
+    : practice
+      ? "Everything changes straight away here. Practice doesn't pay Glomes or count for tasks."
+      : {
+          start: touch
+            ? "You can change it again whenever you're out, or from the pause menu."
+            : "Press L during the match to change it again.",
+          alive: "The match is waiting. You'll get new weapons the next time you respawn.",
+          out: "The match is waiting. You'll come back with these.",
+        }[when];
   return (
     <div className="absolute inset-0 flex touch-auto flex-col bg-[#120b1c]/75 backdrop-blur-sm">
       <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-8">
         <div className="mx-auto max-w-5xl">
           <p className="text-sm font-bold text-orange-200">{place}</p>
-          <h2 className="font-display text-2xl font-black md:text-4xl">Choose your loadout</h2>
+          <h2 className="font-display text-2xl font-black md:text-4xl">
+            {fixed ? "Snowballs at the ready" : "Choose your loadout"}
+          </h2>
           <p className="mb-4 mt-1 text-sm text-white/80">{note}</p>
           {children}
         </div>
@@ -1892,6 +1917,33 @@ function LoadoutScreen({
         </button>
       </div>
     </div>
+  );
+}
+
+/** What everyone carries in a Snowball Fight. There's nothing to choose. */
+function SnowKit({ studio }: { studio: Studio | null }) {
+  const { primary, secondary, melee, equips } = SNOW_LOADOUT;
+  return (
+    <section className="rounded-2xl bg-sky-300/15 p-4">
+      <div className="flex flex-wrap items-center gap-5">
+        <Picture studio={studio} id={primary} look="snowcannon" className="h-28 w-48" />
+        <div className="min-w-60 flex-1">
+          <h3 className="font-display text-xl font-extrabold">{LOOKS.snowcannon.name}</h3>
+          <p className="mt-1 text-sm text-white/80">
+            Everyone has the same one: {gunOf({ lobber: "snowcannon" }, "lobber").mag} snowballs,
+            then you reload. They drop as they fly, so aim a little high. A near miss still stings.
+          </p>
+        </div>
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-3 text-xs font-bold">
+        {[secondary, melee, ...equips].map((id) => (
+          <li key={id} className="flex items-center gap-2 rounded-xl bg-black/20 py-1 pl-2 pr-3">
+            <Picture studio={studio} id={id} className="h-9 w-14" />
+            {nameOf(id)}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

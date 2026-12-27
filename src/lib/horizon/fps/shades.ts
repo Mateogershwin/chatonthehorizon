@@ -23,7 +23,67 @@ const AK_SHADES: Shades = {
 };
 
 /** The colours of each one, by the name of the part they replace. */
+const SNOW = { color: 0xccd6e2, roughness: 0.92 };
+const SNOWBLASTER: Shades = {
+  red: { color: 0xc71f2c, roughness: 0.28 },
+  olive: { color: 0x14693a, roughness: 0.45 },
+  wood: { color: 0xb98550, roughness: 0.6 },
+  bright: { color: 0xd8e0ea, roughness: 0.25, metalness: 1 },
+  ion: { color: 0x7fcdf0, roughness: 0.18, metalness: 0.15 },
+  glass: { color: 0xd6f0ff, roughness: 0.04, transparent: true, opacity: 0.22 },
+  shell: { color: 0xcdeeff, roughness: 0.08, transparent: true, opacity: 0.75 },
+  glow: { color: 0x60d8ff, emissive: 0x1a9dff, emissiveIntensity: 1.6 },
+  white: SNOW,
+};
+
 export const SHADES: Record<TwistId, Shades> = {
+  snowblaster: SNOWBLASTER,
+  snowcannon: SNOWBLASTER,
+  peppermint: {
+    white: { color: 0xd6cdc8, roughness: 0.16 },
+    red: { color: 0xd3172a, roughness: 0.16 },
+    olive: { color: 0x178243, roughness: 0.4 },
+    shell: { color: 0xe0bcc2, roughness: 0.1, metalness: 0.1 },
+    bright: GOLD,
+  },
+  gingerpistol: {
+    tan: { color: 0xa85f2a, roughness: 0.92 },
+    wood: { color: 0x6b3a1c, roughness: 0.8 },
+    white: { color: 0xd8d0c4, roughness: 0.5 },
+    red: { color: 0xe01f36, roughness: 0.18 },
+    olive: { color: 0x33b04a, roughness: 0.18 },
+    glow: { color: 0xffc42e, roughness: 0.18 },
+    ion: { color: 0x3fa4ff, roughness: 0.18 },
+  },
+  nutcracker: {
+    red: { color: 0xc01826, roughness: 0.35 },
+    white: { color: 0xcfc8bc, roughness: 0.4 },
+    dark: { color: 0x17171d, roughness: 0.28 },
+    tan: { color: 0xf0bd92, roughness: 0.42 },
+    shell: { color: 0xcdcdca, roughness: 0.95 },
+    ion: { color: 0x2f7fd8, roughness: 0.2 },
+    wood: { color: 0x8a5a30, roughness: 0.6 },
+    bright: GOLD,
+  },
+  rednose: {
+    wood: { color: 0x7d4c28, roughness: 0.85 },
+    tan: { color: 0xe2bd8c, roughness: 0.85 },
+    white: SNOW,
+    shell: { color: 0xc9a878, roughness: 0.6 },
+    olive: { color: 0x146b38, roughness: 0.7 },
+    red: { color: 0xc71f2c, roughness: 0.4 },
+    dark: { color: 0x1c1d22, roughness: 0.5, metalness: 0.4 },
+    bright: GOLD,
+    glow: { color: 0xff2a2a, emissive: 0xff1010, emissiveIntensity: 2.2, roughness: 0.2 },
+    glass: {
+      color: 0xff5a4a,
+      emissive: 0xff2010,
+      emissiveIntensity: 0.8,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    },
+  },
   ak47: AK_SHADES,
   xmasak: {
     ...AK_SHADES,

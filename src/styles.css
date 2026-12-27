@@ -2898,3 +2898,20 @@
     animation: none;
   }
 }
+
+/* Duskfire's daily present can't wait to be opened */
+@keyframes df-gift {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  76%,
+  88% {
+    transform: translateY(-5px) rotate(-3deg);
+  }
+  82%,
+  94% {
+    transform: translateY(-2px) rotate(2deg);
+  }
+}
