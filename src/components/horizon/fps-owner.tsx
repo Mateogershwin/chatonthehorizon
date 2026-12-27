@@ -88,7 +88,7 @@ export function OwnerPanel({
       <div
         role="group"
         aria-label="Owner weapons"
-        className="grid grid-cols-2 gap-2 md:grid-cols-5"
+        className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6"
       >
         {looks.map((l) => (
           <button
