@@ -9,6 +9,8 @@ export const HEADS = {
   nomad: "Nomad",
   bug: "Beetle",
   diver: "Deep diver",
+  reindeer: "Reindeer",
+  snowman: "Snowman",
 } as const;
 export const FACES = {
   bar: "Visor",
@@ -31,6 +33,7 @@ export const HATS = {
   wizard: "Wizard hat",
   phones: "Headphones",
   santa: "Santa hat",
+  elf: "Elf hat",
 } as const;
 export const CHESTS = {
   scout: "Scout",
@@ -52,6 +55,7 @@ export const BACKS = {
   wings: "Wings",
   cape: "Cape",
   blades: "Twin blades",
+  sack: "Sack of presents",
   none: "Nothing",
 } as const;
 export const BUILDS = { slim: "Slim", regular: "Regular", heavy: "Heavy" } as const;
@@ -215,6 +219,30 @@ export const PRESETS: { name: string; avatar: Avatar }[] = [
     main: "snow",
     trim: "fire",
     coat: "gloss",
+  }),
+  of("Rooftop landing", {
+    head: "reindeer",
+    face: "eyes",
+    chest: "vest",
+    shoulders: "domes",
+    back: "sack",
+    main: "cocoa",
+    trim: "fire",
+    light: "red",
+    coat: "matt",
+  }),
+  of("Snowed in", {
+    head: "snowman",
+    face: "smile",
+    hat: "tophat",
+    chest: "scout",
+    shoulders: "domes",
+    back: "none",
+    build: "heavy",
+    main: "snow",
+    trim: "leaf",
+    light: "gold",
+    coat: "matt",
   }),
   of("Golden age", {
     head: "scout",

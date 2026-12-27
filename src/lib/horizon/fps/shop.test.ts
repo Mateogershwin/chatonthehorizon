@@ -120,7 +120,7 @@ describe("the owner", () => {
   it("can use every look, effect and emote, Christmas ones too", () => {
     const all = usable([], true);
     for (const id of LOOK_IDS)
-      if (id !== "standard") expect(all).toContain(`${LOOKS[id].kind}:${id}`);
+      if (id !== "standard" && !LOOKS[id].loan) expect(all).toContain(`${LOOKS[id].kind}:${id}`);
     for (const id of EFFECT_IDS) expect(all).toContain(`effect:${id}`);
     for (const id of EMOTE_IDS) if (EMOTES[id].rarity) expect(all).toContain(`emote:${id}`);
     expect(new Set(all).size).toBe(all.length);

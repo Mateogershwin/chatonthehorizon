@@ -30,6 +30,8 @@ import {
 } from "./sim";
 import { Octo } from "./octo";
 import { Beams, BlackHoles, Stamps } from "./owner-fx";
+import { Decorations } from "./christmas-art";
+import { isChristmas } from "./christmas";
 import { BITS, DOME, FIRE, GadgetFx, SMOKE_TINT } from "./gadget-fx";
 import type { GadgetId } from "./gadgets";
 import { gadgetOf, isGlome, lookOf, skinOf } from "./skins";
@@ -93,6 +95,7 @@ export class FpsView {
   private glow: Sprites;
   private tracers = new Tracers();
   private holes = new Holes();
+  private splats = new Holes(90, true);
   private blackHoles = new BlackHoles();
   private stamps = new Stamps();
   private beams = new Beams();
@@ -103,6 +106,7 @@ export class FpsView {
   private octos = new Map<number, Octo>();
   private debris = new Debris();
   private gadgets = new GadgetFx();
+  private decorations: Decorations | null = null;
   private thrown = new Map<number, THREE.Group>();
   private shapes = new Map<string, THREE.Group>();
   private flashLight = new THREE.PointLight(0xffb060, 0, 14, 1.8);
@@ -184,6 +188,12 @@ export class FpsView {
       return x;
     });
 
+    if (isChristmas())
+      this.decorations = new Decorations(this.scene, match.map, small ? 0 : quality, (x) => {
+        this.trash.push(x);
+        return x;
+      });
+
     const std = (color: number, rough: number, metal: number, glow = 0) => {
       const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
       if (glow) {
@@ -235,6 +245,7 @@ export class FpsView {
       this.glow.mesh,
       this.tracers.mesh,
       this.holes.mesh,
+      this.splats.mesh,
       this.debris.mesh,
       this.blackHoles.group,
       this.stamps.group,
@@ -383,6 +394,7 @@ export class FpsView {
     this.tracers.update(dt);
     this.debris.update(dt);
     this.stamps.update(dt);
+    this.decorations?.update(dt);
     this.gadgets.update(dt, this.camera, this.liveZones);
     this.beams.update(dt);
     this.moveRopes();
@@ -1580,6 +1592,36 @@ export class FpsView {
     this.glow.add({ at: to, life: 0.2, from: 1.4, to: 0.2, color: 0x5ac8ff, bright: 2.4 });
   }
 
+  /** How the shots of someone's skin look. */
+  private artBy(by: number, how: WeaponId | "frag" | "barrel") {
+    const who = this.match.fighters[by];
+    return who && how !== "frag" && how !== "barrel" ? artOf(twistOf(who.skins, how)) : null;
+  }
+  /** A snowball bursting. */
+  private splat(at: V3) {
+    for (let i = 0; i < 9; i++)
+      this.smoke.add({
+        at: v(at.x + jitter(0.12), at.y + jitter(0.12), at.z + jitter(0.12)),
+        vel: v(jitter(3.4), Math.random() * 2, jitter(3.4)),
+        life: 0.35 + Math.random() * 0.35,
+        from: 0.12,
+        to: 0.55 + Math.random() * 0.35,
+        color: 0xf4faff,
+        alpha: 0.55,
+        drag: 4,
+        fall: 2,
+      });
+    for (let i = 0; i < 16; i++) {
+      const s = 0.02 + Math.random() * 0.045;
+      this.debris.add(
+        at,
+        v(jitter(4), 1 + Math.random() * 3.4, jitter(4)),
+        [s, s, s],
+        0xffffff,
+        1.4,
+      );
+    }
+  }
   private explode(at: V3, radius: number, [deep, pale] = [0xff6a1a, 0xffb040]) {
     const k = radius / 6;
     this.boomLight.color.set(0xff8030);
@@ -1805,6 +1847,10 @@ export class FpsView {
         break;
       }
       case "impact":
+        if (this.artBy(e.by, "lobber")?.splat && e.kind === "shell") {
+          if (!e.body) this.splats.add(e.at, e.n, 4 + Math.random() * 3);
+          break;
+        }
         a.impact(e.kind, e.at);
         if (e.kind === "bolt") this.sparks(e.at, e.n, 9, 0x50ccff, 0.8);
         else if (e.kind === "flare") this.sparks(e.at, e.n, 24, 0xff6030, 1.4);
@@ -1937,6 +1983,11 @@ export class FpsView {
         a.bounce(e.at, this.gadget(e.by, e.kind));
         break;
       case "boom": {
+        if (this.artBy(e.by, e.how)?.splat) {
+          a.splat(e.at);
+          this.splat(e.at);
+          break;
+        }
         const skin = e.how === "frag" ? this.gadget(e.by, "frag") : null;
         a.boom(e.at, skin);
         this.explode(e.at, e.radius, skin ? FIRE[skin] : undefined);
@@ -1996,6 +2047,7 @@ export class FpsView {
         this.crates.delete(e.box);
         const c = v(e.box.x, e.box.y + e.box.h / 2, e.box.z);
         this.holes.clearNear(c, 1.25);
+        this.splats.clearNear(c, 1.25);
         if (e.box.kind === "crate") {
           a.crack(c);
           for (let i = 0; i < 30; i++)
@@ -2066,7 +2118,8 @@ export class FpsView {
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
     }
-    for (const x of [this.smoke, this.glow, this.tracers, this.holes, this.debris]) x.dispose();
+    for (const x of [this.smoke, this.glow, this.tracers, this.holes, this.splats, this.debris])
+      x.dispose();
     for (const x of this.trash) x.dispose();
     this.finishes.dispose();
     this.sunLight.shadow.map?.dispose();

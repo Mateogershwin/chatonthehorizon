@@ -61,7 +61,7 @@ describe("skins that change the weapon", () => {
   });
   it("trade one thing for another, and never do more damage", () => {
     for (const id of IDS) {
-      if (LOOKS[id].owner) continue; // those are meant to be unfair
+      if (LOOKS[id].owner || LOOKS[id].loan) continue; // unfair on purpose, or the same for all
       const list = changesOf(id);
       expect(
         list.some((c) => c.good),

@@ -1824,7 +1824,15 @@ export function buildWeapon(
 /** Things guns launch. They point along -z. */
 export function buildShot(kind: ShotKind, finishes: Finishes, skin: Worn = "standard") {
   const k = new Kit();
-  if (skin === "gumball" && kind === "shell") k.ball("tan", 0.034);
+  if ((skin === "snowblaster" || skin === "snowcannon") && kind === "shell") {
+    k.ball("white", 0.046);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4;
+      const h = -0.8 + i * 0.2;
+      const r = Math.sqrt(1 - h * h) * 0.036;
+      k.ball("white", 0.016, Math.cos(a) * r, h * 0.036, Math.sin(a) * r);
+    }
+  } else if (skin === "gumball" && kind === "shell") k.ball("tan", 0.034);
   else if (skin === "vinyl" && kind === "disc") {
     k.post("dark", 0.062, 0.062, 0.005);
     for (const r of [0.034, 0.046, 0.055]) k.ring("poly2", r, 0.0012, 0, 0.0025, 0, Math.PI / 2);

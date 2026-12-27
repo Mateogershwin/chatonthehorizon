@@ -14,7 +14,6 @@ const db = supabase as unknown as SupabaseClient<any>;
 export const KO_GLOMES = 1;
 export const KO_DAY_CAP = 100;
 export const TASK_GLOMES = 25;
-export const CHRISTMAS_ENDS = new Date("2027-01-07T00:00:00Z");
 
 export type TaskKind = "ko" | "head" | "melee" | "play" | "win" | "snow" | "maps";
 export interface Task {
@@ -158,4 +157,25 @@ export async function openBoxes(
     return { items, error };
   }
   return { items, error: null };
+}
+
+/** The presents under the tree: how many you've opened, and whether today's is one of them. */
+export interface Presents {
+  opened: number;
+  today: boolean;
+}
+export async function presents(): Promise<Presents> {
+  const { data, error } = await db.rpc("duskfire_presents");
+  if (error) throw error;
+  return data as Presents;
+}
+export interface Unwrapped {
+  opened: number;
+  glomes: number;
+  item: string | null;
+}
+export async function openPresent(): Promise<Unwrapped> {
+  const { data, error } = await db.rpc("duskfire_open_present");
+  if (error) throw error;
+  return data as Unwrapped;
 }

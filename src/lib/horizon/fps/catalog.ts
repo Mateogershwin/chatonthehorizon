@@ -3,6 +3,7 @@
  * list and does all the paying and rolling; a test checks that the two agree.
  */
 import { EMOTES, EMOTE_IDS, type EmoteId } from "./emotes";
+import { PRESENT_SKINS } from "./christmas";
 import { EARNED } from "./progress";
 import { PASSES, PASS_IDS, passItem } from "./passes";
 import {
@@ -101,6 +102,7 @@ export const itemInfo = (item: string) => CATALOG.find((x) => x.item === item);
 /** The name of anything that can be a gift, passes too. */
 export const itemName = (item: string) =>
   itemInfo(item)?.name ??
+  PRESENT_SKINS.map((p) => LOOKS[p.look]).find((l) => itemOf(l.id) === item)?.name ??
   OWNER_LOOKS.map((id) => LOOKS[id]).find((l) => itemOf(l.id) === item)?.name ??
   PASS_IDS.map((id) => PASSES[id]).find((p) => passItem(p.id) === item)?.name ??
   "a Duskfire item";
@@ -212,6 +214,7 @@ export const ALL_ITEMS: readonly string[] = [
   ...CATALOG.map((x) => x.item),
   ...CHRISTMAS_LOOKS.map(itemOf),
   ...EARNED.map((x) => itemOf(x.look)),
+  ...PRESENT_SKINS.map((x) => itemOf(x.look)),
   ...PASS_IDS.flatMap((id) => [passItem(id), ...PASSES[id].looks.map(itemOf)]),
 ];
 

@@ -1,7 +1,7 @@
 /** Smoke, sparks, tracers, bullet holes and flying bits, each drawn in a single go. */
 import * as THREE from "three";
 import type { V3 } from "./arena";
-import { holeTex } from "./textures";
+import { holeTex, splatTex } from "./textures";
 
 interface Puff {
   p: THREE.Vector3;
@@ -231,11 +231,14 @@ export class Holes {
   mesh: THREE.InstancedMesh;
   private at: THREE.Vector3[] = [];
   private next = 0;
-  constructor(private max = 140) {
+  constructor(
+    private max = 140,
+    snow = false,
+  ) {
     this.mesh = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(0.17, 0.17),
       new THREE.MeshBasicMaterial({
-        map: holeTex(),
+        map: snow ? splatTex() : holeTex(),
         transparent: true,
         depthWrite: false,
         polygonOffset: true,

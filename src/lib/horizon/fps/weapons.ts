@@ -967,6 +967,14 @@ export const DEFAULT_LOADOUT: Loadout = {
   equips: ["frag", "smoke"],
 };
 
+/** What everyone carries in a Snowball Fight. */
+export const SNOW_LOADOUT: Loadout = {
+  primary: "lobber",
+  secondary: "slingshot",
+  melee: "fists",
+  equips: ["bubble", "medkit"],
+};
+
 export const PRIMARIES: PrimaryId[] = [
   "rifle",
   "burst",

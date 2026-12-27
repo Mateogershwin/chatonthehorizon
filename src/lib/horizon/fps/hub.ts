@@ -1,5 +1,6 @@
 /** The lobby you walk around in: where everything stands, and the pads you step on. */
 import { PLAIN, type Avatar } from "./avatar";
+import { isChristmas } from "./christmas";
 import type { EmoteId } from "./emotes";
 import { MAPS, type MapDef } from "./maps";
 import type { Loadout } from "./weapons";
@@ -8,7 +9,8 @@ import type { Skins } from "./skins";
 
 export const HUB_START = { x: 0, z: 12 };
 export type QueueId = MatchId | "ranked" | "range";
-export type PageId = "play" | "weapons" | "shop" | "backpack" | "leaders" | "passes" | "avatar";
+export type PageId =
+  "play" | "weapons" | "shop" | "backpack" | "leaders" | "passes" | "avatar" | "presents";
 export interface Spot {
   x: number;
   z: number;
@@ -36,8 +38,25 @@ const row = queues.map(([queue, name, color], i): Spot => {
   const at = i - (queues.length - 1) / 2;
   return { x: at * 4.4, z: -12.6 + Math.abs(at) * 0.35, r: 1.6, color, name, does: { queue } };
 });
+/** On until the end of 6 January. */
+export const FESTIVE = isChristmas();
+/** Either side of the way to the tree. */
+const festive: Spot[] = [
+  {
+    x: -4.7,
+    z: 7.6,
+    r: 1.6,
+    color: 0x9fe4ff,
+    name: "SNOWBALLS",
+    does: { queue: "snowball" },
+  },
+  { x: 4.7, z: 7.6, r: 1.6, color: 0xff5a5a, name: "PRESENTS", does: { open: "presents" } },
+];
+/** Where the big tree stands, on the stage. */
+export const TREE = { x: 0, y: 0.8, z: -1, h: 7.4, r: 2 };
 export const SPOTS: Spot[] = [
   ...row,
+  ...(FESTIVE ? festive : []),
   { x: -15.5, z: 0.5, r: 1.6, color: 0xffd34a, name: "SHOP", does: { open: "shop" } },
   { x: -15.5, z: 9, r: 1.6, color: 0xc07aff, name: "BACKPACK", does: { open: "backpack" } },
   { x: -16.6, z: -5.6, r: 1.5, color: 0xffcf4a, name: "GAME PASS", does: { open: "passes" } },
@@ -99,7 +118,7 @@ export const STAFF: {
   {
     name: "DJ",
     x: 0,
-    z: 1.5,
+    z: FESTIVE ? 2.4 : 1.5,
     yaw: Math.PI,
     emote: "drums",
     avatar: {
@@ -116,6 +135,9 @@ export const STAFF: {
     },
   },
 ];
+
+/** Everyone who works here dresses up for it. */
+if (FESTIVE) STAFF.forEach((s, i) => (s.avatar = { ...s.avatar, hat: i % 2 ? "elf" : "santa" }));
 
 const stall = (x: number, z: number): MapDef["whole"] => {
   const s = Math.sign(x);
@@ -134,7 +156,7 @@ export const HUB: MapDef = {
   halfZ: 17,
   whole: [
     // gates behind the pads
-    ...SPOTS.filter((s) => "queue" in s.does).flatMap((s): MapDef["whole"] => [
+    ...row.flatMap((s): MapDef["whole"] => [
       ["pillar", s.x - 1.85, 0, s.z - 2.3, 0.5, 4.2, 0.5],
       ["pillar", s.x + 1.85, 0, s.z - 2.3, 0.5, 4.2, 0.5],
       ["roof", s.x, 4.2, s.z - 2.3, 4.2, 0.35, 0.9],
@@ -149,6 +171,9 @@ export const HUB: MapDef = {
     ["platform", 0, 0, 0, 7, 0.8, 7],
     ["platform", 0, 0, 4, 4, 0.4, 1],
     ["platform", 0, 0, -4, 4, 0.4, 1],
+    ...(FESTIVE
+      ? ([["tree", TREE.x, TREE.y, TREE.z, 2.2, TREE.h, 2.2]] satisfies MapDef["whole"])
+      : []),
     // things to climb on
     ["crate", 8.6, 0, 5.4, 1.3, 1.3, 1.3],
     ["crate", 9.9, 0, 5.4, 1.3, 1.3, 1.3],
@@ -162,6 +187,8 @@ export const HUB: MapDef = {
   spawns: [[HUB_START.x, HUB_START.z]],
   pads: [[7.5, -3.5]],
   signs: SPOTS.map((s) => {
+    if (festive.includes(s))
+      return { text: s.name, color: s.color, x: s.x, y: 2.75, z: s.z - 1.75, w: 3, turn: 0 };
     const wall = "queue" in s.does ? 0 : Math.sign(s.x);
     return {
       text: s.name,
@@ -175,6 +202,7 @@ export const HUB: MapDef = {
   }),
   theme: {
     ...MAPS.depot.theme,
+    ...(FESTIVE ? { ground: "snow" as const } : {}),
     fog: [0x5a3a6a, 60, 240],
     sun: [-0.45, 0.42, 0.6],
     sunColor: 0xffc08a,

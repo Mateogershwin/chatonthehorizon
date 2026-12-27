@@ -19,6 +19,8 @@ interface LookInfo {
   gear?: EquipId;
   /** Overpowered on purpose, and only for Horizon's owner. */
   owner?: true;
+  /** Only handed out inside a mode. Nobody owns one. */
+  loan?: true;
 }
 const wrap = (name: string, blurb: string, rarity?: Rarity): LookInfo => ({
   kind: "wrap",
@@ -195,6 +197,15 @@ const ALL = {
   prism: prize("sniper", "Prism", "Drifting crystal that locks together as you aim."),
   eclipse: prize("scythe", "Total Eclipse", "A black sun that burns at the edges."),
   hotstreak: prize("pistol", "Hot Streak", "Every shot fans the flames."),
+
+  // inside the presents under the tree: see PRESENT_SKINS in christmas.ts
+  snowblaster: prize("lobber", "Snowball Blaster", "Half sled, half cannon. Keep the drum cold."),
+  peppermint: prize("scythe", "Peppermint", "One giant candy cane, licked to a point."),
+  gingerpistol: prize("pistol", "Gingerbread Pistol", "Freshly baked. He waves at everyone."),
+  nutcracker: prize("shotgun", "Nutcracker", "He opens wide, and out it comes."),
+  rednose: prize("sniper", "Red Nose", "It shines brighter while you aim."),
+  // what everyone fires in a Snowball Fight
+  snowcannon: { ...prize("lobber", "Snowball Cannon", "Quick, cold and fair."), loan: true },
 
   // only for Horizon's owner: see OWNER_GUNS in twists.ts for what they do
   supernova: { ...prize("rifle", "Supernova", "Every bullet is an exploding star."), owner: true },

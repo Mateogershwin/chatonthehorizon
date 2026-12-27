@@ -6,6 +6,7 @@ import {
   Bot,
   ChevronsUp,
   Crown,
+  Gift,
   Play,
   ShoppingBag,
   Smile,
@@ -17,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { Picture } from "@/components/horizon/fps-lobby";
 import { LevelChip, RankBadge, StreakChip } from "@/components/horizon/fps-ranks";
 import { EMOTES, type EmoteId } from "@/lib/horizon/fps/emotes";
-import { QUEUE_TIME, SPOTS, type PageId, type QueueId } from "@/lib/horizon/fps/hub";
+import { FESTIVE, QUEUE_TIME, SPOTS, type PageId, type QueueId } from "@/lib/horizon/fps/hub";
 import { HubGame } from "@/lib/horizon/fps/hub-game";
 import type { Card } from "@/lib/horizon/fps/hub-net";
 import type { Progress } from "@/lib/horizon/fps/progress";
@@ -35,6 +36,7 @@ const PAGES: { id: PageId; name: string; short?: string; Icon: typeof Play }[] =
   { id: "avatar", name: "Avatar", Icon: Bot },
   { id: "passes", name: "Game Pass", short: "Pass", Icon: Crown },
   { id: "leaders", name: "Leaderboard", short: "Ranks", Icon: Trophy },
+  ...(FESTIVE ? [{ id: "presents" as const, name: "Presents", short: "Gifts", Icon: Gift }] : []),
 ];
 const colorOf = (id: QueueId) =>
   `#${SPOTS.find((s) => "queue" in s.does && s.does.queue === id)!
@@ -243,6 +245,7 @@ export function HubScreen({
                     ? "bg-gradient-to-r from-orange-500 to-rose-500 hover:brightness-110"
                     : "bg-[#120b1c]/80 hover:bg-[#2c1d42]",
                   id === "passes" && "text-amber-300",
+                  id === "presents" && "bg-rose-700/85 hover:bg-rose-600",
                 )}
               >
                 <Icon className="h-5 w-5 md:h-6 md:w-6" />

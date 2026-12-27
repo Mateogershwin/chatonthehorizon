@@ -4,7 +4,17 @@ import { FpsAudio } from "./audio";
 import { sameAvatar } from "./avatar";
 import { EMOTES, type EmoteId } from "./emotes";
 import { HELD, autoQuality } from "./game";
-import { QUEUE_TIME, SPOTS, STAFF, spotAt, type PageId, type QueueId, type Spot } from "./hub";
+import { STAR } from "./christmas-art";
+import {
+  FESTIVE,
+  QUEUE_TIME,
+  SPOTS,
+  STAFF,
+  spotAt,
+  type PageId,
+  type QueueId,
+  type Spot,
+} from "./hub";
 import { readCard, type Card, type Move } from "./hub-net";
 import { NameTag, type TagInfo } from "./nametag";
 import { Match, idle, type Fighter } from "./sim";
@@ -22,6 +32,9 @@ export interface HubEvents {
   go(id: QueueId): void;
   open(page: PageId): void;
 }
+
+/** Over the stage, or on top of the Christmas tree. */
+const GEM = FESTIVE ? STAR : { x: 0, y: 4.7, z: 0 };
 
 /** A column of light that fades out as it goes up. */
 const beamTex = () => {
@@ -197,10 +210,11 @@ export class HubGame {
     add(new THREE.TorusGeometry(1.5, 0.05, 10, 60), gold);
     const wide = add(new THREE.TorusGeometry(1.75, 0.03, 10, 60), gold);
     wide.rotation.x = 0.5;
-    this.gem.position.set(0, 4.7, 0);
+    this.gem.position.set(GEM.x, GEM.y, GEM.z);
+    if (FESTIVE) this.gem.scale.setScalar(0.62);
     this.view.scene.add(this.gem);
     const light = new THREE.PointLight(0xffa040, 26, 16, 1.6);
-    light.position.set(0, 4.7, 0);
+    light.position.copy(this.gem.position);
     this.view.scene.add(light);
   }
 
@@ -370,7 +384,8 @@ export class HubGame {
     this.follow(dt);
     const t = this.match.time;
     this.gem.rotation.y = t * 0.6;
-    this.gem.position.y = 4.7 + Math.sin(t * 1.4) * 0.12;
+    // a star on a tree turns, but doesn't float
+    if (!FESTIVE) this.gem.position.y = GEM.y + Math.sin(t * 1.4) * 0.12;
     this.stand(dt);
     this.view.update(dt, this.match.events);
     this.match.events = [];

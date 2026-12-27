@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { MAPS, MAP_IDS } from "./maps";
 import { CHRISTMAS_LOOKS, dress, ownedSkins, putOn, skinOf, wrapOf } from "./skins";
 import { gunOf } from "./twists";
-import { CHRISTMAS_ENDS, KO_DAY_CAP, TASK_GLOMES, taskText } from "./rewards";
+import { CHRISTMAS_ENDS } from "./christmas";
+import { KO_DAY_CAP, TASK_GLOMES, taskText } from "./rewards";
 import { NavGrid, spawnsOf, clearLine, isFree, makeBoxes, v3 } from "./arena";
 import { COUNTDOWN, Match, eyeOf, idle, weaponOf, type Command, type Fighter } from "./sim";
 import {
