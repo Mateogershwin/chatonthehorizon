@@ -6,7 +6,9 @@ import { EMOTES, type EmoteId } from "./emotes";
 import { HELD, autoQuality } from "./game";
 import { STAR } from "./christmas-art";
 import {
+  BOARD,
   FESTIVE,
+  PODIUM,
   QUEUE_TIME,
   SPOTS,
   STAFF,
@@ -20,6 +22,8 @@ import { NameTag, type TagInfo } from "./nametag";
 import { Match, idle, type Fighter } from "./sim";
 import { FpsView, type Quality } from "./view";
 import { clearLine, v3 } from "./arena";
+import type { Champion } from "./progress";
+import { STEP_COLOURS, buildBoard, buildStep } from "./steps";
 
 interface Guest {
   f: Fighter;
@@ -71,6 +75,8 @@ export class HubGame {
   /** Robots of people who left, for the next ones to come in. */
   private spare: Fighter[] = [];
   private staff: Guest[] = [];
+  /** The podium, first place first. A step can be empty. */
+  private best: { g: Guest; emote: EmoteId }[] = [];
   private mine = new NameTag(0.72);
   private on: Spot | null = null;
   private waited = 0;
@@ -183,6 +189,16 @@ export class HubGame {
       this.view.scene.add(beam);
       this.pads.push({ spot, fill, beam });
     }
+    const board = buildBoard(BOARD, "BEST IN RANKED", keep);
+    board.position.set(BOARD.x, BOARD.y, BOARD.z);
+    const lamp = new THREE.PointLight(0xffe0b8, 18, 8, 1.6);
+    lamp.position.set(0, 5, 5.6);
+    this.view.scene.add(board, lamp);
+    PODIUM.forEach((p, i) => {
+      const step = buildStep(i, p, STEP_COLOURS[i]!, keep);
+      step.position.set(p.x, p.y + p.tall, p.z);
+      this.view.scene.add(step);
+    });
     // the same cut amber as the Glome icon
     const amber = keep(
       new THREE.MeshStandardMaterial({
@@ -226,6 +242,44 @@ export class HubGame {
     if (!sameAvatar(me.avatar, card.avatar)) me.avatar = card.avatar;
     me.powers = { octo: card.octo };
     this.mine.draw(card);
+  }
+
+  /** Who stands on the podium. */
+  champions(list: Champion[]) {
+    list.slice(0, PODIUM.length).forEach((c, i) => {
+      const at = PODIUM[i]!;
+      if (!this.best[i]) {
+        const g = this.guest(this.match.addPuppet(c.name), { name: c.name });
+        g.f.pos = v3(at.x, at.y + at.tall, at.z);
+        g.f.yaw = Math.PI;
+        g.f.size = 1.35;
+        this.tags.append(g.tag.el);
+        this.best[i] = { g, emote: c.emote };
+      }
+      const b = this.best[i]!;
+      const { f, tag } = b.g;
+      f.alive = true;
+      if (!sameAvatar(f.avatar, c.avatar)) f.avatar = c.avatar;
+      if (b.emote !== c.emote) f.emote = null;
+      b.emote = c.emote;
+      tag.draw({ name: c.name, pass: c.pass, place: i });
+    });
+    this.best.forEach((b, i) => {
+      if (i < list.length) return;
+      b.g.f.alive = false;
+    });
+  }
+  /** The ones that end start again after a breath. */
+  private celebrate(dt: number) {
+    for (const b of this.best) {
+      const { f } = b.g;
+      if (f.emote) {
+        f.emote.t += dt;
+        const e = EMOTES[f.emote.id];
+        if (!e.loop && f.emote.t > e.time + 0.9) f.emote = null;
+      }
+      f.emote ??= { id: b.emote, t: 0, yaw: Math.PI };
+    }
   }
 
   // ---------------------------------------------------------------- other people
@@ -308,14 +362,15 @@ export class HubGame {
     const put = (tag: NameTag, f: Fighter) => {
       const at = new THREE.Vector3(
         f.pos.x,
-        f.pos.y + (f.avatar && f.avatar.hat !== "none" ? 2.3 : 2.05),
+        f.pos.y + (f.avatar && f.avatar.hat !== "none" ? 2.3 : 2.05) * f.size,
         f.pos.z,
       );
       const away = at.distanceTo(camera.position);
       const seen = f.alive && (f === this.me || clearLine(this.match.boxes, camera.position, at));
       tag.place(seen ? at.project(camera) : null, w, h, away);
     };
-    for (const g of [...this.guests.values(), ...this.staff]) put(g.tag, g.f);
+    for (const g of [...this.guests.values(), ...this.staff, ...this.best.map((b) => b.g)])
+      put(g.tag, g.f);
     put(this.mine, this.me);
   }
 
@@ -382,6 +437,7 @@ export class HubGame {
     this.slot = null;
     this.match.step(dt, cmd);
     this.follow(dt);
+    this.celebrate(dt);
     const t = this.match.time;
     this.gem.rotation.y = t * 0.6;
     // a star on a tree turns, but doesn't float

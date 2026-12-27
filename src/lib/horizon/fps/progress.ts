@@ -4,7 +4,10 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { cleanAvatar, type Avatar } from "./avatar";
 import type { Difficulty } from "./bots";
+import { EMOTE_IDS, type EmoteId } from "./emotes";
+import { readPass, type PassId } from "./passes";
 import type { LookId } from "./skins";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -204,6 +207,41 @@ export async function duskfireLeaders(by: BoardBy): Promise<Leader[]> {
   const { data, error } = await db.rpc("duskfire_leaderboard", { _by: by });
   if (error) throw error;
   return (data ?? []) as Leader[];
+}
+
+/** Someone on the podium in the lobby. */
+export interface Champion {
+  id: string;
+  name: string;
+  pass: PassId | null;
+  avatar: Avatar;
+  emote: EmoteId;
+}
+/** The best three in Ranked. */
+export async function duskfirePodium(): Promise<Champion[]> {
+  const { data, error } = await db.rpc("duskfire_podium");
+  // without its SQL there are names, but nobody's look
+  const rows = error
+    ? (await duskfireLeaders("rank")).filter((l) => l.place <= 3)
+    : ((data ?? []) as (Leader & { avatar?: unknown; emote?: unknown })[]);
+  return rows.slice(0, 3).map((r) => readChampion(r));
+}
+export const readChampion = (
+  r: Pick<Leader, "user_id" | "display_name" | "username" | "pass"> & {
+    avatar?: unknown;
+    emote?: unknown;
+  },
+): Champion => ({
+  id: r.user_id,
+  name: r.display_name || r.username || "Player",
+  pass: readPass(r.pass),
+  avatar: cleanAvatar(r.avatar),
+  emote: EMOTE_IDS.find((x) => x === r.emote) ?? "cheer",
+});
+/** Keeps your look for the podium. */
+export async function saveLook(avatar: Avatar, emote: EmoteId) {
+  const { error } = await db.rpc("duskfire_save_look", { _avatar: avatar, _emote: emote });
+  if (error) throw error;
 }
 
 export interface ArmedPlayer {

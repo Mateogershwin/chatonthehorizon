@@ -22,6 +22,7 @@ export type BoxKind =
   | "rock"
   /** Solid, but drawn by christmas-art.ts. */
   | "tree"
+  | "podium"
   | "pillar";
 
 /** A solid box: x/z are its middle, y is its bottom. */

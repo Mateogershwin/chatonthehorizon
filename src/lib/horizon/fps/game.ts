@@ -479,7 +479,7 @@ export class FpsGame {
       return;
     }
     if (!e.repeat) {
-      if (e.code === "KeyB") this.nextPage();
+      if (e.code === "KeyT") this.nextPage();
       else if (e.code === "Space") this.act("jump");
       else if (e.code === "KeyR") this.act("reload");
       else if (e.code === "KeyF") this.act("melee");

@@ -21,7 +21,7 @@ import { EMOTES, emotePages, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { FESTIVE, QUEUE_TIME, SPOTS, type PageId, type QueueId } from "@/lib/horizon/fps/hub";
 import { HubGame } from "@/lib/horizon/fps/hub-game";
 import type { Card } from "@/lib/horizon/fps/hub-net";
-import type { Progress } from "@/lib/horizon/fps/progress";
+import type { Champion, Progress } from "@/lib/horizon/fps/progress";
 import type { Studio } from "@/lib/horizon/fps/thumbs";
 import { useHub } from "@/lib/horizon/fps/use-hub";
 import { MODES } from "@/lib/horizon/fps/sim";
@@ -46,6 +46,7 @@ const colorOf = (id: QueueId) =>
 export function HubScreen({
   uid,
   card,
+  best,
   progress,
   emotes,
   studio,
@@ -58,6 +59,8 @@ export function HubScreen({
 }: {
   uid: string | null | undefined;
   card: Card;
+  /** Who is on the podium. */
+  best: Champion[];
   progress: Progress | null | undefined;
   emotes: EmoteId[];
   studio: Studio | null;
@@ -118,6 +121,9 @@ export function HubScreen({
   const here = useHub(uid, game, ready, card);
 
   useEffect(() => game.current?.wear(card), [card]);
+  useEffect(() => {
+    if (ready) game.current?.champions(best);
+  }, [ready, best]);
   useEffect(
     () => game.current?.tune({ sensitivity, volume, quality }),
     [sensitivity, volume, quality],
@@ -137,7 +143,7 @@ export function HubScreen({
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       // through the pages, then away
       const pages = emotePages(emotes);
-      if (e.code === "KeyB") setMenu((m) => (m === null ? 0 : m + 1 < pages.length ? m + 1 : null));
+      if (e.code === "KeyT") setMenu((m) => (m === null ? 0 : m + 1 < pages.length ? m + 1 : null));
       if (menu === null) return;
       if (e.code === "Escape") setMenu(null);
       const n = /^Digit(\d)$/.exec(e.code)?.[1];
@@ -233,7 +239,7 @@ export function HubScreen({
         >
           {hint && !touch && (
             <p className="rounded-full bg-[#120b1c]/75 px-4 py-1.5 text-sm">
-              WASD to walk, drag to look around, B for emotes. Stand on a pad to play.
+              WASD to walk, drag to look around, T for emotes. Stand on a pad to play.
             </p>
           )}
           <div className="pointer-events-auto flex max-w-full gap-1.5 md:gap-2">
@@ -403,7 +409,7 @@ export function EmoteMenu({
           ))}
           {keys && (
             <span className="ml-auto pr-1 text-xs text-white/75">
-              <kbd className="rounded bg-white/20 px-1.5 font-sans">B</kbd> next page
+              <kbd className="rounded bg-white/20 px-1.5 font-sans">T</kbd> next page
             </span>
           )}
         </div>

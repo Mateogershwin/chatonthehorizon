@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ALL_ITEMS } from "./catalog";
 import { EMOTES } from "./emotes";
-import { FESTIVE, HUB, HUB_START, SPOTS, STAFF, spotAt } from "./hub";
+import { PLAIN } from "./avatar";
+import { FESTIVE, HUB, HUB_START, PODIUM, SPOTS, STAFF, spotAt } from "./hub";
 import { packMove, readCard, readMove } from "./hub-net";
+import { readChampion } from "./progress";
 import { MATCH_MODES, Match, idle } from "./sim";
 import { DEFAULT_LOADOUT } from "./weapons";
 
@@ -39,6 +41,31 @@ describe("the walk-around lobby", () => {
         if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.r + b.r);
     }
     for (const s of STAFF) if (s.emote) expect(EMOTES[s.emote].loop).toBe(true);
+  });
+
+  it("has a solid podium that nobody starts on, second on the left", () => {
+    const [a, b, c] = PODIUM.map((p) => p.tall);
+    expect(a! > b! && b! > c!).toBe(true);
+    expect(PODIUM[1]!.x).toBeLessThan(PODIUM[2]!.x);
+    for (const p of PODIUM)
+      expect(HUB.whole.some((w) => w[0] === "podium" && w[1] === p.x && w[5] === p.tall)).toBe(
+        true,
+      );
+  });
+
+  it("puts right whatever the database says about the best players", () => {
+    const row = { user_id: "a", display_name: "", username: "mira", pass: "gold" };
+    expect(readChampion(row)).toEqual({
+      id: "a",
+      name: "mira",
+      pass: null,
+      avatar: PLAIN,
+      emote: "cheer",
+    });
+    const avatar = { ...PLAIN, head: "knight", hat: "bomb" };
+    const c = readChampion({ ...row, pass: "aurum", avatar, emote: "penguin" });
+    expect(c).toMatchObject({ pass: "aurum", emote: "penguin" });
+    expect(c.avatar).toEqual({ ...PLAIN, head: "knight" });
   });
 
   it("leaves other people where they say they are", () => {

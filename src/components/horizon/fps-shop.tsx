@@ -795,7 +795,7 @@ export function ExtrasPicker({
       <section>
         <h2 className="font-display text-lg font-extrabold">Emotes</h2>
         <p className="mb-2 mt-1 text-xs text-white/70">
-          Press B in a match or the lobby to use any of these. Pick the one you do when you win and
+          Press T in a match or the lobby to use any of these. Pick the one you do when you win and
           on the podium.
         </p>
         {emotePages(emotes).map((page) => (
