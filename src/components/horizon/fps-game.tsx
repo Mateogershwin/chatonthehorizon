@@ -2054,7 +2054,7 @@ function EndScreen({
             onClick={onLeave}
             className="rounded-full bg-white/10 px-6 py-3 font-bold hover:bg-white/20"
           >
-            Change loadout
+            Back to lobby
           </button>
           <button
             onClick={onAgain}
