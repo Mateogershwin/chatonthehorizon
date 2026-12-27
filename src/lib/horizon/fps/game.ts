@@ -2,7 +2,7 @@
 import { FpsAudio } from "./audio";
 import type { Difficulty } from "./bots";
 import type { EffectId } from "./catalog";
-import type { EmoteId } from "./emotes";
+import { BOT_EMOTES, emotePages, type EmoteId } from "./emotes";
 import type { MapId } from "./maps";
 import {
   MODES,
@@ -21,7 +21,7 @@ import {
   type SimEvent,
   twoSided,
 } from "./sim";
-import type { Avatar } from "./avatar";
+import { PLAIN, type Avatar } from "./avatar";
 import type { Powers } from "./powers";
 import { LOOKS, gadgetOf, type Skins } from "./skins";
 import { DOTTED, isScope } from "./shot-art";
@@ -106,6 +106,8 @@ export interface Hud {
   locked: boolean;
   /** The emote wheel is open. */
   wheel: boolean;
+  /** Which page of it. */
+  wheelPage: number;
   /** You are in the middle of an emote. */
   emoting: boolean;
 }
@@ -133,6 +135,16 @@ export interface Result {
   rows: BoardRow[];
   mine: number;
   theirs: number;
+  /** The best three, first one first. */
+  podium: Finalist[];
+}
+/** Someone on the podium, and what they do up there. */
+export interface Finalist {
+  id: number;
+  name: string;
+  me: boolean;
+  avatar: Avatar;
+  emote: EmoteId;
 }
 
 export interface GameOptions {
@@ -214,6 +226,7 @@ export class FpsGame {
   private hudT = 0;
   private stopped = false;
   private picking = false;
+  private emotePage = 0;
   /** The match is waiting while you choose your weapons. */
   private arming = false;
   private events: SimEvent[] = [];
@@ -370,7 +383,19 @@ export class FpsGame {
   /** Opens or closes the emote wheel. */
   toggleWheel(open = !this.picking) {
     this.picking = open && this.me.alive && !this.match.over;
+    this.emotePage = 0;
     this.hudT = 0;
+  }
+  turnTo(page: number) {
+    this.emotePage = page;
+    this.hudT = 0;
+  }
+  /** Opens the emotes, then goes through the pages, then closes them. */
+  private nextPage() {
+    const next = this.emotePage + 1;
+    if (!this.picking) this.toggleWheel(true);
+    else if (next < emotePages(this.opts.emotes).length) this.turnTo(next);
+    else this.toggleWheel(false);
   }
   emote(id: EmoteId) {
     this.once.emote = id;
@@ -448,13 +473,13 @@ export class FpsGame {
     if (h) this.held.add(h);
     const n = /^Digit(\d)$/.exec(e.code)?.[1];
     if (this.picking && n) {
-      const id = this.opts.emotes[(Number(n) + 9) % 10];
+      const id = emotePages(this.opts.emotes)[this.emotePage]?.ids[(Number(n) + 9) % 10];
       if (id && !e.repeat) this.emote(id);
       e.preventDefault();
       return;
     }
     if (!e.repeat) {
-      if (e.code === "KeyB") this.toggleWheel();
+      if (e.code === "KeyB") this.nextPage();
       else if (e.code === "Space") this.act("jump");
       else if (e.code === "KeyR") this.act("reload");
       else if (e.code === "KeyF") this.act("melee");
@@ -523,6 +548,8 @@ export class FpsGame {
     // a frame can be stamped a little before the moment you unpaused
     const real = Math.max(0, (now - this.last) / 1000);
     this.last = now;
+    // the podium covers the match, so there's nothing left to draw
+    if (this.seenOver) return;
     this.frame(Math.min(0.1, real));
     this.watchSpeed(real);
   };
@@ -578,7 +605,7 @@ export class FpsGame {
   private finish(dt: number) {
     if (this.overIn === null)
       // stay a little longer when there's a win to celebrate
-      this.overIn = this.me.emote ? 3.4 : 1.4;
+      this.overIn = this.me.emote ? 2.6 : 1.4;
     this.overIn -= dt;
     if (this.seenOver || this.overIn > 0) return;
     this.seenOver = true;
@@ -592,7 +619,31 @@ export class FpsGame {
       rows,
       mine,
       theirs,
+      podium: this.finalists(rows),
     });
+  }
+
+  private finalists(rows: BoardRow[]): Finalist[] {
+    const moves = [...BOT_EMOTES].sort(() => Math.random() - 0.5);
+    return rows
+      .filter((r) => !r.banned)
+      .slice(0, 3)
+      .map(({ id, name, me, team }, i) => {
+        const f = this.match.fighters.find((x) => x.id === id)!;
+        const ours = team === this.me.team;
+        return {
+          id,
+          name,
+          me,
+          avatar: f.avatar ?? {
+            ...PLAIN,
+            main: "slate",
+            trim: ours ? "sky" : "fire",
+            light: ours ? "ice" : "red",
+          },
+          emote: me ? f.victory : moves[i]!,
+        };
+      });
   }
 
   board(): BoardRow[] {
@@ -821,6 +872,7 @@ export class FpsGame {
       range: m.mode === "range" ? this.practice : null,
       spotted: [...me.spotted.keys()].length > 0,
       wheel: this.picking && me.alive && !m.over,
+      wheelPage: this.emotePage,
       emoting: me.emote !== null,
       locked: this.opts.touch || document.pointerLockElement === this.canvas,
     };

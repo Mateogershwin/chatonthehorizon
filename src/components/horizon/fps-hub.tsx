@@ -17,7 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Picture } from "@/components/horizon/fps-lobby";
 import { LevelChip, RankBadge, StreakChip } from "@/components/horizon/fps-ranks";
-import { EMOTES, type EmoteId } from "@/lib/horizon/fps/emotes";
+import { EMOTES, emotePages, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { FESTIVE, QUEUE_TIME, SPOTS, type PageId, type QueueId } from "@/lib/horizon/fps/hub";
 import { HubGame } from "@/lib/horizon/fps/hub-game";
 import type { Card } from "@/lib/horizon/fps/hub-net";
@@ -74,7 +74,7 @@ export function HubScreen({
   const game = useRef<HubGame | null>(null);
   const [ready, setReady] = useState(false);
   const [queue, setQueue] = useState<{ id: QueueId; left: number } | null>(null);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<number | null>(null);
   const [hint, setHint] = useState(true);
   const [touch] = useState(
     () => typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches,
@@ -124,7 +124,7 @@ export function HubScreen({
   );
   useEffect(() => {
     game.current?.pause(paused);
-    if (paused) setMenu(false);
+    if (paused) setMenu(null);
   }, [paused]);
   useEffect(() => {
     if (!ready) return;
@@ -135,16 +135,18 @@ export function HubScreen({
     if (paused) return;
     const key = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.code === "KeyB") setMenu((m) => !m);
-      if (!menu) return;
-      if (e.code === "Escape") setMenu(false);
+      // through the pages, then away
+      const pages = emotePages(emotes);
+      if (e.code === "KeyB") setMenu((m) => (m === null ? 0 : m + 1 < pages.length ? m + 1 : null));
+      if (menu === null) return;
+      if (e.code === "Escape") setMenu(null);
       const n = /^Digit(\d)$/.exec(e.code)?.[1];
-      const id = n && emotes[(Number(n) + 9) % 10];
+      const id = n && pages[menu]?.ids[(Number(n) + 9) % 10];
       if (!id) return;
       // the numbers pick an emote here, not a weapon
       e.stopImmediatePropagation();
       game.current?.emote(id);
-      setMenu(false);
+      setMenu(null);
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
@@ -266,8 +268,8 @@ export function HubScreen({
         <div className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 flex flex-col items-center gap-3">
           <button
             aria-label="Emotes"
-            aria-expanded={menu}
-            onClick={() => setMenu(!menu)}
+            aria-expanded={menu !== null}
+            onClick={() => setMenu(menu === null ? 0 : null)}
             className="flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-[#120b1c]/70 hover:bg-[#2c1d42]"
           >
             <Smile className="h-7 w-7" />
@@ -283,17 +285,19 @@ export function HubScreen({
           )}
         </div>
       )}
-      {menu && (
+      {menu !== null && (
         <EmoteMenu
           emotes={emotes}
           studio={studio}
           touch
           keys={!touch}
+          page={menu}
+          onPage={setMenu}
           onPick={(id) => {
             game.current?.emote(id);
-            setMenu(false);
+            setMenu(null);
           }}
-          onClose={() => setMenu(false)}
+          onClose={() => setMenu(null)}
         />
       )}
     </div>
@@ -349,12 +353,14 @@ function Stick({ game }: { game: React.RefObject<HubGame | null> }) {
   );
 }
 
-/** Every emote you have. */
+/** Every emote you have, a page for each kind. */
 export function EmoteMenu({
   emotes,
   studio,
   touch,
   keys = !touch,
+  page,
+  onPage,
   onPick,
   onClose,
 }: {
@@ -363,36 +369,68 @@ export function EmoteMenu({
   /** Pressed or clicked, instead of picked with the number keys only. */
   touch: boolean;
   keys?: boolean;
+  page: number;
+  onPage: (page: number) => void;
   onPick: (id: EmoteId) => void;
   onClose: () => void;
 }) {
+  const pages = emotePages(emotes);
   return (
     <div
       className={cn(
-        "absolute inset-0 flex items-center justify-center p-4",
+        "absolute inset-0 z-10 flex items-center justify-center p-4",
         touch ? "touch-auto bg-black/45" : "pointer-events-none",
       )}
       onPointerDown={onClose}
     >
-      <div className="grid max-w-2xl grid-cols-5 gap-2 rounded-3xl bg-[#1a1026]/85 p-3">
-        {emotes.map((id, i) => (
-          <button
-            key={id}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              onPick(id);
-            }}
-            className="flex w-full min-w-0 flex-col items-center rounded-2xl bg-white/5 p-2 text-center text-xs font-bold leading-tight"
-          >
-            <Picture studio={studio} id={`emote:${id}`} className="h-16 w-full md:h-20" />
-            <span className="mt-1">
-              {keys && i < 10 && (
-                <kbd className="mr-1 rounded bg-white/20 px-1.5 font-sans">{(i + 1) % 10}</kbd>
+      <div
+        className="w-full max-w-2xl rounded-3xl bg-[#1a1026]/90 p-3"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div className="mb-2 flex items-center gap-1.5 text-sm font-bold">
+          {pages.map((p, i) => (
+            <button
+              key={p.name}
+              aria-pressed={i === page}
+              onPointerDown={() => onPage(i)}
+              className={cn(
+                "rounded-full px-4 py-1.5",
+                i === page ? "bg-white text-[#1a1026]" : "bg-white/10",
               )}
-              {EMOTES[id].name}
+            >
+              {p.name}
+            </button>
+          ))}
+          {keys && (
+            <span className="ml-auto pr-1 text-xs text-white/75">
+              <kbd className="rounded bg-white/20 px-1.5 font-sans">B</kbd> next page
             </span>
-          </button>
-        ))}
+          )}
+        </div>
+        <div className="grid grid-cols-5 gap-2">
+          {pages[page]?.ids.map((id, i) => (
+            <button
+              key={id}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onPick(id);
+              }}
+              className="flex w-full min-w-0 flex-col items-center rounded-2xl bg-white/5 p-2 text-center text-xs font-bold leading-tight"
+            >
+              <Picture
+                studio={studio}
+                id={`emote:${id}`}
+                className="h-20 w-full overflow-hidden md:h-24 [&_img]:h-full [&_img]:max-w-none"
+              />
+              <span className="mt-1">
+                {keys && i < 10 && (
+                  <kbd className="mr-1 rounded bg-white/20 px-1.5 font-sans">{(i + 1) % 10}</kbd>
+                )}
+                {EMOTES[id].name}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
