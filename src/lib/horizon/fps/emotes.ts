@@ -1,4 +1,5 @@
 /** Emotes: short moves your robot makes for everyone to see. All of them are original. */
+import { MOVES, type MoveId } from "./moves";
 import type { Rarity } from "./skins";
 
 export type EmoteId =
@@ -11,10 +12,14 @@ export type EmoteId =
   | "windup"
   | "drums"
   | "reboot"
-  | "orbit";
+  | "orbit"
+  | MoveId;
 
+/** The pages of the emote menu. */
+export type EmoteKind = "dance" | "taunt" | "move";
 export interface Emote {
   id: EmoteId;
+  kind: EmoteKind;
   name: string;
   blurb: string;
   /** Free ones have none. */
@@ -23,12 +28,43 @@ export interface Emote {
   time: number;
   loop: boolean;
 }
+/** A free one that carries on until you move. */
+const free = (id: MoveId, kind: EmoteKind, name: string, blurb: string, time: number): Emote => ({
+  id,
+  kind,
+  name,
+  blurb,
+  time,
+  loop: true,
+});
 export const EMOTES: Record<EmoteId, Emote> = {
-  wave: { id: "wave", name: "Big Wave", blurb: "Hello over there.", time: 2, loop: false },
-  cheer: { id: "cheer", name: "Cheer", blurb: "Both arms up, jumping.", time: 2.4, loop: false },
-  bow: { id: "bow", name: "Take a Bow", blurb: "Thank you, thank you.", time: 2.6, loop: false },
+  wave: {
+    id: "wave",
+    kind: "move",
+    name: "Big Wave",
+    blurb: "Hello over there.",
+    time: 2,
+    loop: false,
+  },
+  cheer: {
+    id: "cheer",
+    kind: "move",
+    name: "Cheer",
+    blurb: "Both arms up, jumping.",
+    time: 2.4,
+    loop: false,
+  },
+  bow: {
+    id: "bow",
+    kind: "move",
+    name: "Take a Bow",
+    blurb: "Thank you, thank you.",
+    time: 2.6,
+    loop: false,
+  },
   shrug: {
     id: "shrug",
+    kind: "move",
     name: "No Idea",
     blurb: "It wasn't you. Probably.",
     rarity: "common",
@@ -37,6 +73,7 @@ export const EMOTES: Record<EmoteId, Emote> = {
   },
   stretch: {
     id: "stretch",
+    kind: "move",
     name: "Warm-up",
     blurb: "Side bends before the next round.",
     rarity: "common",
@@ -45,6 +82,7 @@ export const EMOTES: Record<EmoteId, Emote> = {
   },
   march: {
     id: "march",
+    kind: "move",
     name: "Parade March",
     blurb: "High knees on the spot.",
     rarity: "rare",
@@ -53,6 +91,7 @@ export const EMOTES: Record<EmoteId, Emote> = {
   },
   windup: {
     id: "windup",
+    kind: "move",
     name: "Wind-up Toy",
     blurb: "Ticks along until the spring runs out.",
     rarity: "rare",
@@ -61,6 +100,7 @@ export const EMOTES: Record<EmoteId, Emote> = {
   },
   drums: {
     id: "drums",
+    kind: "move",
     name: "Drum Solo",
     blurb: "An invisible kit, played very loudly.",
     rarity: "epic",
@@ -69,6 +109,7 @@ export const EMOTES: Record<EmoteId, Emote> = {
   },
   reboot: {
     id: "reboot",
+    kind: "move",
     name: "Reboot",
     blurb: "Slumps, powers down, then springs back to life.",
     rarity: "epic",
@@ -77,15 +118,51 @@ export const EMOTES: Record<EmoteId, Emote> = {
   },
   orbit: {
     id: "orbit",
+    kind: "move",
     name: "Low Gravity",
     blurb: "Floats up and rolls slowly in the air.",
     rarity: "legendary",
     time: 6,
     loop: true,
   },
+  // new ones go at the end: the lobby sends an emote as its place in this list
+  jelly: free("jelly", "dance", "Jelly Legs", "Every joint has come loose.", 4),
+  hoop: free("hoop", "dance", "Hoop Loop", "Round and round your middle.", 4),
+  puddle: free("puddle", "dance", "Puddle Hopper", "An umbrella, and a splash on every beat.", 4),
+  moth: free("moth", "dance", "Moth to a Lamp", "So close. So very close.", 4),
+  penguin: free("penguin", "dance", "Penguin Parade", "Two small friends join in.", 5.33),
+  cloud: free("cloud", "dance", "Cloud Surfing", "Your own cloud, slightly rained on.", 4),
+  broom: free("broom", "dance", "Broom Waltz", "The best partner in the building.", 6),
+  mirror: free("mirror", "dance", "Mirror Ball", "It comes with its own lights.", 4),
+  spring: free("spring", "dance", "Spring Loaded", "Your head has other plans.", 4),
+  juggle: free("juggle", "dance", "Juggling Act", "Three little suns, no hands dropped.", 4),
+  delivery: free("delivery", "taunt", "Special Delivery", "One giant L, gift wrapped.", 4.8),
+  violin: free("violin", "taunt", "Tiny Violin", "A sad song, just for them.", 2.67),
+  popcorn: free("popcorn", "taunt", "Dinner and a Show", "They were the show.", 4.8),
+  nap: free("nap", "taunt", "Wake Me Up", "That round was very relaxing.", 4),
+  tissue: free("tissue", "taunt", "Need a Tissue?", "You brought a whole box.", 4.5),
+  crown: free("crown", "taunt", "Crown Me", "It fell out of the sky. Fair enough.", 6.2),
+  giggle: free("giggle", "taunt", "Can't Breathe", "Points, folds in half, wipes an eye.", 5.3),
+  sign: free("sign", "taunt", "Good Game", "Be nice. Then turn the sign over.", 4),
+  headsup: free("headsup", "taunt", "Heads Up", "You could win with it off.", 6.4),
+  snoop: free("snoop", "taunt", "Snooper", "Looking for their skill. No luck yet.", 6),
 };
 export const EMOTE_IDS = Object.keys(EMOTES) as EmoteId[];
 export const FREE_EMOTES = EMOTE_IDS.filter((id) => !EMOTES[id].rarity);
+
+/** What the bots do when they win. */
+export const BOT_EMOTES: EmoteId[] = ["cheer", "jelly", "hoop", "crown", "juggle", "bow", "spring"];
+export const EMOTE_KINDS: { kind: EmoteKind; name: string }[] = [
+  { kind: "dance", name: "Dances" },
+  { kind: "taunt", name: "Cheeky" },
+  { kind: "move", name: "Moves" },
+];
+/** Someone's emotes as pages of the menu, ten at most on each, one for every number key. */
+export const emotePages = (ids: readonly EmoteId[]) =>
+  EMOTE_KINDS.map(({ kind, name }) => ({
+    name,
+    ids: ids.filter((id) => EMOTES[id].kind === kind).slice(0, 10),
+  })).filter((p) => p.ids.length > 0);
 
 /** Where each part of the robot is, away from standing straight. Angles in radians. */
 export interface Pose {
@@ -108,6 +185,13 @@ export interface Pose {
   /** Each leg lifted at the hip and bent at the knee: right leg is second. */
   hips: [number, number];
   knees: [number, number];
+  /** How far each leg swings out to the side. */
+  out: [number, number];
+  /** Metres the hips go to the right, and backwards. */
+  sway: number;
+  drift: number;
+  /** How far the head is from where it belongs. */
+  headAt: [number, number, number];
 }
 const TAU = Math.PI * 2;
 const sin = Math.sin;
@@ -118,9 +202,12 @@ const ramp = (t: number, a: number, b: number) => soft(Math.max(0, Math.min(1, (
 const hold = (t: number, end: number, edge = 0.25) =>
   ramp(t, 0, edge) * (1 - ramp(t, end - edge, end));
 
+/** How far into the current go an emote is. */
+export const loopTime = (id: EmoteId, time: number) =>
+  EMOTES[id].loop ? time % EMOTES[id].time : Math.min(time, EMOTES[id].time);
 export function poseAt(id: EmoteId, time: number): Pose {
   const e = EMOTES[id];
-  const t = e.loop ? time % e.time : Math.min(time, e.time);
+  const t = loopTime(id, time);
   const p: Pose = {
     lift: 0,
     spin: 0,
@@ -137,7 +224,15 @@ export function poseAt(id: EmoteId, time: number): Pose {
     left: [-0.34, -0.06, -0.05],
     hips: [0, 0],
     knees: [0, 0],
+    out: [0, 0],
+    sway: 0,
+    drift: 0,
+    headAt: [0, 0, 0],
   };
+  if (id in MOVES) {
+    MOVES[id as MoveId](t, p, soft(Math.min(1, time / 0.5)));
+    return p;
+  }
   const mix = (a: [number, number, number], b: [number, number, number], k: number) =>
     a.map((v, i) => v + (b[i]! - v) * k) as [number, number, number];
   const rest = { right: p.right, left: p.left };

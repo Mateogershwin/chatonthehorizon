@@ -7,7 +7,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { rayBoxes, type Box, type V3 } from "./arena";
 import type { FpsAudio } from "./audio";
 import type { EffectId } from "./catalog";
-import { poseAt } from "./emotes";
+import { finish, perform } from "./emote-props";
 import { Finishes } from "./finish";
 import { Hands, modelStore } from "./hands";
 import { RESTING, type WeaponModel } from "./kit";
@@ -15,7 +15,7 @@ import { COLOURS, PLAIN, type Avatar } from "./avatar";
 import { WIDTH, dress, type Dressed } from "./avatar-robot";
 import { buildEquip, buildRobot, buildShot, buildWeapon, type Robot } from "./models";
 import { Debris, Holes, Sprites, Tracers } from "./particles";
-import { aimArm, relax, strike } from "./pose";
+import { aimArm } from "./pose";
 import { buildScenery } from "./scenery";
 import {
   Match,
@@ -555,12 +555,12 @@ export class FpsView {
       robot.hand.visible = !f.emote;
       if (f.emote) {
         robot.group.position.set(f.pos.x, 0, f.pos.z);
-        strike(robot, poseAt(f.emote.id, f.emote.t), f.emote.yaw, f.pos.y);
+        perform(robot, f.emote.id, f.emote.t, f.emote.yaw, f.pos.y);
         for (const g of robot.ghosts) g.visible = false;
         b.posed = true;
         continue;
       }
-      if (b.posed) relax(robot);
+      if (b.posed) finish(robot);
       b.posed = false;
       const id = weaponOf(f);
       const look = lookOf(f.skins, id);

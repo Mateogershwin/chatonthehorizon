@@ -8,6 +8,7 @@ import { Finishes, type MatId } from "./finish";
 import { Kit } from "./kit";
 import { buildArm, buildEquip, buildRobot, buildWeapon } from "./models";
 import type { BoxId, EffectId } from "./catalog";
+import { perform } from "./emote-props";
 import { poseAt, type EmoteId } from "./emotes";
 import { strike } from "./pose";
 import { STANDARD, type Worn } from "./skins";
@@ -112,6 +113,26 @@ export class Studio {
     for (const g of robot.ghosts) g.removeFromParent();
     robot.hand.visible = false;
     const when: Record<EmoteId, number> = {
+      jelly: 0.2,
+      hoop: 0.5,
+      puddle: 0.25,
+      moth: 0.4,
+      penguin: 0.2,
+      cloud: 0.7,
+      broom: 0.4,
+      mirror: 1,
+      spring: 0.95,
+      juggle: 0.3,
+      delivery: 1.4,
+      violin: 0.9,
+      popcorn: 2.3,
+      nap: 2.4,
+      tissue: 1.8,
+      crown: 2.2,
+      giggle: 1,
+      sign: 2.8,
+      headsup: 4,
+      snoop: 2.4,
       wave: 0.7,
       cheer: 0.88,
       bow: 1.3,
@@ -123,8 +144,9 @@ export class Studio {
       reboot: 2,
       orbit: 1.9,
     };
-    strike(robot, poseAt(id, when[id]), Math.PI - 0.45, 0);
+    perform(robot, id, when[id], Math.PI - 0.45, 0);
     robot.group.rotation.x = 0.08;
+    this.frame = id === "nap" ? [0.62, 1.9] : [1.12, 2.5];
     return robot.group;
   }
 

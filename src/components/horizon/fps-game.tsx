@@ -31,6 +31,7 @@ import {
 } from "@/components/horizon/fps-lobby";
 import { AvatarPage } from "@/components/horizon/fps-avatar";
 import { useGiftNews } from "@/components/horizon/fps-gift";
+import { Podium } from "@/components/horizon/fps-podium";
 import { EmoteMenu, HubScreen } from "@/components/horizon/fps-hub";
 import { LoadoutPanel } from "@/components/horizon/fps-loadout";
 import { BannedScreen, OwnerPanel } from "@/components/horizon/fps-owner";
@@ -1122,6 +1123,8 @@ function Arena({
           emotes={first.current.emotes}
           studio={studio}
           touch={touch}
+          page={hud.wheelPage}
+          onPage={(p) => game.current?.turnTo(p)}
           onPick={(id) => game.current?.emote(id)}
           onClose={() => game.current?.toggleWheel(false)}
         />
@@ -1163,6 +1166,8 @@ function Arena({
           problem={problem}
           mode={mode}
           pass={passOf(owned)}
+          emotes={first.current.emotes}
+          studio={studio}
           onAgain={onAgain}
           onLeave={onLeave}
         />
@@ -1856,7 +1861,6 @@ const SHORT: Record<EquipId, string> = {
   jumppad: "Pad",
 };
 
-/** Your emotes. Keys on a computer, taps on a phone. */
 /** Choosing weapons in the match, which waits until you're done. */
 function LoadoutScreen({
   practice,
@@ -2064,6 +2068,8 @@ function EndScreen({
   problem,
   mode,
   pass,
+  emotes,
+  studio,
   onAgain,
   onLeave,
 }: {
@@ -2074,6 +2080,8 @@ function EndScreen({
   problem: string | null;
   mode: ModeId;
   pass: PassId | null;
+  emotes: EmoteId[];
+  studio: Studio | null;
   onAgain: () => void;
   onLeave: () => void;
 }) {
@@ -2082,39 +2090,45 @@ function EndScreen({
     [result.outcome],
   );
   return (
-    <div className="absolute inset-0 flex touch-auto flex-col items-center gap-4 overflow-y-auto bg-[#120b1c]/85 p-4 py-8 backdrop-blur-sm">
-      <div className="my-auto flex w-full flex-col items-center gap-4">
-        {result.outcome === "win" && <Trophy className="h-12 w-12 text-amber-300" />}
-        <div className="text-center">
-          <h2 className="font-display text-6xl font-black">{title}</h2>
-          <p className="mt-1 text-white/75">
+    <div className="absolute inset-0 flex touch-auto flex-col bg-[#1a1026]">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Podium who={result.podium} pass={pass} emotes={emotes} studio={studio}>
+          <h2 className="flex items-center justify-center gap-3 font-display text-4xl font-black drop-shadow-lg md:text-6xl">
+            {result.outcome === "win" && (
+              <Trophy className="h-9 w-9 text-amber-300 md:h-12 md:w-12" />
+            )}
+            {title}
+          </h2>
+          <p className="mt-1 text-white/90">
             {twoSided(mode)
               ? `${result.mine} to ${result.theirs}`
               : `You finished in place ${result.place} of ${result.rows.length}`}
           </p>
+        </Podium>
+        <div className="flex flex-col items-center gap-4 bg-[#1a1026] p-4">
+          {problem && (
+            <p className="w-full max-w-xl rounded-2xl bg-amber-400/20 p-4 text-center font-bold text-amber-100">
+              {problem}
+            </p>
+          )}
+          {after && <MatchProgress now={after} before={before} />}
+          {payout?.counted && <Earned payout={payout} />}
+          <Board rows={result.rows} mode={mode} pass={pass} />
         </div>
-        {problem && (
-          <p className="w-full max-w-xl rounded-2xl bg-amber-400/20 p-4 text-center font-bold text-amber-100">
-            {problem}
-          </p>
-        )}
-        {after && <MatchProgress now={after} before={before} />}
-        {payout?.counted && <Earned payout={payout} />}
-        <Board rows={result.rows} mode={mode} pass={pass} />
-        <div className="flex gap-3">
-          <button
-            onClick={onLeave}
-            className="rounded-full bg-white/10 px-6 py-3 font-bold hover:bg-white/20"
-          >
-            Back to lobby
-          </button>
-          <button
-            onClick={onAgain}
-            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-8 py-3 font-bold"
-          >
-            <Play className="h-4 w-4" /> Play again
-          </button>
-        </div>
+      </div>
+      <div className="flex justify-center gap-3 border-t border-white/10 bg-[#120b1c] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <button
+          onClick={onLeave}
+          className="rounded-full bg-white/10 px-6 py-3 font-bold hover:bg-white/20"
+        >
+          Back to lobby
+        </button>
+        <button
+          onClick={onAgain}
+          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 px-8 py-3 font-bold"
+        >
+          <Play className="h-4 w-4" /> Play again
+        </button>
       </div>
     </div>
   );

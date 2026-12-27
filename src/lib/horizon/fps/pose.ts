@@ -3,6 +3,8 @@ import * as THREE from "three";
 import type { Pose } from "./emotes";
 import type { Robot } from "./models";
 
+/** How far the head is above the hips. */
+const NECK = 0.64;
 const AHEAD = new THREE.Vector3(0, 0, -1);
 
 /** Points an arm from its shoulder at a spot, stretching it to reach. */
@@ -18,14 +20,16 @@ export function strike(robot: Robot, p: Pose, yaw: number, y: number) {
   const { group, hips, torso, head, legs, arms } = robot;
   group.position.y = y + p.lift;
   group.rotation.y = yaw + p.spin;
-  hips.position.y = 0.88 - p.squat * 0.36;
+  hips.position.set(p.sway, 0.88 - p.squat * 0.36, p.drift);
   hips.rotation.set(p.flip, 0, p.roll);
   legs.forEach((leg, i) => {
-    leg.hip.rotation.set(p.hips[i]! + p.squat * 1.05, 0, i ? 0.05 : -0.05);
+    leg.hip.rotation.set(p.hips[i]! + p.squat * 1.05, 0, (i ? 1 : -1) * (0.05 + p.out[i]!));
     leg.knee.rotation.x = p.knees[i]! - p.squat * 1.9;
   });
   torso.rotation.set(p.bend, p.twist, p.lean);
   head.rotation.set(p.nod, p.look, p.tilt);
+  const [hx, hy, hz] = p.headAt;
+  head.position.set(hx, NECK + hy, hz);
   aimArm(arms[0]!, ...p.right, 1.12);
   aimArm(arms[1]!, ...p.left, 1.12);
 }
@@ -34,4 +38,6 @@ export function relax({ hips, torso, head }: Robot) {
   hips.rotation.set(0, 0, 0);
   torso.rotation.set(0, 0, 0);
   head.rotation.set(0, 0, 0);
+  head.position.set(0, NECK, 0);
+  hips.position.x = hips.position.z = 0;
 }

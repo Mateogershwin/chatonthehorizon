@@ -28,7 +28,7 @@ import {
   type EffectId,
   type Item,
 } from "@/lib/horizon/fps/catalog";
-import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
+import { EMOTES, EMOTE_IDS, emotePages, type EmoteId } from "@/lib/horizon/fps/emotes";
 import {
   buyBundle,
   buyItem,
@@ -795,20 +795,26 @@ export function ExtrasPicker({
       <section>
         <h2 className="font-display text-lg font-extrabold">Emotes</h2>
         <p className="mb-2 mt-1 text-xs text-white/70">
-          Press B in a match to use any of these. Pick the one you do when you win.
+          Press B in a match or the lobby to use any of these. Pick the one you do when you win and
+          on the podium.
         </p>
-        <div className={grid}>
-          {emotes.map((id) =>
-            card(
-              id,
-              victory === id,
-              () => onVictory(id),
-              EMOTES[id].name,
-              EMOTES[id].blurb,
-              <Picture studio={studio} id={`emote:${id}`} className="h-24" />,
-            ),
-          )}
-        </div>
+        {emotePages(emotes).map((page) => (
+          <div key={page.name} className="mb-4">
+            <h3 className="mb-2 text-sm font-bold text-white/85">{page.name}</h3>
+            <div className={grid}>
+              {page.ids.map((id) =>
+                card(
+                  id,
+                  victory === id,
+                  () => onVictory(id),
+                  EMOTES[id].name,
+                  EMOTES[id].blurb,
+                  <Picture studio={studio} id={`emote:${id}`} className="h-24" />,
+                ),
+              )}
+            </div>
+          </div>
+        ))}
       </section>
       <section>
         <h2 className="font-display text-lg font-extrabold">Elimination effect</h2>

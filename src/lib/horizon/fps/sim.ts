@@ -41,7 +41,7 @@ import {
 } from "./weapons";
 import type { Avatar } from "./avatar";
 import type { EffectId } from "./catalog";
-import { EMOTES, type EmoteId } from "./emotes";
+import { BOT_EMOTES, EMOTES, type EmoteId } from "./emotes";
 import { randomLook, type Skins } from "./skins";
 import { gunOf, meleeOf } from "./twists";
 import type { Powers } from "./powers";
@@ -525,7 +525,7 @@ export class Match {
       skins: {},
       avatar: null,
       effect: null,
-      victory: (["wave", "cheer", "bow"] as const)[id % 3]!,
+      victory: BOT_EMOTES[id % BOT_EMOTES.length]!,
       emote: null,
       pos: v3(),
       vel: v3(),

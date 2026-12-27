@@ -16,7 +16,8 @@ import {
   EFFECT_IDS,
   usable,
 } from "./catalog";
-import { EMOTES, EMOTE_IDS, FREE_EMOTES, poseAt } from "./emotes";
+import { EMOTES, EMOTE_IDS, FREE_EMOTES, emotePages, poseAt } from "./emotes";
+import { MOVES, type MoveId } from "./moves";
 import { openBoxes } from "./rewards";
 import { Match, idle } from "./sim";
 import { LOOKS, LOOK_IDS, ownedSkins } from "./skins";
@@ -195,10 +196,30 @@ describe("emotes", () => {
     for (let i = 0; i < 60 * (EMOTES.wave.time + 0.2); i++) m.step(1 / 60, idle());
     expect(m.fighters[0]!.emote).toBeNull();
   });
-  it("always give the robot a real pose, and three are free", () => {
-    expect(FREE_EMOTES).toHaveLength(3);
+  it("always give the robot a real pose, and every dance is free", () => {
+    for (const id of EMOTE_IDS) if (EMOTES[id].kind !== "move") expect(FREE_EMOTES).toContain(id);
     for (const id of EMOTE_IDS)
       for (let t = 0; t < 12; t += 0.13)
         expect(Object.values(poseAt(id, t)).flat().every(Number.isFinite)).toBe(true);
+  });
+  it("go round without a jump", () => {
+    // a whole turn is back where it was
+    const apart = (x: number, y: number) =>
+      Math.min(...[0, 1, 2].map((n) => Math.abs(Math.abs(x - y) - n * Math.PI * 2)));
+    const jumps: string[] = [];
+    for (const id of Object.keys(MOVES) as MoveId[]) {
+      const end = EMOTES[id].time * 2;
+      const [a, b] = [poseAt(id, end - 0.004), poseAt(id, end + 0.004)];
+      for (const k of Object.keys(a) as (keyof typeof a)[]) {
+        const [x, y] = [[a[k]].flat(), [b[k]].flat()];
+        if (x.some((v, i) => apart(v, y[i]!) > 0.1)) jumps.push(`${id} ${k}`);
+      }
+    }
+    expect(jumps).toEqual([]);
+  });
+  it("all fit in the menu, ten to a page", () => {
+    const pages = emotePages(EMOTE_IDS);
+    expect(pages.map((p) => p.name)).toEqual(["Dances", "Cheeky", "Moves"]);
+    expect(pages.flatMap((p) => p.ids)).toHaveLength(EMOTE_IDS.length);
   });
 });
