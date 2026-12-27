@@ -15,7 +15,7 @@ import {
   Trophy,
   Volume2,
 } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useHorizon } from "@/components/horizon/app-context";
@@ -43,7 +43,7 @@ import { EFFECT_IDS, type EffectId, type Item, usable } from "@/lib/horizon/fps/
 import { EMOTES, EMOTE_IDS, type EmoteId } from "@/lib/horizon/fps/emotes";
 import { MAPS, MAP_IDS, type MapId } from "@/lib/horizon/fps/maps";
 import { armed, cleanPowers, isOverpowered, type Powers } from "@/lib/horizon/fps/powers";
-import { finishRun, startRun, type Payout } from "@/lib/horizon/fps/rewards";
+import { finishRun, isMissingDuskfire, startRun, type Payout } from "@/lib/horizon/fps/rewards";
 import { passOf, type PassId } from "@/lib/horizon/fps/passes";
 import {
   LOOKS,
@@ -78,8 +78,10 @@ import {
 import { FESTIVE, type PageId, type QueueId } from "@/lib/horizon/fps/hub";
 import type { Card } from "@/lib/horizon/fps/hub-net";
 import {
+  duskfirePodium,
   duskfireProgress,
   rankOf,
+  saveLook,
   startRanked,
   winProblem,
   type Progress,
@@ -149,6 +151,27 @@ const FRESH: Save = {
   bestKills: 0,
   bestScore: 0,
 };
+/** The best three for the podium in the lobby. Keeps your own look up to date there too. */
+function usePodium(uid: string | null | undefined, avatar: Avatar, emote: EmoteId) {
+  const { data } = useQuery({
+    // starts like the leaderboard, so a finished match refreshes both
+    queryKey: ["duskfire-leaders", "podium"],
+    queryFn: duskfirePodium,
+    enabled: !!uid,
+    staleTime: 60_000,
+    retry: (n, e) => n < 2 && !isMissingDuskfire(e),
+  });
+  useEffect(() => {
+    if (!uid) return;
+    // after the last click, not after every colour
+    const t = setTimeout(() => void saveLook(avatar, emote).catch(() => undefined), 1500);
+    return () => clearTimeout(t);
+  }, [uid, avatar, emote]);
+  return useMemo(
+    () => (data ?? []).map((c) => (c.id === uid ? { ...c, avatar, emote } : c)),
+    [data, uid, avatar, emote],
+  );
+}
 /** The Snowball Fight is only here at Christmas. */
 const PLAYABLE = MATCH_MODES.filter((m) => FESTIVE || m !== "snowball");
 const saveKey = (uid: string | null | undefined) => `duskfire:v1:${uid ?? "guest"}`;
@@ -273,6 +296,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
     }),
     [name, progress, loadout, skins, avatar, octo, pass],
   );
+  const best = usePodium(uid, avatar, ownedExtras(save, owned).victory);
   useGiftNews(uid, !playing, (item) => setPage(item.startsWith("pass:") ? "passes" : "backpack"));
   if (progress?.banned) return <BannedScreen onBack={onBack} />;
   const shown = page ?? (flat ? "play" : null);
@@ -283,6 +307,7 @@ export default function DuskfireGame({ onBack }: { onBack: () => void }) {
         <HubScreen
           uid={uid}
           card={card}
+          best={best}
           progress={progress}
           emotes={ownedExtras(save, owned).emotes}
           studio={studio}
@@ -823,7 +848,7 @@ function Controls() {
     ["V", "Inspect your weapon"],
     ["Q / G", "Use equipment"],
     ["L", "Change loadout"],
-    ["B", "Emotes"],
+    ["T", "Emotes"],
     ["Esc", "Pause"],
   ];
   return (

@@ -219,6 +219,8 @@ export interface Fighter {
   effect: EffectId | null;
   /** The emote they do when they win. */
   victory: EmoteId;
+  /** How big they look. The best three in the lobby are larger than life. */
+  size: number;
   /** An emote under way: when it began, and which way they faced. */
   emote: { id: EmoteId; t: number; yaw: number } | null;
   pos: V3;
@@ -527,6 +529,7 @@ export class Match {
       effect: null,
       victory: BOT_EMOTES[id % BOT_EMOTES.length]!,
       emote: null,
+      size: 1,
       pos: v3(),
       vel: v3(),
       onGround: true,

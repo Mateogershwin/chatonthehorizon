@@ -7,12 +7,13 @@ import { finish as putAway, perform } from "./emote-props";
 import { EMOTES, type EmoteId } from "./emotes";
 import { Finishes } from "./finish";
 import type { Finalist } from "./game";
+import { buildStep } from "./steps";
 
 /** First in the middle, second on the left as you look at it, third on the right. */
 const STEPS = [
-  { x: 0, z: 0, tall: 1.05, color: 0xf0b030, at: 1.5 },
-  { x: -1.85, z: 0.12, tall: 0.68, color: 0xaab6c8, at: 0.85 },
-  { x: 1.85, z: 0.12, tall: 0.42, color: 0xc07a45, at: 0.2 },
+  { x: 0, z: 0, tall: 1.14, at: 1.5 },
+  { x: -1.85, z: 0.12, tall: 0.77, at: 0.85 },
+  { x: 1.85, z: 0.12, tall: 0.51, at: 0.2 },
 ];
 const CONFETTI = [0xff4d6d, 0xffc531, 0x3fdc7a, 0x4aa8ff, 0xc06bff];
 const BITS = 220;
@@ -25,22 +26,6 @@ const pop = (x: number) => {
   const t = Math.max(0, Math.min(1, x)) - 1;
   return 1 + 2.4 * t ** 3 + 1.4 * t ** 2;
 };
-
-/** The number on the front of a step. */
-function numeral(n: number) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#1a1026";
-  g.font = "900 230px 'Arial Black', Arial, sans-serif";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(String(n), 128, 144);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
 
 interface Stand {
   step: (typeof STEPS)[number];
@@ -135,34 +120,12 @@ export class PodiumStage {
 
   private stand(f: Finalist, i: number) {
     const step = STEPS[i]!;
-    const rise = new THREE.Group();
-    const wide = 1.5;
-    const metal = this.keep(
-      new THREE.MeshStandardMaterial({ color: step.color, roughness: 0.32, metalness: 0.55 }),
+    const rise = buildStep(
+      i,
+      { wide: 1.5, tall: step.tall, deep: 1.3 },
+      LIGHTS[f.avatar.light][1],
+      (x) => this.keep(x),
     );
-    const dark = this.keep(new THREE.MeshStandardMaterial({ color: 0x2a1a3c, roughness: 0.6 }));
-    const glow = this.keep(new THREE.MeshBasicMaterial({ color: LIGHTS[f.avatar.light][1] }));
-    const block = (w: number, h: number, d: number, m: THREE.Material, y: number, z = 0) => {
-      const x = new THREE.Mesh(this.keep(new THREE.BoxGeometry(w, h, d)), m);
-      x.position.set(0, y, z);
-      x.castShadow = x.receiveShadow = true;
-      rise.add(x);
-    };
-    // the tops are at 0, so whoever stands there stands at 0 too
-    block(wide, 0.09, 1.3, metal, -0.045);
-    block(wide - 0.1, step.tall, 1.2, dark, -step.tall / 2 - 0.09);
-    block(wide - 0.04, 0.03, 1.27, glow, -0.115);
-    const plate = Math.min(0.62, step.tall * 0.86);
-    const badge = new THREE.Mesh(this.keep(new THREE.CircleGeometry(plate / 2, 40)), metal);
-    badge.position.set(0, -0.13 - step.tall / 2, 0.606);
-    const map = this.keep(numeral(i + 1));
-    const digit = new THREE.Mesh(
-      this.keep(new THREE.PlaneGeometry(plate * 0.72, plate * 0.72)),
-      this.keep(new THREE.MeshBasicMaterial({ map, transparent: true })),
-    );
-    digit.position.copy(badge.position).setZ(0.612);
-    rise.add(badge, digit);
-
     const dressed = this.keep(dress(f.avatar, this.finishes));
     dressed.robot.hand.visible = false;
     dressed.robot.group.traverse((o) => (o.castShadow = true));
@@ -200,7 +163,7 @@ export class PodiumStage {
 
     this.stands.forEach((s, i) => {
       const { robot } = s.dressed;
-      s.rise.position.y = (s.step.tall + 0.09) * pop((t - s.step.at) / 0.75) - 3 * (1 - soft((t - s.step.at) / 0.4)); // prettier-ignore
+      s.rise.position.y = s.step.tall * pop((t - s.step.at) / 0.75) - 3 * (1 - soft((t - s.step.at) / 0.4)); // prettier-ignore
       const e = EMOTES[s.emote];
       // the ones that end start again after a breath
       const gone = Math.max(0, t - s.since);

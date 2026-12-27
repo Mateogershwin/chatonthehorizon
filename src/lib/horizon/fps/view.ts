@@ -502,6 +502,7 @@ export class FpsView {
     const dressed = f.avatar ? dress(f.avatar, this.finishes, x) : null;
     const robot = dressed?.robot ?? buildRobot(b, a, g, x, this.finishes);
     if (!dressed) robot.group.scale.set(WIDTH.regular, 1, WIDTH.regular);
+    if (f.size !== 1) robot.group.scale.multiplyScalar(f.size);
     let marker: THREE.Mesh | null = null;
     if (ally && f.id !== this.meId && !this.behind) {
       marker = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.15, 4), g);

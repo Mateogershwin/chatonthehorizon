@@ -13,8 +13,15 @@ export interface TagInfo {
   rp?: number;
   streak?: number;
   pass?: PassId | null;
+  /** For people on the podium: 0 is first. */
+  place?: number;
 }
 
+const MEDALS = [
+  ["1st", "#fcd34d"],
+  ["2nd", "#e2e8f0"],
+  ["3rd", "#fdba74"],
+] as const;
 const OUTLINE = "0 0 3px #150c20, 0 0 3px #150c20, 0 1px 3px #150c20, 0 2px 5px #150c20b0";
 
 export class NameTag {
@@ -39,6 +46,8 @@ export class NameTag {
       return s;
     };
     this.el.replaceChildren();
+    const medal = info.place === undefined ? null : MEDALS[info.place];
+    if (medal) add(this.el, medal[0], "text-3xl font-black").style.color = medal[1];
     const top = add(this.el, "", "flex items-center gap-1.5");
     if (info.xp !== undefined) {
       const chip = add(
@@ -48,11 +57,12 @@ export class NameTag {
       );
       chip.style.textShadow = "none";
     }
+    const long = medal ? "max-w-36" : "max-w-64";
     // a pass turns your name into a plate of silver or gold
     if (info.pass) {
       const plate = add(top, "", `df-pass df-pass-${info.pass} text-xl`);
-      add(plate, info.name, "max-w-64 truncate");
-    } else add(top, info.name, "max-w-64 truncate text-xl font-black");
+      add(plate, info.name, `${long} truncate`);
+    } else add(top, info.name, `${long} truncate text-xl font-black`);
     if (info.rp === undefined) return;
     const rank = rankOf(info.rp);
     const streak = info.streak && info.streak > 1 ? ` · ${info.streak} wins in a row` : "";

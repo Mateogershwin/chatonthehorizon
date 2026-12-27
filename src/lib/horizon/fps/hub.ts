@@ -54,6 +54,14 @@ const festive: Spot[] = [
 ];
 /** Where the big tree stands, on the stage. */
 export const TREE = { x: 0, y: 0.8, z: -1, h: 7.4, r: 2 };
+/** The best three in Ranked stand at the front of the stage: first in the middle, second on its left. */
+export const PODIUM = [
+  { x: 0, z: 2.35, tall: 1.7 },
+  { x: -1.4, z: 2.45, tall: 1.3 },
+  { x: 1.4, z: 2.45, tall: 1 },
+].map((p) => ({ ...p, y: 0.8, wide: 1.34, deep: 1.2 }));
+/** The board behind them, so they stand out from the tree. */
+export const BOARD = { x: 0, y: 0.8, z: 1.62, wide: 4.9, tall: 5.75 };
 export const SPOTS: Spot[] = [
   ...row,
   ...(FESTIVE ? festive : []),
@@ -117,9 +125,10 @@ export const STAFF: {
   },
   {
     name: "DJ",
-    x: 0,
-    z: FESTIVE ? 2.4 : 1.5,
-    yaw: Math.PI,
+    // at the back, for everyone on the way to a match
+    x: FESTIVE ? 2.5 : 0,
+    z: -2.7,
+    yaw: 0,
     emote: "drums",
     avatar: {
       ...PLAIN,
@@ -171,6 +180,16 @@ export const HUB: MapDef = {
     ["platform", 0, 0, 0, 7, 0.8, 7],
     ["platform", 0, 0, 4, 4, 0.4, 1],
     ["platform", 0, 0, -4, 4, 0.4, 1],
+    ["podium", BOARD.x, BOARD.y, BOARD.z, BOARD.wide, BOARD.tall, 0.14],
+    ...PODIUM.map((p): MapDef["whole"][number] => [
+      "podium",
+      p.x,
+      p.y,
+      p.z,
+      p.wide,
+      p.tall,
+      p.deep,
+    ]),
     ...(FESTIVE
       ? ([["tree", TREE.x, TREE.y, TREE.z, 2.2, TREE.h, 2.2]] satisfies MapDef["whole"])
       : []),
