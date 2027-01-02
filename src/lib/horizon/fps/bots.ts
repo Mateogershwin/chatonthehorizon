@@ -18,6 +18,7 @@ import {
 import {
   EQUIP_IDS,
   PLACED,
+  GUNS,
   MELEE_IDS,
   PRIMARIES,
   SECONDARIES,
@@ -71,6 +72,7 @@ const REACH: Record<GunId, number> = {
   disc: 14,
   slingshot: 11,
   hook: 10,
+  warper: 9,
 };
 
 export interface Brain {
@@ -280,6 +282,12 @@ export function botCommand(m: Match, f: Fighter, b: Brain, dt: number): Command 
     if (slot === 0 && f.ammo[0] === 0) cmd.slot = d < 16 && f.ammo[1] > 0 ? 1 : null;
     if (slot === 1 && f.ammo[1] === 0) cmd.slot = 0;
     if (slot === 2 && d > 4) cmd.slot = 0;
+    // with a Warper they take it out now and then to jump closer
+    const { warp } = GUNS[f.loadout.secondary];
+    if (warp && f.warpWait <= 0 && b.react <= 0 && d > 7 && d < warp.metres + 8) {
+      if (slot === 1) cmd.warp = Math.abs(wrap(wantYaw - f.yaw)) < 0.15;
+      else if (slot === 0 && f.reloading <= 0 && r() < dt * 0.3) cmd.slot = 1;
+    }
     if (d < 2.3 && f.cooldown <= 0) cmd.quickMelee = r() < dt * 3;
 
     const off = Math.abs(wrap(Math.atan2(-(to.x - from.x), -(to.z - from.z)) - aimYaw(f))) * d;

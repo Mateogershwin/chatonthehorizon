@@ -152,6 +152,13 @@ const ALL = {
     "Crystal shards that snap to a point as you stab.",
     "legendary",
   ),
+  magichat: skin("warper", "Magic Hat", "Now you see you. Now you don't. Rabbit included.", "epic"),
+  glomefangs: skin(
+    "daggers",
+    "Glome Fangs",
+    "Shards of Glome crystal that close up as you stab.",
+    "legendary",
+  ),
   oldshell: skin("wall", "Old Shell", "On loan from a tortoise who's still in it.", "epic"),
 
   // for equipment: the models are in gadgets.ts
@@ -211,6 +218,10 @@ const ALL = {
   supernova: { ...prize("rifle", "Supernova", "Every bullet is an exploding star."), owner: true },
   judgement: {
     ...prize("sniper", "Judgement", "Goes through walls, and through everyone behind them."),
+    owner: true,
+  },
+  aimbot: {
+    ...prize("sniper", "Aimbot", "Aim or fire, and it finds their head by itself."),
     owner: true,
   },
   singularity: {

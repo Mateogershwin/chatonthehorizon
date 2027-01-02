@@ -323,6 +323,21 @@ export const SHADES: Record<TwistId, Shades> = {
     orange: CRYSTAL,
     glow: GLOME,
   },
+  magichat: {
+    dark: { color: 0x17151c, roughness: 0.55 },
+    red: { color: 0xb8152c, roughness: 0.45 },
+    white: { color: 0xc9c4c0, roughness: 0.85 },
+    orange: { color: 0xe87a9a, roughness: 0.7 },
+    bright: GOLD,
+    hole: { color: 0x050308, roughness: 1 },
+    glow: { color: 0xffe08a, emissive: 0xffb830, emissiveIntensity: 1.6 },
+  },
+  glomefangs: {
+    poly: { color: 0x15120e, roughness: 0.3, metalness: 0.4 },
+    bright: GOLD,
+    orange: CRYSTAL,
+    glow: GLOME,
+  },
   oldshell: {
     olive: { color: 0x4d5a2c, roughness: 0.5 },
     poly: { color: 0x5f4a24, roughness: 0.4 },
@@ -456,6 +471,16 @@ export const SHADES: Record<TwistId, Shades> = {
     orange: { color: 0xff3a4a, emissive: 0xc00018, emissiveIntensity: 0.8, roughness: 0.1 },
     ion: { color: 0xffe6a0, emissive: 0xffc040, emissiveIntensity: 0.9, roughness: 0.05 },
     glow: { color: 0xfff0b8, emissive: 0xffcf50, emissiveIntensity: 2.6 },
+  },
+  aimbot: {
+    poly: { color: 0x23262e, roughness: 0.3, metalness: 0.45 },
+    dark: { color: 0x14161b, roughness: 0.35, metalness: 0.6 },
+    shell: { color: 0xb9c0ca, roughness: 0.22, metalness: 0.2 },
+    olive: { color: 0x0f5a3a, roughness: 0.4 },
+    bright: { color: 0xd8b060, roughness: 0.2, metalness: 1 },
+    red: { color: 0xc01522, roughness: 0.25, metalness: 0.2 },
+    glow: { color: 0xff3a3a, emissive: 0xff1010, emissiveIntensity: 2.2 },
+    glass: { color: 0xffc0c0, roughness: 0.03, transparent: true, opacity: 0.2 },
   },
   singularity: {
     poly: { color: 0x120e1e, roughness: 0.2, metalness: 0.6 },

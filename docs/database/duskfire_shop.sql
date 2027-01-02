@@ -102,6 +102,8 @@ RETURNS TABLE (item text, kind text, rarity text) LANGUAGE sql IMMUTABLE SET sea
     ('skin:bullfrog', 'skin', 'rare'),
     ('skin:anchor', 'skin', 'rare'),
     ('skin:glomelance', 'skin', 'legendary'),
+    ('skin:magichat', 'skin', 'epic'),
+    ('skin:glomefangs', 'skin', 'legendary'),
     ('skin:oldshell', 'skin', 'epic'),
     ('skin:sandwich', 'skin', 'rare'),
     ('skin:icecream', 'skin', 'rare'),

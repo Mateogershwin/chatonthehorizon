@@ -1,4 +1,4 @@
-/** Models of the seven weapons that joined after the first ones: see models.ts for those. */
+/** Models of the weapons that joined after the first ones: see models.ts for those. */
 import * as THREE from "three";
 import {
   ironSights,
@@ -560,6 +560,151 @@ function wall({ k, out }: Bench) {
   out.muzzle.set(0, 0, -0.1);
 }
 
+/** Where a dagger's point parts from the rest of it, and how far it floats out. */
+const SPLIT = 0.52;
+const FLOAT = 0.024;
+
+/** A wavy blade cut in two, with its point held on by nothing but light. */
+function daggers({ k, out, part }: Bench) {
+  // across the blade at `t`, 0 at the hilt and 1 at the point: the middle, and half its width
+  const at = (t: number): [z: number, y: number, w: number] => [
+    -0.072 - t * 0.245,
+    Math.sin(t * Math.PI * 2.2) * 0.0075 * (1 - t * 0.5),
+    0.0175 * Math.min(1, 0.75 + t) * (1 - t ** 2.6),
+  ];
+  const leaf = (kit: Kit, from: number, to: number, slant: number) => {
+    const row = [...Array(11).keys()].map((i) => from + ((to - from) * i) / 10);
+    for (const side of [1, -1]) {
+      // the cut runs at a slant
+      const lean = (t: number) => (t === SPLIT ? slant * side : 0);
+      const line = (out: number) =>
+        row.map((t): Pt => {
+          const [z, y, w] = at(t);
+          return [z + lean(t) * out, y + w * side * out];
+        });
+      kit.blade("blade", 0.0075, line(0), line(1), 0.5);
+      // light along the middle, standing a hair proud of the steel
+      const [a, b] = [line(0).slice(1, 10), line(0.2).slice(1, 10)];
+      kit.blade("ion", 0.0088, a, b, 0.9);
+    }
+  };
+  leaf(k, 0, SPLIT, -0.007);
+  const tip = part((p) => leaf(p, SPLIT, 1, -0.007));
+  const core = part((p) => p.ball("ion", 0.0052, 0, at(SPLIT)[1], at(SPLIT)[0], 0.6, 1.5, 1));
+
+  // the hilt: wrapped grip, horns that sweep forward, and a stone at the end
+  k.lathe("poly", [
+    [0.0001, 0.062],
+    [0.011, 0.06],
+    [0.0135, 0.01],
+    [0.0115, -0.05],
+    [0.0001, -0.052],
+  ]);
+  for (let i = 0; i < 7; i++) k.ring("leather", 0.0118, 0.0026, 0, 0, 0.048 - i * 0.0145, 0.25);
+  k.ball("steel", 0.0135, 0, 0, -0.058, 0.95, 1.1, 0.8);
+  for (const y of [1, -1]) {
+    k.path(
+      "steel",
+      0.0052,
+      [0, 0.006 * y, -0.056],
+      [0, 0.026 * y, -0.062],
+      [0, 0.038 * y, -0.08],
+      [0, 0.036 * y, -0.104],
+    );
+    k.ball("ion", 0.0062, 0, 0.0355 * y, -0.108, 0.8, 0.8, 1.7);
+    k.ball("bright", 0.0036, 0.0125, 0.004 * y, -0.06);
+    k.ball("bright", 0.0036, -0.0125, 0.004 * y, -0.06);
+  }
+  k.ring("bright", 0.0125, 0.003, 0, 0, 0.064);
+  k.ball("brass", 0.0108, 0, 0, 0.072);
+  out.twirl = 1;
+  // the point drifts out, and snaps back in for a stab
+  out.idle = (t, _since, { charge, swing }) => {
+    const away = charge * (1 - swing);
+    tip.position.z = -FLOAT * away * (1 + Math.sin(t * 2.4) * 0.18);
+    tip.position.y = Math.sin(t * 1.7) * 0.0016 * away;
+    core.position.z = tip.position.z / 2;
+    core.scale.setScalar(Math.max(0.01, away));
+  };
+}
+
+/** A bright hole in the air, held by three claws, with rings turning around it. */
+function warper({ k, bolt, out, part }: Bench) {
+  pistolGrip(k, "poly", 0.03, 0.95);
+  trigger(k, -0.014, -0.066, 0.034);
+  k.slab(
+    "shell",
+    0.034,
+    [
+      [0.052, 0.038],
+      [0.058, 0.07],
+      [0.03, 0.088],
+      [-0.05, 0.088],
+      [-0.082, 0.078],
+      [-0.082, 0.04],
+      [-0.06, 0.032],
+    ],
+    0.007,
+  );
+  k.slab(
+    "poly2",
+    0.0355,
+    [
+      [0.04, 0.046],
+      [0.04, 0.068],
+      [-0.04, 0.074],
+      [-0.06, 0.044],
+    ],
+    0.002,
+  );
+  for (let i = 0; i < 4; i++) k.box("rift", 0.0372, 0.0165, 0.004, 0, 0.058, 0.026 - i * 0.017);
+  k.lathe(
+    "steel",
+    [
+      [0.0001, -0.074],
+      [0.024, -0.076],
+      [0.029, -0.09],
+      [0.024, -0.1],
+      [0.0001, -0.098],
+    ],
+    0,
+    HOLE[1],
+  );
+  k.tube("rift", 0.012, 0.012, 0.006, 0, HOLE[1], -0.1);
+  // the claws come round it like fingers round a ball
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * TAU + Math.PI / 2;
+    const out = (r: number, z: number): P3 => [Math.cos(a) * r, HOLE[1] + Math.sin(a) * r, z];
+    k.path("steel", 0.0052, out(0.022, -0.088), out(0.044, -0.115), out(0.048, -0.15));
+    k.path("bright", 0.0036, out(0.048, -0.15), out(0.041, -0.185), out(0.028, -0.206));
+    k.ball("rift", 0.0056, ...out(0.0275, -0.207));
+  }
+  screws(k, 0.0168, 0.0026, [0.046, 0.05], [-0.07, 0.07]);
+  bolt.box("steel", 0.02, 0.008, 0.05, 0, 0.091, 0.0);
+
+  const hole = part((p) => {
+    p.ball("hole", 0.0185);
+    p.ring("rift", 0.0205, 0.0042);
+  });
+  const rings = [0.028, 0.0335].map((r) => part((p) => p.ring("rift", r, 0.0015)));
+  for (const p of [hole, ...rings]) p.position.set(...HOLE);
+  // it shrinks to nothing as you go through, and grows back when it's ready
+  out.idle = (t, since, { charge }) => {
+    const beat = 1 + Math.sin(t * 5) * 0.04 + Math.max(0, 0.3 - since) * 1.2;
+    hole.scale.setScalar(Math.max(0.12, charge) * beat);
+    hole.rotation.z = t * 2;
+    rings.forEach((r, i) => {
+      r.rotation.set(t * (1.6 + i), t * (2.3 - i * 1.1), 0);
+      r.scale.setScalar(0.55 + charge * 0.45);
+    });
+  };
+  out.muzzle.set(0, HOLE[1], -0.21);
+  out.sight = 0.1;
+  out.eye = 0.4;
+  out.twirl = 1;
+}
+const HOLE = [0, 0.06, -0.15] as const;
+
 export const MORE: Partial<Record<WeaponId, (b: Bench) => void>> = {
   lobber,
   laser,
@@ -568,4 +713,6 @@ export const MORE: Partial<Record<WeaponId, (b: Bench) => void>> = {
   hook,
   spear,
   wall,
+  daggers,
+  warper,
 };

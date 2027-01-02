@@ -90,7 +90,9 @@ export function buildWeapon(
         return p;
       },
     });
-    out.idle?.(1, 9, RESTING);
+    // a Warper is ready to go, and daggers have their points out
+    const ready = id === "warper" || id === "daggers";
+    out.idle?.(1, 9, ready ? { ...RESTING, charge: 1 } : RESTING);
     return finish();
   }
   switch (id) {

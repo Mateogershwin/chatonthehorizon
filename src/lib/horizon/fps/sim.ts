@@ -44,6 +44,7 @@ import type { EffectId } from "./catalog";
 import { BOT_EMOTES, EMOTES, type EmoteId } from "./emotes";
 import { randomLook, type Skins } from "./skins";
 import { gunOf, meleeOf } from "./twists";
+import { warpSpot } from "./warp";
 import type { Powers } from "./powers";
 import { HUB, HUB_START } from "./hub";
 import { DRILLS, RANGE, START, drillCommand, type Drill } from "./range";
@@ -175,6 +176,8 @@ export interface Command {
   /** Throw equipment 0 or 1. */
   equip: 0 | 1 | null;
   quickMelee: boolean;
+  /** A tap that warps, for phones and robots. Aiming does it too. */
+  warp: boolean;
   emote: EmoteId | null;
 }
 export const idle = (): Command => ({
@@ -190,6 +193,7 @@ export const idle = (): Command => ({
   slot: null,
   equip: null,
   quickMelee: false,
+  warp: false,
   emote: null,
 });
 
@@ -267,6 +271,12 @@ export interface Fighter {
   /** Seconds left of sending shots back, and until that can be done again. */
   guard: number;
   guardWait: number;
+  /** Seconds until the Warper works again. */
+  warpWait: number;
+  /** Aim was already held down, so it takes another press to warp. */
+  aimHeld: boolean;
+  /** Who a gun that aims by itself has found. */
+  lock: number | null;
   /** What a raised riot shield can still take. */
   wallHp: number;
   /** Being reeled in by a grappling hook. */
@@ -343,6 +353,8 @@ export type SimEvent =
   | { type: "step"; by: number; at: V3 }
   | { type: "swing"; by: number; melee: MeleeId }
   | { type: "guard"; by: number }
+  | { type: "warp"; by: number; from: V3; to: V3 }
+  | { type: "lock"; by: number; who: number }
   /** A riot shield stopped something, and whether that broke it. */
   | { type: "block"; by: number; at: V3; broke: boolean }
   | { type: "hooked"; by: number; at: V3 }
@@ -564,6 +576,9 @@ export class Match {
       dashUp: 0,
       guard: 0,
       guardWait: 0,
+      aimHeld: false,
+      warpWait: 0,
+      lock: null,
       wallHp: WALL_HP,
       hook: null,
       returnSlot: null,
@@ -634,6 +649,7 @@ export class Match {
       returnSlot: null,
       throwing: null,
       guardWait: 0,
+      warpWait: 0,
       wallHp: WALL_HP,
       cooldown: 0,
     });
@@ -693,6 +709,8 @@ export class Match {
       hook: null,
       guard: 0,
       guardWait: 0,
+      warpWait: 0,
+      lock: null,
       swapping: 0.3,
       reloading: 0,
       swing: 0,
@@ -918,6 +936,7 @@ export class Match {
   private setSlot(f: Fighter, slot: 0 | 1 | 2) {
     if (slot === f.slot) return;
     f.slot = slot;
+    f.lock = null;
     f.reloading = 0;
     f.ads = 0;
     f.swing = 0;
@@ -941,9 +960,12 @@ export class Match {
     f.cooldown = Math.max(0, f.cooldown - dt);
     f.swapping = Math.max(0, f.swapping - dt);
     f.guard = Math.max(0, f.guard - dt);
+    f.warpWait = Math.max(0, f.warpWait - dt);
     if (f.guard <= 0) f.guardWait = Math.max(0, f.guardWait - dt);
     const press = cmd.fire && !f.triggerHeld;
     f.triggerHeld = cmd.fire;
+    const aimed = cmd.warp || (cmd.ads && !f.aimHeld);
+    f.aimHeld = cmd.ads;
 
     if (f.throwing) {
       f.throwing.t -= dt;
@@ -1026,7 +1048,9 @@ export class Match {
     const canAim = f.swapping <= 0 && (f.reloading <= 0 || !!gun.perShell) && !f.sprinting;
     // the bolt has to be worked before a sniper can aim again
     const bolt = id === "sniper" && f.cooldown > 0.25 && f.cooldown < 1.2;
-    f.ads = ease(f.ads, cmd.ads && canAim && !bolt ? 1 : 0, gun.adsTime);
+    f.ads = ease(f.ads, cmd.ads && canAim && !bolt && !gun.warp ? 1 : 0, gun.adsTime);
+    if (gun.warp && aimed && f.swapping <= 0 && f.warpWait <= 0) this.warp(f, gun.warp);
+    if (gun.locks) this.lockOn(f, cmd, dt);
 
     if (cmd.reload && f.reloading <= 0 && f.ammo[slot] < gun.mag && f.cooldown < 0.3) {
       f.reloading = gun.reload;
@@ -1375,6 +1399,51 @@ export class Match {
     // aiming level, or a touch above it, stays on the ground
     f.dashUp = Math.min(1.1, Math.max(0, f.pitch - 0.16) * 1.25);
     this.events.push({ type: "swing", by: f.id, melee: m.id });
+  }
+
+  /** Finds the enemy closest to where you look, and turns you to their head. */
+  private lockOn(f: Fighter, cmd: Command, dt: number) {
+    const was = f.lock;
+    f.lock = null;
+    if (!cmd.ads && !cmd.fire) return;
+    const o = eyeOf(f);
+    let best: { who: number; yaw: number; pitch: number; off: number } | null = null;
+    for (const e of this.enemies(f)) {
+      const to = [eyeOf(e), chestOf(e)].find((p) => clearLine(this.boxes, o, p));
+      if (!to || e.safe > 0) continue;
+      const yaw = Math.atan2(o.x - to.x, o.z - to.z);
+      const pitch = Math.asin((to.y - o.y) / (dist(to, o) || 1));
+      const turn = Math.atan2(Math.sin(yaw - aimYaw(f)), Math.cos(yaw - aimYaw(f)));
+      // it stays on whoever it has until they're gone
+      const off = e.id === was ? -1 : Math.hypot(turn, pitch - aimPitch(f));
+      if (!best || off < best.off) best = { who: e.id, yaw, pitch, off };
+    }
+    if (!best) return;
+    f.lock = best.who;
+    if (f.lock !== was) this.events.push({ type: "lock", by: f.id, who: best.who });
+    // aiming glides there, and a shot is always on target
+    const k = cmd.fire && f.cooldown <= 0 ? 1 : 1 - Math.exp(-dt * 24);
+    const gap = best.yaw - aimYaw(f);
+    f.yaw += Math.atan2(Math.sin(gap), Math.cos(gap)) * k;
+    f.pitch += (best.pitch - aimPitch(f)) * k;
+  }
+
+  private warp(f: Fighter, { metres, cooldown }: NonNullable<Gun["warp"]>) {
+    const from = { ...f.pos };
+    const foes = this.enemies(f).map((e) => e.pos);
+    const dir = dirOf(aimYaw(f), aimPitch(f));
+    const to = warpSpot(this.boxes, this.map, from, dir, metres, tallness(f), foes);
+    // with your nose against a wall there's nowhere to go, and it costs nothing
+    if (Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) < 0.6) return;
+    f.pos = to;
+    // you keep a little of the speed, and get your jump in the air back
+    f.vel = v3(dir.x * 5, Math.max(0, dir.y * 4), dir.z * 5);
+    f.onGround = false;
+    f.airJumps = 0;
+    f.hook = null;
+    f.warpWait = cooldown;
+    f.safe = 0;
+    this.events.push({ type: "warp", by: f.id, from, to: { ...to } });
   }
 
   private dashOn(f: Fighter, dt: number) {

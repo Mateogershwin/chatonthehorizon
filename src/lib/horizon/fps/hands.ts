@@ -12,7 +12,7 @@ import { flashTex } from "./textures";
 import { flashOf } from "./shot-art";
 import { gunOf, meleeOf, type TwistId } from "./twists";
 import { Sparkles, Trail } from "./flourish";
-import { GUNS, SECONDARIES, isMelee, type Gun, type WeaponId } from "./weapons";
+import { GUNS, SECONDARIES, isMelee, isPair, type Gun, type WeaponId } from "./weapons";
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
@@ -90,6 +90,8 @@ export class Hands {
   /** How far up a blade is held to send shots back, and how hard the last one knocked it. */
   private guard = 0;
   private knock = 0;
+  /** Seconds since the last warp. */
+  private warpT = 9;
   private trail = new Trail();
   private sparkles = new Sparkles();
   /** How long the weapon is, for the sparkles. */
@@ -141,7 +143,7 @@ export class Hands {
     this.flash.rotation.z = Math.random() * 6.3;
     this.flash.scale.setScalar((0.75 + Math.random() * 0.5) * (gun.climb > 2 ? 1.5 : 1));
     this.flashMat.color
-      .set(flashOf(twist) ?? (gun.recharge ? 0x40c8ff : 0xffb070))
+      .set(flashOf(twist) ?? (gun.warp ? 0xa060ff : gun.recharge ? 0x40c8ff : 0xffb070))
       .multiplyScalar(3.6);
   }
   swung() {
@@ -150,6 +152,9 @@ export class Hands {
   /** Turns the weapon over in your hands. */
   inspect() {
     if (this.inspectT >= 1) this.inspectT = 0;
+  }
+  warped() {
+    this.warpT = 0;
   }
   deflected() {
     this.knock = 1;
@@ -205,8 +210,8 @@ export class Hands {
     this.right = this.arm(true, id === "wall" ? "grip" : isMelee(id) ? "under" : "grip");
     this.hand.add(this.right);
     this.left = null;
-    if (id === "energy") {
-      this.left = this.arm(false, "grip");
+    if (isPair(id)) {
+      this.left = this.arm(false, isMelee(id) ? "under" : "grip");
       this.off.add(m.group.clone(), this.left);
     } else if (m.left) {
       this.left = this.arm(false, m.leftHold);
@@ -237,7 +242,7 @@ export class Hands {
 
     const pos = this.hand.position;
     const rot = this.hand.rotation;
-    this.off.visible = id === "fists" || id === "energy";
+    this.off.visible = id === "fists" || isPair(id);
     if (id === "bow") this.poseBow(me, m, bx, by, ads);
     else if (gun) this.poseGun(dt, me, m, gun, bx, by, ads, sprint);
     else this.poseMelee(dt, me, m, bx, by);
@@ -268,7 +273,7 @@ export class Hands {
       ads,
       reload: gun && me.reloading > 0 ? clamp(1 - me.reloading / gun.reload) : 0,
       // a shield that's held up counts too
-      charge: id === "wall" ? (me.guard > 0 ? 1 : 0) : me.charge,
+      charge: this.charge(id, me),
       up,
       swing: gun || this.swingT >= 1 ? 0 : Math.sin(this.swingT * Math.PI),
     };
@@ -285,6 +290,15 @@ export class Hands {
       m.group.rotation.z = a;
       m.group.position.set(0.045 * Math.sin(a), 0.045 * (1 - Math.cos(a)), 0);
     }
+    if (id === "daggers") {
+      // the one in your left hand does the same
+      const pair = this.off.children[0]!.children;
+      m.group.children.forEach((from, i) => {
+        pair[i]!.position.copy(from.position);
+        pair[i]!.quaternion.copy(from.quaternion);
+        pair[i]!.scale.copy(from.scale);
+      });
+    }
     if (glome && ads < 0.3 && me.alive) {
       this.hand.updateMatrix();
       this.sparkles.update(dt, 1 - this.twirlT, this.hand.matrix, ...this.span);
@@ -292,6 +306,13 @@ export class Hands {
     this.poseThrow(me);
     this.poseEat(dt, me);
     this.rig.visible = me.alive && !hidden;
+  }
+
+  /** What a weapon's living parts go by: a shield held up, a warp that's ready, or a drawn bow. */
+  private charge(id: WeaponId, me: Fighter) {
+    if (id === "wall") return me.guard > 0 ? 1 : 0;
+    if (id === "daggers") return 1;
+    return id === "warper" ? smooth(clamp(1 - me.warpWait / 0.5)) : me.charge;
   }
 
   /** Turns a knife side on while it shows off, so you see it go round. */
@@ -332,7 +353,7 @@ export class Hands {
       this.finger.position.set(0, y, z);
       this.sideOn(t);
     }
-    if (id === "energy") {
+    if (isPair(id)) {
       const pair = this.off.children[0]!;
       pair.rotation.x = a;
       pair.position.copy(m.group.position);
@@ -548,6 +569,33 @@ export class Hands {
       };
       fist(this.hand, 1);
       fist(this.off, -1);
+      return;
+    }
+    if (id === "daggers") {
+      // both points up, stabbing in turn; a jump in the air crosses them and flings them wide
+      this.warpT += dt;
+      const w = this.warpT;
+      const cross = smooth(clamp(1 - w / 0.16));
+      const wide = smooth(clamp(w / 0.12)) * smooth(clamp(1 - (w - 0.12) / 0.34));
+      const hop = me.onGround ? 0 : 0.02;
+      const hold = (g: THREE.Group, side: 1 | -1) => {
+        const mine = flip === side;
+        const [b, p] = mine ? [back, through] : [0, 0];
+        const out = p * (2 - p);
+        g.position.set(
+          side * (0.165 - out * 0.11 + b * 0.03 - cross * 0.12 + wide * 0.07) + bx + lx,
+          -0.15 + by * side + hop + out * 0.03 + b * 0.03 + cross * 0.05 - wide * 0.02,
+          -0.4 + b * 0.09 - out * 0.2 - (side < 0 ? 0.03 : 0) + wide * 0.04,
+        );
+        // the blade cuts across as it goes in, so you see all of it
+        g.rotation.set(
+          0.42 + b * 0.35 + out * 0.12 + cross * 0.5 - wide * 0.1,
+          side * (0.3 - b * 0.35 + out * 0.6 + cross * 0.45 - wide * 0.75),
+          side * (0.4 - b * 0.3 + out * 0.5 + cross * 0.3 - wide * 0.5),
+        );
+      };
+      hold(this.hand, 1);
+      hold(this.off, -1);
       return;
     }
     if (id === "knife") {
@@ -805,7 +853,7 @@ export class Hands {
     this.flashMap.dispose();
   }
 }
-const weaponIsPair = (worn: string) => worn.startsWith("energy:");
+const weaponIsPair = (worn: string) => isPair(worn.split(":")[0] as WeaponId);
 
 /** Makes each weapon model once and hands it out. */
 export function modelStore(finishes: Finishes) {

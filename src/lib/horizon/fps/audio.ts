@@ -24,7 +24,7 @@ const SHOTS: Partial<Record<WeaponId, Bang>> = {
 };
 
 /** Weapons that don't go bang. */
-const ODD = ["bow", "energy", "flamer", "slingshot", "laser", "disc"] as const;
+const ODD = ["bow", "energy", "warper", "flamer", "slingshot", "laser", "disc"] as const;
 type Odd = (typeof ODD)[number];
 
 export class FpsAudio {
@@ -241,6 +241,10 @@ export class FpsAudio {
       this.tone(node, 240, 900, 0.5, 0.12, 0, "sawtooth");
       this.tone(node, 2400, 1700, 0.25, 0.3, 0.02, "triangle");
       this.hiss(node, "highpass", 3800, 0.3, 0.2);
+    } else if (id === "warper") {
+      const { node } = this.spot(at, 0.3);
+      this.tone(node, 520, 1900, 0.5, 0.09, 0, "triangle");
+      this.tone(node, 3100, 500, 0.35, 0.12, 0.02);
     } else if (id === "energy") {
       const { node } = this.spot(at, 0.34);
       this.tone(node, 1500, 260, 0.6, 0.13, 0, "sawtooth");
@@ -367,6 +371,21 @@ export class FpsAudio {
     if (!this.ctx) return;
     const { node } = this.spot(at, 0.45);
     this.hiss(node, "bandpass", heavy ? 380 : 1300, 0.7, heavy ? 0.4 : 0.18, heavy ? 0.4 : 0, 2.2);
+  }
+  /** A sniper that aims by itself has found someone. */
+  lock() {
+    if (!this.ctx) return;
+    const { node } = this.spot(null, 0.16);
+    [1760, 2349].forEach((f, i) => this.tone(node, f, f, 0.5, 0.05, i * 0.07, "square"));
+  }
+  /** Air folding in, then popping back out. */
+  warp(at: V3 | null) {
+    if (!this.ctx) return;
+    const { node } = this.spot(at, 0.5);
+    this.tone(node, 240, 1500, 0.35, 0.13, 0, "sawtooth");
+    this.hiss(node, "bandpass", 2600, 0.5, 0.14, 0, 1.6);
+    this.tone(node, 900, 90, 0.6, 0.24, 0.1);
+    [1318, 1976].forEach((f, i) => this.tone(node, f, f * 0.98, 0.2, 0.3, 0.12 + i * 0.05));
   }
   thud(at: V3 | null, body: boolean) {
     if (!this.ctx) return;

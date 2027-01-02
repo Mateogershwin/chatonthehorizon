@@ -59,7 +59,7 @@ function arena(
 
 describe("who gets them", () => {
   it("only the true owner, and they are never sold or found", () => {
-    expect(OWNER_LOOKS).toHaveLength(5);
+    expect(OWNER_LOOKS).toHaveLength(6);
     for (const l of OWNER_LOOKS) {
       expect(ALL_ITEMS).not.toContain(itemOf(l));
       expect(usable([], false)).not.toContain(itemOf(l));
@@ -67,7 +67,7 @@ describe("who gets them", () => {
       expect(CATALOG.some((x) => x.look === l)).toBe(false);
       expect(changesOf(l)).toEqual([]);
     }
-    expect(OWNER_ITEMS).toHaveLength(ALL_ITEMS.length + 5);
+    expect(OWNER_ITEMS).toHaveLength(ALL_ITEMS.length + 6);
   });
   it("switches from a save are checked", () => {
     expect(cleanPowers({ octo: true, hammer: "yes", nuke: true, moon: false })).toEqual({
@@ -101,6 +101,20 @@ describe("owner weapons", () => {
     run(DT, { fire: true });
     expect(foes.map((f) => f.alive)).toEqual([false, false, false]);
     expect(LOOKS.judgement.owner).toBe(true);
+  });
+  it("the Aimbot turns to someone behind you and hits their head", () => {
+    const spots = [v3(-10, 0, -34), v3(6, 0, -20)];
+    const { me, foes, run, seen } = arena({ sniper: "aimbot" }, { primary: "sniper" }, {}, spots);
+    run(DT, { fire: true });
+    run(0.6);
+    run(DT, { fire: true });
+    expect(foes.map((f) => f.deaths)).toEqual([1, 1]);
+    expect(seen.filter((e) => e.type === "hurt").every((e) => e.head)).toBe(true);
+    const yaw = me.yaw;
+    foes.forEach((f) => (f.alive = true));
+    run(0.3);
+    expect(me.yaw).toBe(yaw);
+    expect(me.lock).toBe(null);
   });
   it("Thunderclap's lightning jumps to the rest", () => {
     const { foes, run, seen } = arena({ revolver: "thunderclap" }, { secondary: "revolver" });
