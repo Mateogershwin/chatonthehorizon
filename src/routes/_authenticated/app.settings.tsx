@@ -15,6 +15,7 @@ import { StatusList } from "@/components/horizon/status-picker";
 import { ItemTile, useBadgeWear, useEquip, KIND_COLUMN } from "@/components/horizon/items";
 import { useHorizon } from "@/components/horizon/app-context";
 import { activeBadges, errMsg, uploadImage, useMyServers, useOwnedItems, type HUser } from "@/lib/horizon/data";
+import { downloadImage } from "@/lib/horizon/download-image";
 import { frostPhase } from "@/lib/horizon/frostfall";
 import { anniversaryPhase, canSeeItem, canUseItem, catalog, groupByCollection, isAdminOnly, isAnniversary, isBirthdayGift, isFestival, isRelic, isUnreleased, itemInfo, type ItemKind } from "@/lib/cosmetics";
 import { BADGES } from "@/lib/badges";
@@ -292,6 +293,18 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
     setBusy(null);
   }
 
+  async function download(kind: "avatar" | "banner") {
+    const url = kind === "avatar" ? me.avatar_url : me.banner_url;
+    if (!url) return;
+    setBusy(`download-${kind}`);
+    try {
+      await downloadImage(url, `${me.username}-${kind === "avatar" ? "profile-picture" : "banner"}`);
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+    setBusy(null);
+  }
+
   const dirty = Object.keys(draft).length > 0;
 
   return (
@@ -305,13 +318,18 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
         <div className="rounded-2xl bg-sunk p-4">
           <div className="text-sm font-bold">Profile picture</div>
           <p className="text-xs text-muted-foreground">PNG, JPG or GIF up to 8 MB</p>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" asChild disabled={busy === "avatar"}>
               <label className="cursor-pointer">
                 <ImagePlus /> {busy === "avatar" ? "Uploading…" : "Upload"}
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => { pickAvatar(e.target.files?.[0]); e.target.value = ""; }} />
               </label>
             </Button>
+            {me.avatar_url && (
+              <Button size="sm" variant="secondary" aria-label="Download profile picture" disabled={busy === "download-avatar"} onClick={() => download("avatar")}>
+                <Download /> {busy === "download-avatar" ? "Saving…" : "Download"}
+              </Button>
+            )}
             {me.avatar_url && (
               <Button size="sm" variant="ghost" onClick={() => patch({ avatar_url: null })}>
                 Remove
@@ -322,13 +340,18 @@ function ProfileForm({ draft, setDraft }: { draft: Partial<HUser>; setDraft: (d:
         <div className="rounded-2xl bg-sunk p-4">
           <div className="text-sm font-bold">Profile banner</div>
           <p className="text-xs text-muted-foreground">Wide images look best</p>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" asChild disabled={busy === "banner"}>
               <label className="cursor-pointer">
                 <ImagePlus /> {busy === "banner" ? "Uploading…" : "Upload"}
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => upload("banner", e.target.files?.[0])} />
               </label>
             </Button>
+            {me.banner_url && (
+              <Button size="sm" variant="secondary" aria-label="Download banner" disabled={busy === "download-banner"} onClick={() => download("banner")}>
+                <Download /> {busy === "download-banner" ? "Saving…" : "Download"}
+              </Button>
+            )}
             {me.banner_url && (
               <Button size="sm" variant="ghost" onClick={() => patch({ banner_url: null })}>
                 Remove
